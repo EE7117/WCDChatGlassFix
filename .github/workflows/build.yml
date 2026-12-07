@@ -1,0 +1,31 @@
+name: Build WCDChatGlassFix
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile iOS arm64 dylib
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          mkdir -p dist
+          xcrun --sdk iphoneos clang \
+            -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 \
+            -dynamiclib -fobjc-arc -O2 \
+            -framework Foundation -framework UIKit -framework QuartzCore \
+            -Wl,-install_name,@rpath/WCDChatGlassFix.dylib \
+            Tweak.m -o dist/WCDChatGlassFix.dylib
+          file dist/WCDChatGlassFix.dylib
+      - name: Upload dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: WCDChatGlassFix-dylib
+          path: dist/WCDChatGlassFix.dylib
+          if-no-files-found: error
+          retention-days: 14
