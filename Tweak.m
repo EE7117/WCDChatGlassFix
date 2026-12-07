@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.4.25: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.26: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -121,6 +121,7 @@ static __thread BOOL visualFinishing;
 static NSUInteger visualPageTitleMoves,visualHomeCacheHits,visualHomeHandoffs,visualTitleRetains;
 static void visualHoldUpdate(UINavigationBar *bar);
 static NSUInteger visualHoldStarts,visualHoldFinishes,visualHoldCancels,visualHoldSkips,visualHoldCoordinatorHits;
+static NSUInteger visualHoldOffscreenRecoveries;
 static BOOL visualHoldForChat(UIViewController *vc);
 static BOOL visualHoldForBar(UINavigationBar *bar);
 static void (*originalBarLayout)(UINavigationBar *, SEL);
@@ -1264,7 +1265,7 @@ static void updatePinnedGlass(UIViewController *vc,BOOL force){
     }@finally{pinRefreshing=NO;}
 }
 
-// 0.4.25: bounded, read-only transition recorder. No cloned side glass,
+// 0.4.26: bounded, read-only transition recorder. No cloned side glass,
 // no platter suppression, no text or images, no per-frame rendering hooks.
 static NSMutableArray<NSString *> *wcgTrace;
 static NSString *wcgPreviousTrace;
@@ -1416,7 +1417,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     UINavigationBar *bar=vc.navigationController.navigationBar;
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.25 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.26 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     [out appendFormat:@"diagWindowMode=1 mounts=%lu reattaches=%lu exports=%lu fallback=%lu\n",(unsigned long)diagMounts,(unsigned long)diagReattaches,(unsigned long)diagExports,(unsigned long)diagResolveFallbacks];
     [out appendFormat:@"diagnosticPage=%@ sideCopies=DISABLED traceID=%lu samples=%lu slowGaps=%lu maxGapMs=%lu\n",isChat(vc)?@"chat":(mainPageKind(vc)>0?@"main":@"window"),(unsigned long)wcgTraceID,(unsigned long)wcgTraceSamples,(unsigned long)wcgTraceSlow,(unsigned long)wcgTraceMaxGap];
     traceLoadPrevious();
@@ -1425,6 +1426,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     NSArray *rows=objc_getAssociatedObject(vc,&PinnedKey)?:@[];
     [out appendFormat:@"selectedRows=%lu\n",(unsigned long)rows.count];
     [out appendFormat:@"visualHoldStarts=%lu visualHoldFinishes=%lu visualHoldCancels=%lu visualHoldSkips=%lu visualHoldCoordinatorHits=%lu visualHoldActive=%d\n",(unsigned long)visualHoldStarts,(unsigned long)visualHoldFinishes,(unsigned long)visualHoldCancels,(unsigned long)visualHoldSkips,(unsigned long)visualHoldCoordinatorHits,objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)!=nil];
+    [out appendFormat:@"visualHoldOffscreenRecoveries=%lu\n",(unsigned long)visualHoldOffscreenRecoveries];
     [out appendFormat:@"visualPageTitleMoves=%lu visualHomeCacheHits=%lu visualHomeHandoffs=%lu visualTitleRetains=%lu\n",(unsigned long)visualPageTitleMoves,(unsigned long)visualHomeCacheHits,(unsigned long)visualHomeHandoffs,(unsigned long)visualTitleRetains];
     WCGUnreadState *bs=objc_getAssociatedObject(bar,&BadgeKey);
     [out appendFormat:@"badgeLayoutHits=%lu badgeDepartures=%lu badgeDeferredRestores=%lu badgeTransitionEnds=%lu badgeActive=%d badgeSources=%lu badgeDeparting=%d\n",(unsigned long)badgeLayoutHits,(unsigned long)badgeDepartures,(unsigned long)badgeDeferredRestores,(unsigned long)badgeTransitionEnds,bs!=nil,(unsigned long)bs.sources.count,objc_getAssociatedObject(bar,&BadgeDepartureKey)!=nil];
@@ -1459,6 +1461,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     @try{
         diagExports++;
         traceEvent([NSString stringWithFormat:@"diagnostic export controller=%@",NSStringFromClass(vc.class)?:@"-"]);
+        traceCheckpoint();
         NSString *report=diagReport(vc,win);
         NSString *name=[NSString stringWithFormat:@"WCDChatGlassFix-%@.txt",NSUUID.UUID.UUIDString];
         NSString *path=[NSTemporaryDirectory() stringByAppendingPathComponent:name];
@@ -1917,6 +1920,7 @@ static void apply(UINavigationBar *bar,UIViewController *vc) {
 @property(nonatomic,weak) UINavigationBar *bar;
 @property(nonatomic,weak) UIViewController *home;
 @property(nonatomic) BOOL registered;
+@property(nonatomic) CFTimeInterval offscreenSince;
 @property(nonatomic,weak) id<UIViewControllerTransitionCoordinator> coordinator;
 @property(nonatomic,strong) WCGGlassSurface *title;
 @property(nonatomic) CGRect titleBarFrame;
@@ -2026,11 +2030,43 @@ static void visualHoldFinish(WCGChatVisualHold *hold,BOOL cancelled){
         [bar setNeedsLayout];
     }];}@finally{[CATransaction commit];visualFinishing=NO;traceSlow(@"holdFinish",finishStart);traceFinish(stayed);dispatch_async(dispatch_get_main_queue(),^{diagTick();});}
 }
+// Release only our visual hold when the outgoing page is demonstrably gone.
+// Never drive, cancel or finish UIKit's own transition/gesture.
+static BOOL visualHoldOffscreen(WCGChatVisualHold *hold){
+    UINavigationController *nav=hold.nav;UIViewController *vc=hold.chat;
+    UINavigationBar *bar=hold.bar;UIViewController *top=nav.topViewController;
+    if(!nav||!vc||!bar.window||!isMainPage(top)||top!=hold.home||bar.topItem!=top.navigationItem)return NO;
+    if([nav.viewControllers containsObject:vc]||visualGestureActive(nav))return NO;
+    id<UIViewControllerTransitionCoordinator> nc=nav.transitionCoordinator,cc=vc.transitionCoordinator;
+    if(nc.isInteractive||cc.isInteractive)return NO;
+    if(!vc.isViewLoaded||!vc.view.window)return YES;
+    UIView *page=vc.view;UIWindow *win=bar.window;
+    if(page.window!=win)return NO;
+    CALayer *p=(CALayer *)page.layer.presentationLayer,*wp=(CALayer *)win.layer.presentationLayer;
+    if(!p||!wp)return NO; // Model frame alone may already be at the destination during animation.
+    CGRect r=CGRectNull;
+    @try{r=[p convertRect:p.bounds toLayer:wp];}@catch(__unused NSException *e){return NO;}
+    if(!goodRect(r))return NO;
+    CGRect b=win.bounds;
+    // Require the entire page beyond the visible horizontal edge, allowing only 1pt rounding.
+    return CGRectGetMinX(r)>=CGRectGetMaxX(b)-1||CGRectGetMaxX(r)<=CGRectGetMinX(b)+1;
+}
 static void visualHoldWatch(WCGChatVisualHold *hold){
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.15*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.25*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         UINavigationBar *bar=hold.bar;UINavigationController *nav=hold.nav;UIViewController *vc=hold.chat;
         if(!bar||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)!=hold)return;
-        if(visualGestureActive(nav)||nav.transitionCoordinator||vc.transitionCoordinator){visualHoldWatch(hold);return;}
+        if(visualGestureActive(nav)||nav.transitionCoordinator||vc.transitionCoordinator){
+            if(visualHoldOffscreen(hold)){
+                CFTimeInterval now=CACurrentMediaTime();
+                if(!hold.offscreenSince){hold.offscreenSince=now;traceEvent(@"watch: outgoing page offscreen; checking stable end");}
+                else if(now-hold.offscreenSince>=.65){
+                    visualHoldOffscreenRecoveries++;
+                    traceEvent(@"watch: stale coordinator, release plugin hold only");
+                    visualHoldFinish(hold,NO);return;
+                }
+            }else hold.offscreenSince=0;
+            visualHoldWatch(hold);return;
+        }
         visualHoldFinish(hold,nav.topViewController==vc);
     });
 }
