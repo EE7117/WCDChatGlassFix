@@ -5,7 +5,7 @@
 #import <math.h>
 #import <string.h>
 
-// WCDChatGlassFix 0.2.1: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.3.0: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -14,11 +14,22 @@
 static const NSInteger GlassTag = 0x57434746;
 static const NSInteger PinnedGlassTag = 0x57434750;
 static char GlassKey;
+static char BadgeKey, BadgeSourceKey, TitleOwnerKey, MainRootGlassKey;
+static const NSInteger BadgeTag = 0x57434742;
+@interface WCGUnreadState : NSObject
+@property(nonatomic, weak) UIView *source;
+@property(nonatomic, weak) UILabel *label;
+@property(nonatomic, strong) UILabel *display;
+@property(nonatomic) float originalOpacity;
+@end
+@implementation WCGUnreadState
+@end
 static char PinnedKey;
 static char PinnedBackgroundKey;
 static __thread BOOL busy;
 static void (*originalBarLayout)(UINavigationBar *, SEL);
 static void (*originalChatLayout)(UIViewController *, SEL);
+static NSMutableDictionary<NSString *,NSValue *> *mainLayoutIMPs;
 
 static BOOL named(id v, NSString *part) {
     return v && [NSStringFromClass([v class]) rangeOfString:part options:NSCaseInsensitiveSearch].location != NSNotFound;
@@ -27,9 +38,22 @@ static BOOL isChat(UIViewController *vc) {
     Class cls = NSClassFromString(@"BaseMsgContentViewController");
     return cls && [vc isKindOfClass:cls];
 }
+static BOOL isMainPage(UIViewController *vc) {
+    if (!vc || isChat(vc)) return NO;
+    UINavigationController *nav = vc.navigationController;
+    if (nav && nav.viewControllers.firstObject != vc) return NO;
+    NSArray *names = @[@"MainFrameViewController", @"ContactsViewController", @"FindFriendEntryViewController", @"MoreViewController"];
+    for (NSString *name in names) {
+        Class cls = NSClassFromString(name);
+        if ((cls && [vc isKindOfClass:cls]) || named(vc, name)) return YES;
+    }
+    UITabBarController *tab = vc.tabBarController;
+    if (tab && tab.viewControllers.count == 4 && nav && tab.selectedViewController == nav && nav.viewControllers.firstObject == vc) return YES;
+    return NO;
+}
 static BOOL visible(UIView *v, UIView *root) {
     for (UIView *p = v; p; p = p.superview) {
-        if (p.hidden || p.alpha < 0.02 || p.tag == GlassTag || p.tag == PinnedGlassTag) return NO;
+        if (p.hidden || (p.alpha < 0.02 && !objc_getAssociatedObject(p, &BadgeSourceKey)) || p.tag == GlassTag || p.tag == PinnedGlassTag || p.tag == BadgeTag) return NO;
         if (p == root) return YES;
     }
     return NO;
@@ -147,97 +171,171 @@ static void applyRadiusConfig(UIVisualEffectView *glass, CGFloat radius) {
     }
     if (glass.layer.borderWidth>0) glass.layer.borderColor=[UIColor colorWithWhite:1 alpha:glass.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark?.19:.65].CGColor;
 }
-static void updateGlass(UINavigationBar *bar, UIView *title, NSArray<UIView *> *views) {
-    if (!title || !title.superview || hasGlass(title,0) || (hasGlass(title.superview,0) && (named(title.superview,@"GlassEffect") || named(title.superview,@"FauxGlass")))) { removeGlass(bar); return; }
-    CGRect tr=inBar(title,bar);
-    CGRect b=bar.bounds;
-    if (!goodRect(tr) || tr.size.width> b.size.width*.78 || tr.size.height>65) { removeGlass(bar); return; }
-    CGFloat h=MAX(36,MIN(48,tr.size.height+4));
-    CGFloat w=MAX(52,MIN(b.size.width*.70,tr.size.width+24));
-    CGFloat x=CGRectGetMidX(tr), y=CGRectGetMidY(tr);
-    CGFloat left=CGRectGetMinX(b)+4, right=CGRectGetMaxX(b)-4;
+// Use actual rendered title text rather than the often full-width wrapper.
+static CGRect measuredTitle(UIView *title, UIView *root) {
+    NSMutableArray<UIView *> *views=[NSMutableArray array]; collect(title,title,views,0);
+    CGRect result=CGRectNull;
     for (UIView *v in views) {
-        if (isWithin(v,title) || isWithin(title,v)) continue;
-        if (!(named(v,@"BarButton") || named(v,@"BarItem") || named(v,@"RightTopMenu") || [v isKindOfClass:UIButton.class])) continue;
+        if (![v isKindOfClass:UILabel.class]) continue;
+        UILabel *l=(UILabel *)v;
+        if (!l.text.length && !l.attributedText.length) continue;
+        CGRect r=[l textRectForBounds:l.bounds limitedToNumberOfLines:l.numberOfLines];
+        if (!goodRect(r)) continue;
+        // UILabel returns an aligned text rect; use sizeThatFits to avoid a full-width textRect.
+        CGSize fit=[l sizeThatFits:l.bounds.size];
+        if (isfinite(fit.width) && fit.width>0 && fit.width<r.size.width) {
+            r.size.width=fit.width;
+        }
+        if (l.textAlignment==NSTextAlignmentCenter) r.origin.x=CGRectGetMidX(l.bounds)-r.size.width/2;
+        else if (l.textAlignment==NSTextAlignmentRight) r.origin.x=CGRectGetMaxX(l.bounds)-r.size.width;
+        r=[l convertRect:r toView:root];
+        if (goodRect(r)) result=CGRectIsNull(result)?r:CGRectUnion(result,r);
+    }
+    return CGRectIsNull(result)?[title convertRect:title.bounds toView:root]:result;
+}
+static UIView *fallbackMainTitle(UIViewController *vc, UINavigationBar *bar, NSArray<UIView *> *views) {
+    UIView *best=nil; CGFloat score=-CGFLOAT_MAX;
+    CGFloat mid=CGRectGetMidX(bar.bounds), width=CGRectGetWidth(bar.bounds);
+    for (UIView *v in views) {
+        if (![v isKindOfClass:UILabel.class]) continue;
+        UILabel *l=(UILabel *)v;
+        if (!l.text.length && !l.attributedText.length) continue;
         CGRect r=inBar(v,bar);
-        if (!goodRect(r) || r.size.width>120 || r.size.height>65 || fabs(CGRectGetMidY(r)-y)>30) continue;
+        if (!goodRect(r)||r.size.height<12||r.size.height>55||fabs(CGRectGetMidX(r)-mid)>width*.18||CGRectGetMidY(r)<0||CGRectGetMidY(r)>CGRectGetHeight(bar.bounds)) continue;
+        if (l.font.pointSize<15) continue;
+        CGFloat sc=l.font.pointSize*2-fabs(CGRectGetMidX(r)-mid)-fabs(CGRectGetMidY(r)-CGRectGetMidY(bar.bounds));
+        if (sc>score) {score=sc;best=v;}
+    }
+    return best;
+}
+static void updateGlass(UINavigationBar *bar, UIView *title, NSArray<UIView *> *views) {
+    if (!title || !title.superview) return; // transient layout: keep previous glass
+    if (hasGlass(title,0) || (named(title.superview,@"GlassEffect") || named(title.superview,@"FauxGlass"))) { removeGlass(bar); return; }
+    CGRect b=bar.bounds, tr=measuredTitle(title,bar);
+    if (!goodRect(tr)||tr.size.width>b.size.width*.9||tr.size.height>65) return;
+    CGFloat h=MAX(38,MIN(52,tr.size.height+14));
+    CGFloat x=CGRectGetMidX(tr), y=CGRectGetMidY(tr);
+    CGFloat left=CGRectGetMinX(b)+7, right=CGRectGetMaxX(b)-7;
+    for (UIView *v in views) {
+        if (isWithin(v,title)||isWithin(title,v)) continue;
+        if (!(named(v,@"BarButton")||named(v,@"BarItem")||named(v,@"RightTopMenu")||[v isKindOfClass:UIButton.class])) continue;
+        CGRect r=inBar(v,bar);
+        if (!goodRect(r)||r.size.width>130||r.size.height>75||fabs(CGRectGetMidY(r)-y)>34) continue;
         if (CGRectGetMidX(r)<x && CGRectGetMaxX(r)<=x) left=MAX(left,CGRectGetMaxX(r)+5);
         if (CGRectGetMidX(r)>x && CGRectGetMinX(r)>=x) right=MIN(right,CGRectGetMinX(r)-5);
     }
-    w=MIN(w,2*MIN(x-left,right-x));
-    if (w<32 || w+1<tr.size.width) { removeGlass(bar); return; }
+    CGFloat available=2*MIN(x-left,right-x);
+    CGFloat w=MIN(MAX(h,tr.size.width+30),available);
+    if (w<32 || w<tr.size.width) { removeGlass(bar); return; }
     CGRect desired=CGRectMake(x-w/2,y-h/2,w,h);
-    UIView *host=title.superview;
+    // Climb beyond a tight title wrapper when it clips the padding.
+    UIView *anchor=title,*host=title.superview;
+    while(host && host!=bar) {
+        CGRect local=[bar convertRect:desired toView:host];
+        if (CGRectContainsRect(host.bounds,local) || !host.clipsToBounds) break;
+        anchor=host; host=host.superview;
+    }
+    if (!host || !isWithin(host,bar) || anchor.superview!=host) return;
     CGRect frame=[bar convertRect:desired toView:host];
-    if (host.clipsToBounds) frame=CGRectIntersection(frame,host.bounds);
-    if (!goodRect(frame) || frame.size.height<24 || frame.size.width<32) { removeGlass(bar); return; }
+    if (!goodRect(frame)) return;
     UIVisualEffectView *glass=objc_getAssociatedObject(bar,&GlassKey);
-    if (!glass || glass.superview!=host) {
-        removeGlass(bar); glass=newGlass(GlassTag);
-        [host insertSubview:glass belowSubview:title];
+    if (!glass) {
+        glass=newGlass(GlassTag);
         objc_setAssociatedObject(bar,&GlassKey,glass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    if (glass.superview!=host) [host insertSubview:glass belowSubview:anchor];
+    else if ([host.subviews indexOfObjectIdenticalTo:glass]>[host.subviews indexOfObjectIdenticalTo:anchor]) [host insertSubview:glass belowSubview:anchor];
     if (!CGRectEqualToRect(glass.frame,frame)) glass.frame=frame;
-    applyRadiusConfig(glass, MIN(frame.size.height,frame.size.width)*.5);
+    CGFloat radius=MIN(frame.size.height,frame.size.width)*.5;
+    if (fabs(glass.layer.cornerRadius-radius)>.25) applyRadiusConfig(glass,radius);
 }
-static UIView *findBadge(UINavigationBar *bar, UIView *title, NSArray<UIView *> *views) {
-    CGFloat limit=CGRectGetMinX(bar.bounds)+CGRectGetWidth(bar.bounds)*.36;
-    UIView *best=nil; NSInteger score=-1;
+static void restoreBadge(UINavigationBar *bar) {
+    WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);
+    if (!state) return;
+    UIView *source=state.source;
+    if (source && objc_getAssociatedObject(source,&BadgeSourceKey)==state) {
+        if (source.layer.opacity<.02) source.layer.opacity=state.originalOpacity;
+        objc_setAssociatedObject(source,&BadgeSourceKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [state.display removeFromSuperview];
+    objc_setAssociatedObject(bar,&BadgeKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static UILabel *findBadgeLabel(UINavigationBar *bar, UIView *title, NSArray<UIView *> *views) {
     UIView *left=bar.topItem.leftBarButtonItem.customView;
+    CGFloat limit=CGRectGetMinX(bar.bounds)+CGRectGetWidth(bar.bounds)*.29;
+    UILabel *best=nil; NSInteger score=-1;
     for (UIView *v in views) {
-        if (![v isKindOfClass:UILabel.class] || !isNumericBadge((UILabel *)v) || isWithin(v,title)) continue;
+        if (![v isKindOfClass:UILabel.class]||!isNumericBadge((UILabel *)v)||isWithin(v,title)) continue;
         CGRect r=inBar(v,bar);
-        if (!goodRect(r) || r.size.width>100 || r.size.height>48 || CGRectGetMidX(r)>limit || CGRectGetMidX(r)<-30) continue;
-        UIView *candidate=v; NSInteger s=1;
-        for (UIView *p=v; p && p!=bar; p=p.superview) {
-            if (named(p,@"Badge") || named(p,@"Unread")) {
-                CGRect q=inBar(p,bar);
-                if (goodRect(q) && q.size.width<=110 && q.size.height<=52) { candidate=p; s=10; }
-                break;
-            }
-        }
-        if (isWithin(v,left)) s+=5;
-        if (s>score) { score=s; best=candidate; }
+        if (!goodRect(r)||r.size.width>65||r.size.height>40||CGRectGetMidX(r)>limit||CGRectGetMidX(r)<-15) continue;
+        NSInteger sc=isWithin(v,left)?25:0;
+        for (UIView *p=v;p&&p!=bar;p=p.superview) if (named(p,@"Badge")||named(p,@"Unread")) {sc+=40;break;}
+        if (sc==0 && (r.size.width>30||r.size.height>30)) continue;
+        if (sc>score) {score=sc;best=(UILabel *)v;}
+    }
+    return best;
+}
+static UIView *badgeSource(UILabel *label, UINavigationBar *bar) {
+    UIView *source=label;
+    for (UIView *p=label.superview;p&&p!=bar;p=p.superview) {
+        CGRect r=inBar(p,bar);
+        if (!goodRect(r)||r.size.width>65||r.size.height>34||[p isKindOfClass:UIControl.class]) break;
+        BOOL other=NO;
+        for (UIView *v in p.subviews) if (v!=source && !v.hidden && ([v isKindOfClass:UILabel.class]||[v isKindOfClass:UIImageView.class]||[v isKindOfClass:UIControl.class])) {other=YES;break;}
+        if (other) break;
+        if (named(p,@"Badge")||named(p,@"Unread")||p.layer.cornerRadius>2) source=p; else break;
+    }
+    return source;
+}
+static UIView *backArrow(UINavigationBar *bar,UIView *title,UIView *source,NSArray<UIView *> *views) {
+    UIView *left=bar.topItem.leftBarButtonItem.customView,*best=nil;
+    CGFloat score=-CGFLOAT_MAX;
+    for (UIView *v in views) {
+        if (![v isKindOfClass:UIImageView.class]||isWithin(v,source)||isWithin(v,title)) continue;
+        CGRect r=inBar(v,bar);
+        if (!goodRect(r)||r.size.width<6||r.size.width>34||r.size.height<9||r.size.height>42||CGRectGetMidX(r)>CGRectGetWidth(bar.bounds)*.22) continue;
+        CGFloat sc=-fabs(CGRectGetMidX(r)-CGRectGetMinX(bar.bounds)-23)-fabs(CGRectGetMidY(r)-CGRectGetMidY(bar.bounds));
+        if (isWithin(v,left)) sc+=45;
+        if (named(v,@"Back")||named(v.superview,@"Back")) sc+=45;
+        if (sc>score) {score=sc;best=v;}
     }
     return best;
 }
 static void fixBadge(UINavigationBar *bar, UIView *title, NSArray<UIView *> *views) {
-    UIView *badge=findBadge(bar,title,views);
-    if (!badge || !badge.superview || !CGAffineTransformIsIdentity(badge.transform)) return;
-    CGRect b=bar.bounds, r=inBar(badge,bar);
-    if (!goodRect(r)) return;
+    UILabel *label=findBadgeLabel(bar,title,views);
+    if (!label) {restoreBadge(bar);return;}
+    UIView *source=badgeSource(label,bar);
+    WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);
+    if (state && state.source!=source) {restoreBadge(bar);state=nil;}
+    UIView *arrow=backArrow(bar,title,source,views);
     UIView *left=bar.topItem.leftBarButtonItem.customView;
-    UIView *arrow=nil; CGFloat best=-CGFLOAT_MAX;
-    for (UIView *v in views) {
-        if (![v isKindOfClass:UIImageView.class] || isWithin(v,badge) || isWithin(v,title)) continue;
-        CGRect q=inBar(v,bar);
-        if (!goodRect(q) || q.size.width<6 || q.size.width>34 || q.size.height<9 || q.size.height>42 || CGRectGetMidX(q)>CGRectGetWidth(b)*.22) continue;
-        CGFloat s=-fabs(CGRectGetMidX(q)-CGRectGetMinX(b)-23)-fabs(CGRectGetMidY(q)-CGRectGetMidY(b));
-        if (isWithin(v,left)) s+=45;
-        if (named(v,@"Back") || named(v.superview, @"Back")) s+=45;
-        if (s>best) { best=s; arrow=v; }
+    CGRect a=arrow?inBar(arrow,bar):(left?inBar(left,bar):CGRectNull);
+    if (!goodRect(a)) {restoreBadge(bar);return;}
+    CGFloat h=18.0;
+    UIFont *font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    CGFloat w=MAX(h,ceil([label.text sizeWithAttributes:@{NSFontAttributeName:font}].width)+8);
+    // Fixed anchor relative to the arrow, not the original badge's changing frame.
+    CGFloat x=CGRectGetMaxX(a)+5, y=CGRectGetMidY(a)-h/2;
+    CGFloat right=title?CGRectGetMinX(measuredTitle(title,bar))-6:CGRectGetWidth(bar.bounds)*.36;
+    if (x+w>right) {restoreBadge(bar);return;}
+    if (!state) {
+        state=[WCGUnreadState new]; state.source=source; state.label=label; state.originalOpacity=source.layer.opacity;
+        UILabel *display=[UILabel new]; display.tag=BadgeTag; display.userInteractionEnabled=NO;
+        display.isAccessibilityElement=NO; display.accessibilityElementsHidden=YES;
+        display.textAlignment=NSTextAlignmentCenter; display.font=font; display.clipsToBounds=YES;
+        display.backgroundColor=UIColor.labelColor; display.textColor=UIColor.systemBackgroundColor;
+        display.layer.cornerRadius=h/2; display.layer.cornerCurve=kCACornerCurveContinuous;
+        state.display=display;
+        objc_setAssociatedObject(bar,&BadgeKey,state,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(source,&BadgeSourceKey,state,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [bar addSubview:display];
     }
-    CGFloat y=CGRectGetMidY(b), x=r.origin.x;
-    CGFloat minX=CGRectGetMinX(b)+5;
-    if (arrow) {
-        CGRect a=inBar(arrow,bar);
-        y=CGRectGetMidY(a); minX=CGRectGetMaxX(a)+4;
-        if (x<minX || x>minX+18) x=minX;
-    } else if (left && isWithin(badge,left)) {
-        CGRect a=inBar(left,bar); if (goodRect(a)) y=CGRectGetMidY(a);
-    } else if (!title) return;
-    CGFloat right=title?CGRectGetMinX(inBar(title,bar))-6:CGRectGetWidth(b)*.35;
-    if (right-r.size.width<minX) return;
-    x=MAX(minX,MIN(x,right-r.size.width));
-    CGPoint center=CGPointMake(x+r.size.width*.5,y);
-    CGPoint local=[bar convertPoint:center toView:badge.superview];
-    if (!isfinite(local.x)||!isfinite(local.y)) return;
-    CGRect parent=badge.superview.bounds;
-    if (badge.superview.clipsToBounds && !CGRectContainsRect(parent,CGRectMake(local.x-r.size.width/2,local.y-r.size.height/2,r.size.width,r.size.height))) return;
-    if (fabs(badge.center.x-local.x)>0.5 || fabs(badge.center.y-local.y)>0.5) badge.center=local;
-#if WCG_DEBUG
-    NSLog(@"[WCDChatGlassFix] badge %@ -> %@",NSStringFromClass(badge.class),NSStringFromCGPoint(local));
-#endif
+    if (![state.display.text isEqualToString:label.text]) state.display.text=label.text;
+    CGRect frame=CGRectMake(x,y,w,h);
+    if (!CGRectEqualToRect(state.display.frame,frame)) state.display.frame=frame;
+    if (bar.subviews.lastObject!=state.display) [bar bringSubviewToFront:state.display];
+    // Original continues to receive count/size updates, but never move its frame.
+    if (source.layer.opacity>.01) source.layer.opacity=0;
 }
 static UIView *findPinnedContainer(UIViewController *chatVC) {
     UIView *root = chatVC.view;
@@ -318,7 +416,7 @@ static void updatePinnedGlass(UIViewController *chatVC) {
     }
     if (!CGRectEqualToRect(glass.frame, bounds)) glass.frame = bounds;
     CGFloat radius = MIN(16.0, MAX(12.0, bounds.size.height * 0.34));
-    applyRadiusConfig(glass, radius);
+    if (fabs(glass.layer.cornerRadius-radius)>.25) applyRadiusConfig(glass, radius);
     if (container.backgroundColor && CGColorGetAlpha(container.backgroundColor.CGColor) > 0.01) {
         container.backgroundColor = UIColor.clearColor;
     }
@@ -337,21 +435,78 @@ static UINavigationController *navForBar(UINavigationBar *bar) {
     }
     return nil;
 }
-static void apply(UINavigationBar *bar, UIViewController *chat) {
-    if (!bar || busy || !NSThread.isMainThread) return;
-    if (!isChat(chat) || bar.topItem!=chat.navigationItem) { removeGlass(bar); return; }
-    if (bar.hidden || !bar.window || CGRectGetWidth(bar.bounds)<200) return;
+static void clearMainRootGlass(UIViewController *vc) {
+    UIView *glass=objc_getAssociatedObject(vc,&MainRootGlassKey);
+    [glass removeFromSuperview];
+    objc_setAssociatedObject(vc,&MainRootGlassKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static void updateMainRootGlass(UIViewController *vc) {
+    if (!isMainPage(vc)||!vc.isViewLoaded||!vc.view.window||busy) return;
+    UINavigationBar *bar=vc.navigationController.navigationBar;
+    if (bar && objc_getAssociatedObject(bar,&GlassKey)) {clearMainRootGlass(vc);return;}
+    UIView *root=vc.view;
+    NSMutableArray *views=[NSMutableArray array];collect(root,root,views,0);
+    NSArray *titles=@[@"wechat",@"chats",@"微信",@"contacts",@"通讯录",@"通訊錄",@"discover",@"发现",@"發現",@"me",@"我"];
+    UILabel *best=nil; CGFloat score=-CGFLOAT_MAX;
+    for (UIView *v in views) {
+        if (![v isKindOfClass:UILabel.class]) continue;
+        UILabel *l=(UILabel *)v;
+        NSString *raw=l.text ?: l.attributedText.string ?: @"";
+        NSString *word=[[[raw precomposedStringWithCompatibilityMapping] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
+        if (![titles containsObject:word]||l.font.pointSize<16) continue;
+        CGRect r=inRoot(l,root);
+        CGFloat maxY=MAX(85,root.safeAreaInsets.top+55);
+        if (!goodRect(r)||r.size.height>55||CGRectGetMidY(r)<0||CGRectGetMidY(r)>maxY||fabs(CGRectGetMidX(r)-CGRectGetMidX(root.bounds))>CGRectGetWidth(root.bounds)*.18) continue;
+        CGFloat sc=l.font.pointSize*2-fabs(CGRectGetMidX(r)-CGRectGetMidX(root.bounds));
+        if (sc>score) {score=sc;best=l;}
+    }
+    if (!best||!best.superview) {clearMainRootGlass(vc);return;}
+    if (hasGlass(best,0)||named(best.superview,@"GlassEffect")||named(best.superview,@"FauxGlass")) {clearMainRootGlass(vc);return;}
+    CGRect tr=measuredTitle(best,root);
+    CGFloat h=MAX(38,MIN(52,tr.size.height+14)),w=MAX(h,tr.size.width+30);
+    CGRect desired=CGRectMake(CGRectGetMidX(tr)-w/2,CGRectGetMidY(tr)-h/2,w,h);
+    if (!goodRect(desired)||!CGRectContainsRect(root.bounds,desired)) return;
+    UIView *anchor=best,*host=best.superview;
+    while (host&&host!=root) {
+        if (!host.clipsToBounds||CGRectContainsRect(host.bounds,[root convertRect:desired toView:host])) break;
+        anchor=host;host=host.superview;
+    }
+    if (!host||anchor.superview!=host) return;
+    [CATransaction begin];[CATransaction setDisableActions:YES];
     busy=YES;
     @try {
-        NSMutableArray *views=[NSMutableArray array]; collect(bar,bar,views,0);
-        UIView *title=findTitle(bar,views);
-        fixBadge(bar,title,views);
-        updateGlass(bar,title,views);
-        updatePinnedGlass(chat);
-#if WCG_DEBUG
-        NSLog(@"[WCDChatGlassFix] title class: %@",title?NSStringFromClass(title.class):@"not found");
-#endif
-    } @finally { busy=NO; }
+        [UIView performWithoutAnimation:^{
+            UIVisualEffectView *glass=objc_getAssociatedObject(vc,&MainRootGlassKey);
+            if (!glass) {glass=newGlass(GlassTag);objc_setAssociatedObject(vc,&MainRootGlassKey,glass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+            if (glass.superview!=host) [host insertSubview:glass belowSubview:anchor];
+            CGRect frame=[root convertRect:desired toView:host];
+            if (!CGRectEqualToRect(glass.frame,frame)) glass.frame=frame;
+            if (fabs(glass.layer.cornerRadius-h/2)>.25) applyRadiusConfig(glass,h/2);
+        }];
+    } @finally {[CATransaction commit];busy=NO;}
+}
+static void apply(UINavigationBar *bar, UIViewController *vc) {
+    if (!bar || busy || !NSThread.isMainThread) return;
+    BOOL chat=isChat(vc), main=isMainPage(vc);
+    if ((!chat&&!main) || bar.topItem!=vc.navigationItem) {removeGlass(bar);restoreBadge(bar);objc_setAssociatedObject(bar,&TitleOwnerKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);return;}
+    if (bar.hidden||!bar.window||CGRectGetWidth(bar.bounds)<200) return;
+    busy=YES;
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    @try {
+        [UIView performWithoutAnimation:^{
+            // Store the navigation item, not the controller, to avoid retaining its view tree.
+            if (objc_getAssociatedObject(bar,&TitleOwnerKey)!=vc.navigationItem) {
+                removeGlass(bar);restoreBadge(bar);
+                objc_setAssociatedObject(bar,&TitleOwnerKey,vc.navigationItem,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            NSMutableArray *views=[NSMutableArray array];collect(bar,bar,views,0);
+            UIView *title=findTitle(bar,views);
+            if (!title && main) title=fallbackMainTitle(vc,bar,views);
+            if (chat) {fixBadge(bar,title,views);updatePinnedGlass(vc);} else restoreBadge(bar);
+            updateGlass(bar,title,views);
+            if (main && objc_getAssociatedObject(bar,&GlassKey)) clearMainRootGlass(vc);
+        }];
+    } @finally {[CATransaction commit];busy=NO;}
 }
 static void barLayout(UINavigationBar *self, SEL cmd) {
     originalBarLayout(self,cmd);
@@ -372,9 +527,27 @@ static BOOL install(Class cls, SEL sel, IMP replacement, IMP *original) {
     if (!class_addMethod(cls,sel,replacement,method_getTypeEncoding(m))) method_setImplementation(m,replacement);
     return YES;
 }
+static void mainLayout(UIViewController *self, SEL cmd) {
+    NSValue *value=nil;
+    for (Class c=self.class;c&&!value;c=class_getSuperclass(c)) value=mainLayoutIMPs[NSStringFromClass(c)];
+    if (!value) return;
+    void (*original)(UIViewController *,SEL)=(void (*)(UIViewController *,SEL))[value pointerValue];
+    if (original) original(self,cmd);
+    if (!isMainPage(self)) return;
+    UINavigationController *nav=self.navigationController;
+    if (nav.topViewController==self) apply(nav.navigationBar,self);
+    updateMainRootGlass(self);
+}
 static void setup(void) {
     install(UINavigationBar.class,@selector(layoutSubviews),(IMP)barLayout,(IMP *)&originalBarLayout);
     install(NSClassFromString(@"BaseMsgContentViewController"),@selector(viewDidLayoutSubviews),(IMP)chatLayout,(IMP *)&originalChatLayout);
+    if (!mainLayoutIMPs) mainLayoutIMPs=[NSMutableDictionary new];
+    NSString *home=NSClassFromString(@"NewMainFrameViewController")?@"NewMainFrameViewController":@"MainFrameViewController";
+    for (NSString *name in @[home,@"ContactsViewController",@"FindFriendEntryViewController",@"MoreViewController"]) {
+        if (mainLayoutIMPs[name]) continue;
+        IMP original=NULL;
+        if (install(NSClassFromString(name),@selector(viewDidLayoutSubviews),(IMP)mainLayout,&original)) mainLayoutIMPs[name]=[NSValue valueWithPointer:(const void *)original];
+    }
 }
 __attribute__((constructor)) static void start(void) {
     @autoreleasepool {
