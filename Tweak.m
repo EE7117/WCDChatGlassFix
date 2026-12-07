@@ -5,7 +5,7 @@
 #import <math.h>
 #import <string.h>
 
-// WCDChatGlassFix 0.4.1: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.2: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -22,6 +22,8 @@ static void (*originalWillAppear)(UIViewController *,SEL,BOOL);
 @class WCGGlassSurface;
 @interface WCGUnreadState : NSObject
 @property(nonatomic, weak) UILabel *label;
+@property(nonatomic, weak) UIView *sourceView;
+@property(nonatomic, strong) UIButton *hitButton;
 @property(nonatomic, strong) WCGGlassSurface *glass;
 @property(nonatomic, strong) UILabel *display;
 @property(nonatomic, strong) UIImageView *arrow;
@@ -43,7 +45,8 @@ static void layerAnimation(CALayer *layer, SEL cmd, CAAnimation *animation, NSSt
     originalAnimation(layer,cmd,animation,key);
 }
 static void suppress(UIView *view, NSMutableArray<UIView *> *sources) {
-    if (!view || !sources || [sources containsObject:view]) return;
+    if (!view || !sources) return;
+    if ([sources containsObject:view]) {if(view.layer.opacity!=0 && originalOpacity) originalOpacity(view.layer,@selector(setOpacity:),0);return;}
     CALayer *layer=view.layer;
     if (!objc_getAssociatedObject(layer,&SuppressKey)) objc_setAssociatedObject(layer,&SuppressKey,@(layer.opacity),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [sources addObject:view];
@@ -62,7 +65,7 @@ static void reconcileSources(NSMutableArray<UIView *> *old, NSArray<UIView *> *d
     for (UIView *v in desired) suppress(v,old);
 }
 static char PinnedKey;
-static char PinnedBackgroundKey;
+static char PinnedBackgroundKey, PinnedSourcesKey;
 static __thread BOOL busy;
 static void (*originalBarLayout)(UINavigationBar *, SEL);
 static void (*originalChatLayout)(UIViewController *, SEL);
@@ -283,6 +286,14 @@ static WCGGlassSurface *newGlass(NSInteger tag,CGRect frame,CGFloat radius) {
     WCGGlassSurface *v=[[WCGGlassSurface alloc] initWithFrame:frame];v.tag=tag;
     return [v configureRadius:radius]?v:nil;
 }
+static WCGGlassSurface *newSharedGlass(NSInteger tag, CGRect frame, CGFloat radius) {
+    WCGGlassSurface *v=[[WCGGlassSurface alloc] initWithFrame:frame]; v.tag=tag;
+    UIView *backend=wcgOriginalSurface(v.bounds,radius);
+    if(!backend) return newGlass(tag,frame,radius);
+    backend.frame=v.bounds; backend.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    [v insertSubview:backend atIndex:0]; v.backend=backend; v.fromOriginalClass=YES; v.appliedRadius=radius;
+    return v;
+}
 static void applyRadiusConfig(WCGGlassSurface *glass,CGFloat radius) {
     [glass configureRadius:radius];
 }
@@ -379,14 +390,13 @@ static void updateGlass(UINavigationBar *bar,UIViewController *vc,UIView *title,
     if(main){UILabel *l=mainTitleLabel(vc,bar,views,y);if(l)labels=@[l];}
     if(!labels.count){removeGlass(bar);return;}
     CGFloat left=CGRectGetMinX(bar.bounds)+6,right=CGRectGetMaxX(bar.bounds)-6;
-    WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);if(state.glass.superview==bar)left=MAX(left,CGRectGetMaxX(state.glass.frame)+6);
     for(UIView *v in views){if(isWithin(v,title)||isWithin(title,v))continue;if(!(originalGlass(v)||named(v,@"BarButton")||named(v,@"BarItem")||[v isKindOfClass:UIButton.class]))continue;CGRect r=inBar(v,bar);if(!goodRect(r)||r.size.width>150||r.size.height>65||fabs(CGRectGetMidY(r)-y)>22)continue;if(CGRectGetMidX(r)<width*.30&&CGRectGetMaxX(r)<x)left=MAX(left,CGRectGetMaxX(r)+5);if(CGRectGetMidX(r)>width*.70&&CGRectGetMinX(r)>x)right=MIN(right,CGRectGetMinX(r)-5);}
     CGFloat maxWidth=2*MIN(x-left,right-x);
     if(!renderTitle(bar,bar,&GlassKey,&TitleSourcesKey,labels,x,y,maxWidth,main))removeGlass(bar);
 }
 static void restoreBadge(UINavigationBar *bar) {
     WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);if(!state)return;
-    restoreSources(state.sources);[state.glass removeFromSuperview];objc_setAssociatedObject(bar,&BadgeKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    restoreSources(state.sources);[state.hitButton removeFromSuperview];[state.glass removeFromSuperview];objc_setAssociatedObject(bar,&BadgeKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 static UILabel *findBadgeLabel(UINavigationBar *bar, UIView *title, NSArray<UIView *> *views) {
     UIView *left=bar.topItem.leftBarButtonItem.customView;
@@ -429,137 +439,168 @@ static UIView *backArrow(UINavigationBar *bar,UIView *title,UIView *source,NSArr
     }
     return best;
 }
+// Badge overlay is attached to the bar, not the original small button. This
+// makes room for the count even when UIKit keeps a circular source button.
+static NSString *unreadString(NSString *text) {
+    NSString *t=[text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if(!t.length||t.length>8)return nil;
+    t=[[t stringByReplacingOccurrencesOfString:@"(" withString:@""] stringByReplacingOccurrencesOfString:@")" withString:@""];
+    t=[[t stringByReplacingOccurrencesOfString:@"（" withString:@""] stringByReplacingOccurrencesOfString:@"）" withString:@""];
+    NSCharacterSet *allowed=[NSCharacterSet characterSetWithCharactersInString:@"0123456789+"];
+    if(!t.length||[t rangeOfCharacterFromSet:allowed.invertedSet].location!=NSNotFound||[t rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet].location==NSNotFound||t.integerValue<=0)return nil;
+    return t;
+}
+static NSString *badgeViewText(UIView *v) {
+    if([v isKindOfClass:UILabel.class])return unreadString(labelText((UILabel *)v));
+    if(!named(v,@"Badge")&&!named(v,@"Unread")&&!named(v,@"RedDot"))return nil;
+    NSString *t=unreadString(v.accessibilityValue)?:unreadString(v.accessibilityLabel);
+    if(t)return t;
+    for(CALayer *l in v.layer.sublayers)if([l isKindOfClass:CATextLayer.class]){id raw=((CATextLayer *)l).string;NSString *str=[raw isKindOfClass:NSAttributedString.class]?[(NSAttributedString *)raw string]:([raw isKindOfClass:NSString.class]?raw:nil);t=unreadString(str);if(t)return t;}
+    return nil;
+}
+static BOOL leftFrame(CGRect r,UINavigationBar *bar) {
+    return goodRect(r)&&r.size.width>=25&&r.size.width<=115&&r.size.height>=25&&r.size.height<=58&&CGRectGetMidX(r)<CGRectGetWidth(bar.bounds)*.25&&fabs(CGRectGetMidY(r)-CGRectGetMidY(bar.bounds))<24;
+}
+static UIView *leftPlate(UINavigationBar *bar,NSArray<UIView *> *views,UIView *title) {
+    UIView *best=nil;CGFloat score=-CGFLOAT_MAX;
+    for(UIView *v in views){if(isWithin(v,title)||isWithin(title,v))continue;
+        BOOL exact=originalGlass(v);BOOL effect=[v isKindOfClass:UIVisualEffectView.class];if(!exact&&!effect)continue;
+        CGRect r=inBar(v,bar);if(!leftFrame(r,bar))continue;
+        CGFloat sc=(exact?100:0)-fabs(r.size.height-40)-fabs(CGRectGetMidX(r)-26)*.5;
+        if(sc>score){score=sc;best=v;}}
+    return best;
+}
+static UIView *leftButton(UINavigationBar *bar,UIView *plate,NSArray<UIView *> *views,UIView *title) {
+    UIView *custom=bar.topItem.leftBarButtonItem.customView;
+    if(custom&&leftFrame(inBar(custom,bar),bar))return custom;
+    UIView *best=nil;CGFloat score=-CGFLOAT_MAX;
+    for(UIView *v in views){if(isWithin(v,title)||isWithin(title,v)||originalGlass(v))continue;
+        if(![v isKindOfClass:UIControl.class]&&!named(v,@"BarItem")&&!named(v,@"BarButton")&&!named(v,@"Back"))continue;
+        CGRect r=inBar(v,bar);if(!leftFrame(r,bar))continue;
+        if(plate&&!CGRectIntersectsRect(r,inBar(plate,bar)))continue;
+        CGFloat sc=([v isKindOfClass:UIButton.class]?25:0)+(named(v,@"Back")?40:0)+(isWithin(plate,v)?30:0)-fabs(r.size.width-40)-fabs(CGRectGetMidX(r)-26)*.3;
+        if(sc>score){score=sc;best=v;}}
+    if(!best&&plate){for(UIView *a=plate.superview;a&&a!=bar;a=a.superview){if(!leftFrame(inBar(a,bar),bar))break;BOOL foreground=NO;for(UIView *child in a.subviews)if(child!=plate&&!originalGlass(child)&&!child.hidden){foreground=YES;break;}if(foreground){best=a;break;}}}
+    return best;
+}
 static void fixBadge(UINavigationBar *bar,UIView *title,NSArray<UIView *> *views) {
     WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);
-    UILabel *label=findBadgeLabel(bar,title,views);
-    if(!label){
-        // During push/layout the badge may briefly detach. Do not unhide the
-        // previous source or recreate its display on each transient layout.
+    UIView *plate=leftPlate(bar,views,title),*button=leftButton(bar,plate,views,title);
+    CGRect base=plate?inBar(plate,bar):(button?inBar(button,bar):CGRectNull);
+    if(!leftFrame(base,bar))return;
+    // Find both standard UILabel badges and the actual badge container with a
+    // numeric accessibility value / CATextLayer, independently of arrow type.
+    UILabel *label=findBadgeLabel(bar,title,views);UIView *source=nil;NSString *count=nil;
+    if(label){CGRect lr=inBar(label,bar);if(CGRectIntersectsRect(CGRectInset(base,-24,-25),lr)){count=badgeViewText(label);source=badgeSource(label,bar);}}
+    if(!count){CGFloat best=-CGFLOAT_MAX;for(UIView *v in views){if(isWithin(v,title)||isWithin(title,v))continue;NSString *t=badgeViewText(v);if(!t)continue;CGRect r=inBar(v,bar);if(!goodRect(r)||r.size.width>64||r.size.height>42||!CGRectIntersectsRect(CGRectInset(base,-24,-25),r))continue;CGFloat q=(named(v,@"Badge")||named(v,@"Unread")?60:0)-fabs(CGRectGetMidX(r)-CGRectGetMaxX(base));if(q>best){best=q;count=t;source=[v isKindOfClass:UILabel.class]?badgeSource((UILabel *)v,bar):v;label=[v isKindOfClass:UILabel.class]?(UILabel *)v:nil;}}}
+    if(!count||!source){
         if(!state)return;
-        if(state.label&&!isNumericBadge(state.label)){restoreBadge(bar);return;}
-        if(!state.missingSince){state.missingSince=CACurrentMediaTime();__weak UINavigationBar *weakBar=bar;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.22*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[weakBar setNeedsLayout];});}
-        if(CACurrentMediaTime()-state.missingSince>=0.20)restoreBadge(bar);
-        return;
+        if(state.sourceView&&state.sourceView.superview&&state.label&&!badgeViewText(state.label)){restoreBadge(bar);return;}
+        if(!state.missingSince){state.missingSince=CACurrentMediaTime();__weak UINavigationBar *weakBar=bar;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.24*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[weakBar setNeedsLayout];});}
+        if(CACurrentMediaTime()-state.missingSince>=0.22)restoreBadge(bar);return;
     }
-    UIView *source=badgeSource(label,bar),*arrow=backArrow(bar,title,source,views);
-    UIView *left=bar.topItem.leftBarButtonItem.customView;
-    CGRect ar=arrow?inBar(arrow,bar):CGRectNull;
-    // Never draw a replacement arrow when no reliable original arrow exists.
-    if(!goodRect(ar)||![arrow isKindOfClass:UIImageView.class])return;
-    UIView *baseGlass=nil;CGFloat best=-CGFLOAT_MAX;
-    for(UIView *v in views){if(!originalGlass(v)||isWithin(v,source))continue;CGRect r=inBar(v,bar);if(!goodRect(r)||r.size.width<26||r.size.width>100||r.size.height<26||r.size.height>54||CGRectGetMidX(r)>CGRectGetWidth(bar.bounds)*.25||!CGRectContainsPoint(CGRectInset(r,-3,-3),CGPointMake(CGRectGetMidX(ar),CGRectGetMidY(ar))))continue;CGFloat q=(named(v,@"WCDFauxGlassView")?80:0)-fabs(CGRectGetMidY(r)-CGRectGetMidY(ar));if(q>best){best=q;baseGlass=v;}}
-    CGRect base=baseGlass?inBar(baseGlass,bar):(left?inBar(left,bar):CGRectNull);
-    if(!goodRect(base)||base.size.width>100||base.size.height>55||base.size.height<25){
-        // The custom view may be nil on UIKit-backed items. Locate the real
-        // button around the original arrow, not an arbitrary left-hand view.
-        base=CGRectNull;for(UIView *a=arrow.superview;a&&a!=bar;a=a.superview){CGRect r=inBar(a,bar);if(goodRect(r)&&r.size.height>=28&&r.size.height<=54&&r.size.width>=28&&r.size.width<=100&&([a isKindOfClass:UIControl.class]||named(a,@"BarItem")||named(a,@"BarButton"))){base=r;break;}}
-    }
-    if(!goodRect(base))return;
-    UIFont *font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];CGFloat bh=18,bw=MAX(bh,ceil([label.text sizeWithAttributes:@{NSFontAttributeName:font}].width)+8);
-    CGFloat ah=MIN(22,MAX(14,ar.size.height)),aw=MIN(18,MAX(10,ar.size.width));CGFloat gap=6,pad=9;
-    CGFloat h=base.size.height,w=MAX(base.size.width,aw+gap+bw+pad*2);
-    CGFloat x=CGRectGetMinX(base),y=CGRectGetMidY(base);
-    if(x<CGRectGetMinX(bar.bounds)||x+w>CGRectGetMidX(bar.bounds)-18)return;
-    if(!state){state=[WCGUnreadState new];state.sources=[NSMutableArray array];state.glass=newGlass(BadgeTag,CGRectMake(x,y-h/2,w,h),h/2);if(!state.glass)return;state.display=[UILabel new];state.display.textAlignment=NSTextAlignmentCenter;state.display.font=font;state.display.clipsToBounds=YES;state.display.backgroundColor=UIColor.labelColor;state.display.textColor=UIColor.systemBackgroundColor;state.display.layer.cornerRadius=bh/2;state.display.userInteractionEnabled=NO;state.display.isAccessibilityElement=NO;state.arrow=[UIImageView new];state.arrow.contentMode=UIViewContentModeScaleAspectFit;state.arrow.userInteractionEnabled=NO;[state.glass.contentView addSubview:state.arrow];[state.glass.contentView addSubview:state.display];objc_setAssociatedObject(bar,&BadgeKey,state,OBJC_ASSOCIATION_RETAIN_NONATOMIC);[bar addSubview:state.glass];}
-    state.label=label;state.missingSince=0;
-    UIImageView *original=(UIImageView *)arrow;state.arrow.image=original.image?:[UIImage systemImageNamed:@"chevron.left"];state.arrow.tintColor=original.tintColor?:UIColor.labelColor;
-    if(![state.display.text isEqualToString:label.text])state.display.text=label.text;
-    CGRect f=CGRectMake(x,y-h/2,w,h);if(!CGRectEqualToRect(state.glass.frame,f))state.glass.frame=f;
+    UIView *arrow=backArrow(bar,title,source,views);
+    if(arrow&&!CGRectIntersectsRect(CGRectInset(base,-5,-5),inBar(arrow,bar)))arrow=nil;
+    if(!arrow&&!button)return;
+    // If the arrow is custom drawn, replace the visual of the known back
+    // control rather than requiring an UIImageView. Never modify its frame.
+    CGRect ar=arrow?inBar(arrow,bar):CGRectMake(0,0,12,20);
+    CGFloat h=base.size.height,ah=MIN(22,MAX(15,ar.size.height)),aw=MIN(18,MAX(11,ar.size.width));
+    UIFont *font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];CGFloat bh=17,bw=MAX(bh,ceil([count sizeWithAttributes:@{NSFontAttributeName:font}].width)+7),gap=5,pad=8;
+    CGFloat w=MAX(base.size.width,aw+gap+bw+pad*2),x=CGRectGetMinX(base),y=CGRectGetMidY(base);
+    UIView *existingTitle=objc_getAssociatedObject(bar,&GlassKey);
+    CGFloat right=CGRectGetMidX(bar.bounds)-12;
+    if(existingTitle.superview==bar)right=MIN(right,CGRectGetMinX(existingTitle.frame)-4);
+    else if(title){CGRect tr=inBar(title,bar);if(goodRect(tr)&&CGRectGetMinX(tr)>x+base.size.width)right=MIN(right,CGRectGetMinX(tr)-3);}
+    if(x+w>right){pad=4;gap=3;w=MAX(base.size.width,aw+gap+bw+2*pad);}
+    if(x<CGRectGetMinX(bar.bounds)-1||x+w>right)return;
+    CGRect f=CGRectMake(x,y-h/2,w,h);
+    if(!state){state=[WCGUnreadState new];state.sources=[NSMutableArray array];state.glass=newSharedGlass(BadgeTag,f,h/2);if(!state.glass)return;
+        state.display=[UILabel new];state.display.textAlignment=NSTextAlignmentCenter;state.display.font=font;state.display.clipsToBounds=YES;state.display.backgroundColor=UIColor.labelColor;state.display.textColor=UIColor.systemBackgroundColor;state.display.layer.cornerRadius=bh/2;state.display.userInteractionEnabled=NO;
+        state.arrow=[UIImageView new];state.arrow.contentMode=UIViewContentModeScaleAspectFit;state.arrow.userInteractionEnabled=NO;[state.glass.contentView addSubview:state.arrow];[state.glass.contentView addSubview:state.display];
+        objc_setAssociatedObject(bar,&BadgeKey,state,OBJC_ASSOCIATION_RETAIN_NONATOMIC);[bar addSubview:state.glass];}
+    state.label=label;state.sourceView=source;state.missingSince=0;
+    UIImage *image=[arrow isKindOfClass:UIImageView.class]?((UIImageView *)arrow).image:nil;
+    state.arrow.image=image?:[UIImage systemImageNamed:@"chevron.left" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+    state.arrow.tintColor=arrow.tintColor?:UIColor.labelColor;
+    if(![state.display.text isEqualToString:count])state.display.text=count;
+    if(!CGRectEqualToRect(state.glass.frame,f))state.glass.frame=f;
     if(fabs(state.glass.appliedRadius-h/2)>.25)applyRadiusConfig(state.glass,h/2);
-    CGFloat group=aw+gap+bw, gx=(w-group)/2;
+    CGFloat gx=(w-aw-gap-bw)/2;
     state.arrow.frame=CGRectMake(gx,(h-ah)/2,aw,ah);state.display.frame=CGRectMake(gx+aw+gap,(h-bh)/2,bw,bh);
-    NSMutableArray *desired=[NSMutableArray arrayWithObjects:source,arrow,nil];if(baseGlass&&!isWithin(arrow,baseGlass)&&!isWithin(label,baseGlass))[desired addObject:baseGlass];
-    // Hide other copies of the SAME unread number in the left navigation area.
-    for(UIView *v in views){if(v==label||![v isKindOfClass:UILabel.class]||isWithin(v,title)||!isNumericBadge((UILabel *)v)||![[((UILabel *)v) text] isEqualToString:label.text])continue;CGRect r=inBar(v,bar);if(goodRect(r)&&CGRectGetMidX(r)<CGRectGetWidth(bar.bounds)*.26&&r.size.height<36){UIView *other=badgeSource((UILabel *)v,bar);if(![desired containsObject:other])[desired addObject:other];}}
+    NSMutableArray *desired=[NSMutableArray arrayWithObject:source];
+    if(plate)[desired addObject:plate];
+    if(arrow)[desired addObject:arrow];else if(button)[desired addObject:button];
+    // Cover other instances of the same badge, including a BadgeView wrapper.
+    for(UIView *v in views){if(v==source||isWithin(v,title)||isWithin(title,v))continue;NSString *t=badgeViewText(v);CGRect r=inBar(v,bar);if([t isEqualToString:count]&&goodRect(r)&&r.size.width<65&&r.size.height<42&&CGRectIntersectsRect(CGRectInset(base,-24,-25),r)){UIView *other=[v isKindOfClass:UILabel.class]?badgeSource((UILabel *)v,bar):v;if(![desired containsObject:other])[desired addObject:other];}}
     reconcileSources(state.sources,desired);
     keepAboveOriginal(bar,state.glass);
-}
-static UIView *findPinnedContainer(UIViewController *chatVC) {
-    UIView *root = chatVC.view;
-    if (!root || CGRectGetWidth(root.bounds) < 200) return nil;
-    NSMutableArray<UIView *> *views = [NSMutableArray array];
-    collect(root, root, views, 0);
-    UIView *best = nil; CGFloat bestScore = -CGFLOAT_MAX;
-    UINavigationBar *bar = chatVC.navigationController.navigationBar;
-    CGFloat topMin = MAX(0.0, root.safeAreaInsets.top - 8.0);
-    if (bar.window && root.window == bar.window) {
-        CGRect navRect = [bar convertRect:bar.bounds toView:root];
-        if (goodRect(navRect)) topMin = MAX(0.0, CGRectGetMaxY(navRect) - 8.0);
-    }
-    CGFloat topMax = MIN(CGRectGetHeight(root.bounds) * 0.35, topMin + 110.0);
-    CGFloat minWidth = CGRectGetWidth(root.bounds) * 0.70;
-    for (UIView *v in views) {
-        if (v == root || v.tag == GlassTag || v.tag == PinnedGlassTag) continue;
-        if (named(v, @"Navigation") || named(v, @"Input") || named(v, @"Tool") || named(v, @"Keyboard")) continue;
-        CGRect r = inRoot(v, root);
-        if (!goodRect(r)) continue;
-        if (r.origin.y < topMin || r.origin.y > topMax) continue;
-        if (r.size.width < minWidth || r.size.height < 28 || r.size.height > 84) continue;
-        if (r.origin.x < -1 || CGRectGetMaxX(r) > CGRectGetWidth(root.bounds) + 1) continue;
-        if ([v isKindOfClass:UITableView.class] || [v isKindOfClass:UICollectionView.class] || named(v, @"Table") || named(v, @"Collection")) continue;
-        BOOL textHint = labelsContainKeyword(v, @[@"置顶消息", @"置頂訊息", @"Pinned message", @"Pinned Message"]);
-        if (!textHint) continue;
-        BOOL accentHint = hasLeadingAccent(v);
-        NSInteger labels = directLabelCount(v);
-        CGFloat score = 0;
-        if (textHint) score += 120;
-        if (accentHint) score += 40;
-        score += MIN(labels, 4) * 8;
-        score += MAX(0, 50 - fabs(r.origin.y - (topMin + 20)));
-        score -= fabs(r.size.height - 46) * 0.8;
-        score -= fabs(r.size.width - CGRectGetWidth(root.bounds) * 0.94) * 0.06;
-        if (named(v, @"Top") || named(v, @"Pinned") || named(v, @"Notice")) score += 25;
-        if (score > bestScore) { bestScore = score; best = v; }
-    }
+    // Use a real button to cover the complete expanded capsule. This only
+    // applies to the ordinary private/group chat back navigation.
+    if(!state.hitButton){state.hitButton=[UIButton buttonWithType:UIButtonTypeCustom];state.hitButton.tag=BadgeTag;state.hitButton.backgroundColor=UIColor.clearColor;state.hitButton.accessibilityLabel=@"返回";__weak UINavigationBar *weakBar=bar;
+        [state.hitButton addAction:[UIAction actionWithHandler:^(__unused UIAction *action){UINavigationBar *b=weakBar;id d=b.delegate;UINavigationController *n=[d isKindOfClass:UINavigationController.class]?d:nil;if(!n){for(UIResponder *r=b.nextResponder;r;r=r.nextResponder){if([r isKindOfClass:UINavigationController.class]){n=(id)r;break;}if([r isKindOfClass:UIViewController.class]&&((UIViewController *)r).navigationController.navigationBar==b){n=((UIViewController *)r).navigationController;break;}}}if(isChat(n.topViewController)&&n.viewControllers.count>1)[n popViewControllerAnimated:YES];}] forControlEvents:UIControlEventTouchUpInside];[bar addSubview:state.hitButton];}
+    state.hitButton.frame=f;state.hitButton.accessibilityValue=count;if(bar.subviews.lastObject!=state.hitButton)[bar bringSubviewToFront:state.hitButton];
 #if WCG_DEBUG
-    if (best) NSLog(@"[WCDChatGlassFix] pinned candidate: %@ %@", NSStringFromClass(best.class), NSStringFromCGRect(best.frame));
+    NSLog(@"[WCDChatGlassFix] back source=%@ plate=%@ button=%@",NSStringFromClass(source.class),NSStringFromClass(plate.class),NSStringFromClass(button.class));
 #endif
-    return bestScore >= 55 ? best : nil;
 }
-static void clearPinnedGlass(UIView *container) {
-    if (!container) return;
-    for (UIView *sub in [container.subviews copy]) {
-        if (sub.tag == PinnedGlassTag) [sub removeFromSuperview];
-    }
-    id previous = objc_getAssociatedObject(container, &PinnedBackgroundKey);
-    if (previous) {
-        container.backgroundColor = previous == NSNull.null ? nil : previous;
-        objc_setAssociatedObject(container, &PinnedBackgroundKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
+static BOOL pinnedName(UIView *v){return named(v,@"Pinned")||named(v,@"PinMessage")||named(v,@"TopMsg")||named(v,@"TopMessage")||named(v,@"MsgTop")||named(v,@"StickMsg")||named(v,@"StickMessage")||named(v,@"ChatNotice")||named(v,@"GroupNotice")||named(v,@"MessageNotice");}
+static BOOL inListCell(UIView *v,UIView *root){for(UIView *a=v;a&&a!=root;a=a.superview)if([a isKindOfClass:UITableViewCell.class]||[a isKindOfClass:UICollectionViewCell.class]||named(a,@"MessageCell")||named(a,@"MsgCell"))return YES;return NO;}
+static BOOL insideScroll(UIView *v,UIView *root){for(UIView *a=v.superview;a&&a!=root;a=a.superview)if([a isKindOfClass:UIScrollView.class])return YES;return NO;}
+static UIView *findPinnedInRoot(UIViewController *chatVC,UIView *root){
+    if(!root||!root.window||CGRectGetWidth(root.bounds)<200)return nil;
+    NSMutableArray<UIView *> *views=[NSMutableArray array];collect(root,root,views,0);
+    UINavigationBar *bar=chatVC.navigationController.navigationBar;
+    CGFloat top=MAX(0,root.safeAreaInsets.top-6);if(bar.window==root.window){CGRect nr=[bar convertRect:bar.bounds toView:root];if(goodRect(nr))top=MAX(0,CGRectGetMaxY(nr)-8);}
+    CGFloat width=CGRectGetWidth(root.bounds),maxY=top+85,bestScore=-CGFLOAT_MAX;UIView *best=nil;
+    for(UIView *v in views){if(v==root||isWithin(v,bar)||isWithin(bar,v)||v.tag==PinnedGlassTag||[v isKindOfClass:UIScrollView.class]||inListCell(v,root))continue;
+        CGRect r=inRoot(v,root);if(!goodRect(r)||r.origin.y<top-7||r.origin.y>maxY||r.size.width<width*.72||r.size.width>width+2||r.size.height<26||r.size.height>85||r.origin.x<-1||CGRectGetMaxX(r)>width+1)continue;
+        BOOL explicitName=pinnedName(v);for(UIView *a=v.superview;a&&a!=root;a=a.superview){if(pinnedName(a)){explicitName=YES;break;}if([a isKindOfClass:UIScrollView.class])break;}
+        BOOL explicitText=labelsContainKeyword(v,@[@"置顶消息",@"置頂訊息",@"Pinned message"]);
+        if(insideScroll(v,root)&&!explicitName&&!explicitText)continue;
+        NSMutableArray *children=[NSMutableArray array];collect(v,v,children,0);BOOL text=NO,icon=NO,opaque=NO;NSUInteger labelCount=0;
+        for(UIView *c in children){CGRect q=inRoot(c,v);if(!goodRect(q))continue;
+            if([c isKindOfClass:UILabel.class]&&labelText((UILabel *)c).length){labelCount++;if(q.origin.x>=18&&q.size.width>=18)text=YES;}
+            if(c!=v&&q.origin.x>=0&&q.origin.x<45&&q.size.width>=10&&q.size.width<=40&&q.size.height>=10&&q.size.height<=40&&([c isKindOfClass:UIImageView.class]||[c isKindOfClass:UIButton.class]||named(c,@"Icon")))icon=YES;
+            if(q.size.width>=r.size.width*.82&&q.size.height>=r.size.height*.70&&((c.backgroundColor&&CGColorGetAlpha(c.backgroundColor.CGColor)>.55)||([c isKindOfClass:UIImageView.class]&&((UIImageView *)c).image)))opaque=YES;
+        }
+        BOOL installed=NO;for(UIView *child in v.subviews)if(child.tag==PinnedGlassTag){installed=YES;break;}
+        BOOL shape=text&&icon&&(opaque||installed)&&labelCount<=5&&r.origin.y<top+32;
+        if(!explicitName&&!explicitText&&!shape)continue;
+        if(!text&&!explicitText&&!explicitName)continue;
+        CGFloat score=(explicitName?100:0)+(explicitText?100:0)+(shape?65:0)+(icon?12:0)+(opaque?10:0)+(installed?30:0)-fabs(r.origin.y-top-5)*.8-fabs(r.size.height-42)*.35;
+        if(score>bestScore){bestScore=score;best=v;}
+    }return best;
 }
-static void updatePinnedGlass(UIViewController *chatVC) {
-    UIView *container = findPinnedContainer(chatVC);
-    UIView *previous = objc_getAssociatedObject(chatVC, &PinnedKey);
-    if (previous != container) {
-        clearPinnedGlass(previous);
-        objc_setAssociatedObject(chatVC, &PinnedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+static UIView *findPinnedContainer(UIViewController *vc){UIView *v=findPinnedInRoot(vc,vc.view);if(v)return v;UIView *root=vc.navigationController.view;return root!=vc.view?findPinnedInRoot(vc,root):nil;}
+static void clearPinnedGlass(UIView *container){
+    if(!container)return;
+    restoreSources(objc_getAssociatedObject(container,&PinnedSourcesKey));objc_setAssociatedObject(container,&PinnedSourcesKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    NSMapTable *colors=objc_getAssociatedObject(container,&PinnedBackgroundKey);for(UIView *v in colors){id color=[colors objectForKey:v];v.backgroundColor=color==NSNull.null?nil:color;}
+    objc_setAssociatedObject(container,&PinnedBackgroundKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    for(UIView *sub in [container.subviews copy])if(sub.tag==PinnedGlassTag)[sub removeFromSuperview];
+}
+static void updatePinnedGlass(UIViewController *vc){
+    UIView *container=findPinnedContainer(vc),*previous=objc_getAssociatedObject(vc,&PinnedKey);
+    if(previous!=container){clearPinnedGlass(previous);objc_setAssociatedObject(vc,&PinnedKey,container,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+    if(!container||!container.superview)return;
+    CGRect b=container.bounds;if(!goodRect(b))return;CGFloat radius=MIN(b.size.width,b.size.height)/2;
+    WCGGlassSurface *glass=nil;for(UIView *sub in container.subviews)if(sub.tag==PinnedGlassTag&&[sub isKindOfClass:WCGGlassSurface.class]){glass=(id)sub;break;}
+    if(!glass){glass=newSharedGlass(PinnedGlassTag,b,radius);if(!glass)return;glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;[container insertSubview:glass atIndex:0];}
+    if(!CGRectEqualToRect(glass.frame,b))glass.frame=b;if(fabs(glass.appliedRadius-radius)>.25)applyRadiusConfig(glass,radius);
+    // Clear actual full-width opaque panels, not the icon, labels or controls.
+    NSMapTable *colors=objc_getAssociatedObject(container,&PinnedBackgroundKey);if(!colors){colors=[NSMapTable weakToStrongObjectsMapTable];objc_setAssociatedObject(container,&PinnedBackgroundKey,colors,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+    NSMutableArray *sources=objc_getAssociatedObject(container,&PinnedSourcesKey);if(!sources){sources=[NSMutableArray array];objc_setAssociatedObject(container,&PinnedSourcesKey,sources,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+    NSMutableArray *views=[NSMutableArray array];collect(container,container,views,0);NSMutableArray *desired=[NSMutableArray array];
+    for(UIView *v in views){if(v==glass||isWithin(v,glass)||[v isKindOfClass:UILabel.class])continue;CGRect r=inRoot(v,container);if(!goodRect(r)||r.size.width<b.size.width*.82||r.size.height<b.size.height*.70)continue;
+        if(v.backgroundColor&&CGColorGetAlpha(v.backgroundColor.CGColor)>.02){if(![colors objectForKey:v])[colors setObject:v.backgroundColor forKey:v];v.backgroundColor=UIColor.clearColor;}
+        // Only purely decorative image/old glass layers without text or controls.
+        if(v!=container&&((([v isKindOfClass:UIImageView.class]&&v.subviews.count==0&&!v.userInteractionEnabled))||originalGlass(v))){BOOL foreground=NO;NSMutableArray *subs=[NSMutableArray array];collect(v,v,subs,0);for(UIView *sub in subs)if(sub!=v&&([sub isKindOfClass:UILabel.class]||[sub isKindOfClass:UIControl.class])){foreground=YES;break;}if(!foreground)[desired addObject:v];}
     }
-    if (!container || !container.superview || hasGlass(container, 0)) {
-        clearPinnedGlass(container);
-        objc_setAssociatedObject(chatVC, &PinnedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        return;
-    }
-    CGRect bounds = container.bounds;
-    if (!goodRect(bounds) || bounds.size.height < 28 || bounds.size.width < 100) return;
-    WCGGlassSurface *glass = nil;
-    for (UIView *sub in container.subviews) {
-        if (sub.tag == PinnedGlassTag && [sub isKindOfClass:WCGGlassSurface.class]) { glass = (WCGGlassSurface *)sub; break; }
-    }
-    CGFloat radius = MIN(16.0, MAX(12.0, bounds.size.height * 0.34));
-    if (!glass) {
-        glass = newGlass(PinnedGlassTag,bounds,radius);
-        if(!glass)return;
-        objc_setAssociatedObject(container, &PinnedBackgroundKey, container.backgroundColor ?: (id)NSNull.null, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        [container insertSubview:glass atIndex:0];
-    }
-    if (!CGRectEqualToRect(glass.frame, bounds)) glass.frame = bounds;
-    if (fabs(glass.appliedRadius-radius)>.25) applyRadiusConfig(glass, radius);
-    if (container.backgroundColor && CGColorGetAlpha(container.backgroundColor.CGColor) > 0.01) {
-        container.backgroundColor = UIColor.clearColor;
-    }
-    if (container.subviews.firstObject != glass) [container sendSubviewToBack:glass];
-    objc_setAssociatedObject(chatVC, &PinnedKey, container, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    reconcileSources(sources,desired);if(container.subviews.firstObject!=glass)[container sendSubviewToBack:glass];
+#if WCG_DEBUG
+    NSLog(@"[WCDChatGlassFix] pin %@ %@",NSStringFromClass(container.class),NSStringFromCGRect(container.frame));
+#endif
 }
 static UINavigationController *navForBar(UINavigationBar *bar) {
     id d=bar.delegate;
@@ -599,8 +640,9 @@ static void apply(UINavigationBar *bar,UIViewController *vc) {
     @try{[UIView performWithoutAnimation:^{
         if(objc_getAssociatedObject(bar,&TitleOwnerKey)!=vc.navigationItem){removeGlass(bar);restoreBadge(bar);objc_setAssociatedObject(bar,&TitleOwnerKey,vc.navigationItem,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
         NSMutableArray *views=[NSMutableArray array];collect(bar,bar,views,0);UIView *title=findTitle(bar,views);
-        if(chat){fixBadge(bar,title,views);updatePinnedGlass(vc);}else restoreBadge(bar);
-        updateGlass(bar,vc,title,views);if(main&&objc_getAssociatedObject(bar,&GlassKey))clearMainRootGlass(vc);
+        if(!chat)restoreBadge(bar);
+        updateGlass(bar,vc,title,views);
+        if(chat){fixBadge(bar,title,views);updatePinnedGlass(vc);}if(main&&objc_getAssociatedObject(bar,&GlassKey))clearMainRootGlass(vc);
     }];}@finally{[CATransaction commit];busy=NO;}
 }
 static void barLayout(UINavigationBar *self, SEL cmd) {
@@ -611,7 +653,7 @@ static void barLayout(UINavigationBar *self, SEL cmd) {
 static void chatLayout(UIViewController *self, SEL cmd) {
     originalChatLayout(self,cmd);
     UINavigationController *nav=self.navigationController;
-    if (nav.topViewController==self) apply(nav.navigationBar,self);
+    if (nav.topViewController==self) {apply(nav.navigationBar,self);if(!busy&&self.isViewLoaded&&self.view.window){busy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];@try{[UIView performWithoutAnimation:^{updatePinnedGlass(self);}];}@finally{[CATransaction commit];busy=NO;}}}
 }
 static BOOL install(Class cls, SEL sel, IMP replacement, IMP *original) {
     if (!cls || *original) return NO;
