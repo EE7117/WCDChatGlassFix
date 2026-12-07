@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.4.17: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.18: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -30,6 +30,13 @@ static NSUInteger badgeEntryArms,badgeEntrySuppressions,badgeEntryMounts,badgeEn
 static __thread BOOL badgeEntryPriming;
 static void badgeEntryPrime(UINavigationBar *bar);
 static void badgeEntryAdopt(UINavigationBar *bar);
+static char NativeNumberBadgeKey;
+static void (*originalNumberWillMove)(UIView *,SEL,UIView *);
+static void (*originalNumberDidMove)(UIView *,SEL);
+static void (*originalNumberWindow)(UIView *,SEL);
+static void (*originalNumberLayout)(UIView *,SEL);
+static NSUInteger badgeNumberHookCount,badgeNumberMoveHits,badgeNumberLayoutHits,badgeNumberSuppressHits;
+static __thread BOOL badgeNumberBusy;
 
 static NSUInteger badgeLayoutHits,badgeDepartures,badgeDeferredRestores,badgeTransitionEnds;
 static __thread BOOL badgeBusy;
@@ -68,7 +75,13 @@ static void layerOpacity(CALayer *layer, SEL cmd, float value) {
     } else originalOpacity(layer,cmd,value);
 }
 static void layerAnimation(CALayer *layer, SEL cmd, CAAnimation *animation, NSString *key) {
-    if (objc_getAssociatedObject(layer,&SuppressKey) && [animation isKindOfClass:CAPropertyAnimation.class] && [((CAPropertyAnimation *)animation).keyPath isEqualToString:@"opacity"]) return;
+    if (objc_getAssociatedObject(layer,&SuppressKey)) {
+        // Native number badge is an independent, visual-only view. Its whole
+        // layer is hidden while owned, so even grouped/keyframe animations
+        // must not resurrect it in UIKit's presentation tree.
+        if(objc_getAssociatedObject(layer,&NativeNumberBadgeKey))return;
+        if([animation isKindOfClass:CAPropertyAnimation.class] && [((CAPropertyAnimation *)animation).keyPath isEqualToString:@"opacity"])return;
+    }
     originalAnimation(layer,cmd,animation,key);
 }
 static void suppress(UIView *view, NSMutableArray<UIView *> *sources) {
@@ -84,6 +97,7 @@ static void unsuppress(UIView *view) {
     CALayer *layer=view.layer; NSNumber *saved=objc_getAssociatedObject(layer,&SuppressKey);
     if (!saved) return;
     objc_setAssociatedObject(layer,&SuppressKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(layer,&NativeNumberBadgeKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     layer.opacity=saved.floatValue;
 }
 static void restoreSources(NSArray<UIView *> *sources) {for (UIView *v in sources) unsuppress(v);}
@@ -426,7 +440,12 @@ static void updateGlass(UINavigationBar *bar,UIViewController *vc,UIView *title,
 static void badgeDispose(UINavigationBar *bar) {
     WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);if(!state)return;
     [state.hitButton removeFromSuperview];[state.glass removeFromSuperview];
-    restoreSources(state.sources);objc_setAssociatedObject(bar,&BadgeKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
+    for(UIView *v in state.sources){
+        if(entry&&entry.owner!=state.owner&&[entry.sources containsObject:v]&&objc_getAssociatedObject(v.layer,&NativeNumberBadgeKey))continue;
+        unsuppress(v);
+    }
+    objc_setAssociatedObject(bar,&BadgeKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 static void restoreBadge(UINavigationBar *bar) {
     WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);if(!state)return;
@@ -533,7 +552,7 @@ static UIView *leftButton(UINavigationBar *bar,UIView *plate,NSArray<UIView *> *
     if(!best&&plate){for(UIView *a=plate.superview;a&&a!=bar;a=a.superview){if(!leftFrame(inBar(a,bar),bar))break;BOOL foreground=NO;for(UIView *child in a.subviews)if(child!=plate&&!originalGlass(child)&&!child.hidden){foreground=YES;break;}if(foreground){best=a;break;}}}
     return best;
 }
-// 0.4.17: prevent the incoming native corner badge from being visible before
+// 0.4.18: prevent the incoming native corner badge from being visible before
 // the replacement has a stable frame. Scope to the actual chat's left item;
 // never hide the entire navigation bar, title, or outgoing list's controls.
 static UIView *badgeEntryLeft(UINavigationItem *item) {
@@ -548,6 +567,19 @@ static void badgeEntrySuppress(UINavigationBar *bar,WCGBadgeEntry *entry,UIView 
     NSMutableArray *target=(state&&state.owner==entry.owner&&state.glass.superview==bar)?state.sources:entry.sources;
     if(![target containsObject:source])badgeEntrySuppressions++;
     suppress(source,target);
+}
+static BOOL exactNumberBadge(UIView *v) {
+    Class cls=NSClassFromString(@"MMNavigationNumberBadgeView");
+    return cls&&[v isKindOfClass:cls];
+}
+static void hideExactNumber(UIView *v,NSMutableArray<UIView *> *sources) {
+    if(!exactNumberBadge(v)||!sources)return;
+    objc_setAssociatedObject(v.layer,&NativeNumberBadgeKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if([sources containsObject:v]&&!objc_getAssociatedObject(v.layer,&SuppressKey))[sources removeObject:v];
+    if(![sources containsObject:v])badgeNumberSuppressHits++;
+    suppress(v,sources);
+    // Remove any already queued group/opacity animation of this badge only.
+    if(v.layer.animationKeys.count)[v.layer removeAllAnimations];
 }
 static void badgeEntryPrime(UINavigationBar *bar) {
     WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
@@ -581,6 +613,11 @@ static void badgeEntryPrime(UINavigationBar *bar) {
         // Some UIKit/WeChat builds mount the count beside the custom view.
         // Only inspect that hosted region once the incoming item is topmost.
         if(bar.topItem==entry.owner&&bar.window){
+            // The diagnosed view is a direct sibling of the left button,
+            // not a descendant of it. Its initial frame/text may be empty.
+            WCGUnreadState *active=objc_getAssociatedObject(bar,&BadgeKey);
+            NSMutableArray *target=(active&&active.owner==entry.owner&&active.glass.superview==bar)?active.sources:entry.sources;
+            for(UIView *v in bar.subviews)if(exactNumberBadge(v))hideExactNumber(v,target);
             NSArray *nodes=badgeViews(bar,@[]);UIView *title=findTitle(bar,nodes);
             UIView *plate=leftPlate(bar,nodes,title);
             CGRect base=left&&isWithin(left,bar)?inBar(left,bar):(plate?inBar(plate,bar):CGRectNull);
@@ -647,7 +684,13 @@ static void fixBadge(UINavigationBar *bar,UIView *title,NSArray<UIView *> *views
     if(state&&fabs(state.barWidth-CGRectGetWidth(bar.bounds))<.5&&goodRect(state.anchor))base=state.anchor;
     // Find both standard UILabel badges and the actual badge container with a
     // numeric accessibility value / CATextLayer, independently of arrow type.
-    UILabel *label=findBadgeLabel(bar,title,views);UIView *source=nil;NSString *count=nil;
+    UILabel *label=nil;UIView *source=nil;NSString *count=nil;
+    for(UIView *v in bar.subviews){
+        if(!exactNumberBadge(v)||v.hidden)continue;
+        NSString *t=badgeViewText(v);
+        if(t.length){source=v;count=t;break;}
+    }
+    if(!count)label=findBadgeLabel(bar,title,views);
     if(label){CGRect lr=inBar(label,bar);if(CGRectIntersectsRect(CGRectInset(base,-24,-25),lr)){count=badgeViewText(label);source=badgeSource(label,bar);}}
     if(!count){CGFloat best=-CGFLOAT_MAX;for(UIView *v in views){if(isWithin(v,title)||isWithin(title,v))continue;NSString *t=badgeViewText(v);if(!t)continue;CGRect r=inBar(v,bar);if(!goodRect(r)||r.size.width>64||r.size.height>42||!CGRectIntersectsRect(CGRectInset(base,-24,-25),r))continue;CGFloat q=(isWithin(v,bar.topItem.leftBarButtonItem.customView)?100:0)+(named(v,@"Badge")||named(v,@"Unread")?60:0)-fabs(CGRectGetMidX(r)-CGRectGetMaxX(base));if(q>best){best=q;count=t;source=[v isKindOfClass:UILabel.class]?badgeSource((UILabel *)v,bar):v;label=[v isKindOfClass:UILabel.class]?(UILabel *)v:nil;}}}
     if(!count||!source){
@@ -698,7 +741,8 @@ static void fixBadge(UINavigationBar *bar,UIView *title,NSArray<UIView *> *views
     // During a push the old and new native badge views can coexist. Do not
     // unsuppress an old still-attached view merely because it lost the score.
     for(UIView *v in [state.sources copy])if(![desired containsObject:v]&&!isWithin(v,bar)){unsuppress(v);[state.sources removeObject:v];}
-    for(UIView *v in desired)suppress(v,state.sources);
+    for(UIView *v in desired){if(exactNumberBadge(v))hideExactNumber(v,state.sources);else suppress(v,state.sources);}
+    for(UIView *v in bar.subviews)if(exactNumberBadge(v))hideExactNumber(v,state.sources);
     keepAboveOriginal(bar,state.glass);
     // Use a real button to cover the complete expanded capsule. This only
     // applies to the ordinary private/group chat back navigation.
@@ -1211,12 +1255,13 @@ static void diagWalk(UIView *v, UIWindow *win, CGRect area, NSMutableString *out
 }
 static NSString *diagReport(UIViewController *vc){
     UIWindow *base=vc.view.window;UINavigationBar *bar=vc.navigationController.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.17 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.18 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     NSArray *rows=objc_getAssociatedObject(vc,&PinnedKey)?:@[];
     [out appendFormat:@"selectedRows=%lu\n",(unsigned long)rows.count];
     WCGUnreadState *bs=objc_getAssociatedObject(bar,&BadgeKey);
     [out appendFormat:@"badgeLayoutHits=%lu badgeDepartures=%lu badgeDeferredRestores=%lu badgeTransitionEnds=%lu badgeActive=%d badgeSources=%lu badgeDeparting=%d\n",(unsigned long)badgeLayoutHits,(unsigned long)badgeDepartures,(unsigned long)badgeDeferredRestores,(unsigned long)badgeTransitionEnds,bs!=nil,(unsigned long)bs.sources.count,objc_getAssociatedObject(bar,&BadgeDepartureKey)!=nil];
     [out appendFormat:@"badgeEntryArms=%lu badgeEntrySuppressions=%lu badgeEntryMounts=%lu badgeEntryFallbacks=%lu badgeEntryWindowHits=%lu badgeEntryPushHits=%lu\n",(unsigned long)badgeEntryArms,(unsigned long)badgeEntrySuppressions,(unsigned long)badgeEntryMounts,(unsigned long)badgeEntryFallbacks,(unsigned long)badgeEntryWindowHits,(unsigned long)badgeEntryPushHits];
+    [out appendFormat:@"badgeNumberHookCount=%lu badgeNumberMoveHits=%lu badgeNumberLayoutHits=%lu badgeNumberSuppressHits=%lu\n",(unsigned long)badgeNumberHookCount,(unsigned long)badgeNumberMoveHits,(unsigned long)badgeNumberLayoutHits,(unsigned long)badgeNumberSuppressHits];
     [out appendFormat:@"pinEventHooks=%lu cachedRows=%lu\n",(unsigned long)pinEventHooks.count,(unsigned long)[(NSArray *)objc_getAssociatedObject(vc,&PinMountedRowsKey) count]];
     [out appendFormat:@"collapseArms=%lu collapseTicks=%lu collapseActive=%d\n",(unsigned long)pinCollapseArms,(unsigned long)pinCollapseTicks,pinCollapseActive()];
     [out appendFormat:@"collapseActionHits=%lu collapseActionHooks=%lu\n",(unsigned long)pinNativeCollapseHits,(unsigned long)pinCollapseActionHooks.count];
@@ -1677,6 +1722,74 @@ static void backItemWindow(UIView *self,SEL cmd) {
     if(entry&&isWithin(self,badgeEntryLeft(entry.owner))){badgeEntryWindowHits++;badgeEntryPrime(bar);}
     badgeItemRefresh(self,bar);
 }
+// 0.4.18: native badge is a direct child of WCCustomNavigationBar.
+// Suppress before attachment/layout; do not depend on final geometry or text.
+static UINavigationBar *numberBar(UIView *parent) {
+    for(UIView *p=parent;p;p=p.superview)if([p isKindOfClass:UINavigationBar.class])return (id)p;
+    return nil;
+}
+static void numberProtect(UIView *v,UINavigationBar *bar,BOOL refresh) {
+    if(!bar||!NSThread.isMainThread||badgeNumberBusy||!exactNumberBadge(v))return;
+    badgeNumberBusy=YES;
+    [CATransaction begin];[CATransaction setDisableActions:YES];
+    @try{
+        WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
+        WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);
+        BOOL entering=entry&&entry.owner&&CACurrentMediaTime()<=entry.deadline;
+        BOOL departing=objc_getAssociatedObject(bar,&BadgeDepartureKey)!=nil;
+        UIViewController *vc=navForBar(bar).topViewController;
+        BOOL current=isChat(vc)&&bar.topItem==vc.navigationItem;
+        NSMutableArray *target=nil;
+        if(entering&&(!state||state.owner!=entry.owner))target=entry.sources;
+        else if(state&&(departing||(current&&state.owner==bar.topItem)||(entering&&state.owner==entry.owner)))target=state.sources;
+        else if(entering)target=entry.sources;
+        if(target)hideExactNumber(v,target);
+        // When count becomes available, mount/update synchronously. If the
+        // replacement cannot be created, the entry watchdog restores native.
+        if(refresh&&current&&!departing&&!busy&&!badgeBusy)badgeRefresh(bar,vc);
+    }@catch(NSException *e){NSLog(@"[WCDChatGlassFix] native badge exception %@",e.name);}
+    @finally{[CATransaction commit];badgeNumberBusy=NO;}
+}
+static void numberWillMove(UIView *self,SEL cmd,UIView *parent) {
+    UINavigationBar *bar=numberBar(parent);
+    if(bar){badgeNumberMoveHits++;numberProtect(self,bar,NO);}
+    originalNumberWillMove(self,cmd,parent);
+}
+static void numberDidMove(UIView *self,SEL cmd) {
+    originalNumberDidMove(self,cmd);
+    UINavigationBar *bar=numberBar(self.superview);
+    if(bar){badgeNumberMoveHits++;numberProtect(self,bar,YES);}
+}
+static void numberWindow(UIView *self,SEL cmd) {
+    UINavigationBar *bar=numberBar(self.superview);
+    if(bar)numberProtect(self,bar,NO);
+    originalNumberWindow(self,cmd);
+    if(self.window&&bar){badgeNumberMoveHits++;numberProtect(self,bar,YES);}
+}
+static void numberLayout(UIView *self,SEL cmd) {
+    UINavigationBar *bar=numberBar(self.superview);
+    if(bar){badgeNumberLayoutHits++;numberProtect(self,bar,NO);}
+    originalNumberLayout(self,cmd);
+    if(bar)numberProtect(self,bar,YES);
+}
+static void installNumberHooks(void) {
+    Class cls=NSClassFromString(@"MMNavigationNumberBadgeView");
+    if(!cls||![cls isSubclassOfClass:UIView.class])return;
+    if(!originalNumberWillMove){
+        SEL sel=@selector(willMoveToSuperview:);Method m=class_getInstanceMethod(cls,sel);
+        if(m&&method_getNumberOfArguments(m)==3){
+            char ret[16]={0},arg[16]={0};method_getReturnType(m,ret,sizeof(ret));method_getArgumentType(m,2,arg,sizeof(arg));
+            if(!strcmp(ret,"v")&&arg[0]=='@'){
+                originalNumberWillMove=(void(*)(UIView *,SEL,UIView *))method_getImplementation(m);
+                if(!class_addMethod(cls,sel,(IMP)numberWillMove,method_getTypeEncoding(m)))method_setImplementation(m,(IMP)numberWillMove);
+                badgeNumberHookCount++;
+            }
+        }
+    }
+    if(install(cls,@selector(didMoveToSuperview),(IMP)numberDidMove,(IMP *)&originalNumberDidMove))badgeNumberHookCount++;
+    if(install(cls,@selector(didMoveToWindow),(IMP)numberWindow,(IMP *)&originalNumberWindow))badgeNumberHookCount++;
+    if(install(cls,@selector(layoutSubviews),(IMP)numberLayout,(IMP *)&originalNumberLayout))badgeNumberHookCount++;
+}
 static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,BOOL animated) {
     // Public navigation entry, scoped to an incoming chat. Do not disable or
     // alter the user's animation or replace the navigation delegate.
@@ -1771,6 +1884,7 @@ static void installSpecialHooks(void) {
 }
 static void setup(void) {
     installSpecialHooks();
+    installNumberHooks();
     install(UINavigationBar.class,@selector(layoutSubviews),(IMP)barLayout,(IMP *)&originalBarLayout);
     install(NSClassFromString(@"BaseMsgContentViewController"),@selector(viewDidLayoutSubviews),(IMP)chatLayout,(IMP *)&originalChatLayout);
     if (!mainLayoutIMPs) mainLayoutIMPs=[NSMutableDictionary new];
