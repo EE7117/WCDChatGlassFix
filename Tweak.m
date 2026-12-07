@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.4.26: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.27: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -24,6 +24,7 @@ static void (*originalWillDisappear)(UIViewController *,SEL,BOOL);
 static void (*originalDidAppear)(UIViewController *,SEL,BOOL);
 static void (*originalBackItemLayout)(UIView *,SEL);
 static char BadgeDepartureKey, BadgeEntryKey;
+static char SideGateOpacityKey, SideGateHiddenKey;
 static void (*originalBackItemWindow)(UIView *,SEL);
 static void (*originalPushChat)(UINavigationController *,SEL,UIViewController *,BOOL);
 static NSUInteger badgeEntryArms,badgeEntrySuppressions,badgeEntryMounts,badgeEntryFallbacks,badgeEntryWindowHits,badgeEntryPushHits;
@@ -75,7 +76,10 @@ static void badgeFinishDeparture(UINavigationBar *bar,NSObject *token,UIViewCont
 // Only layers explicitly selected by this tweak are suppressed. The source
 // views remain in their original hierarchy and keep their hit testing/actions.
 static void layerOpacity(CALayer *layer, SEL cmd, float value) {
-    if (objc_getAssociatedObject(layer,&SuppressKey)) {
+    if (objc_getAssociatedObject(layer,&SideGateOpacityKey)) {
+        objc_setAssociatedObject(layer,&SideGateOpacityKey,@(value),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        originalOpacity(layer,cmd,0);
+    } else if (objc_getAssociatedObject(layer,&SuppressKey)) {
         objc_setAssociatedObject(layer,&SuppressKey,@(value),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         originalOpacity(layer,cmd,0);
     } else originalOpacity(layer,cmd,value);
@@ -116,6 +120,9 @@ static char PinnedSourcesKey;
 static __thread BOOL busy;
 // A separate visual lifetime, independent of whether unread badges exist.
 static char ChatVisualHoldBarKey, ChatVisualHoldVCKey;
+static char SideRetiredKey, SideWarmKey;
+static NSUInteger sideMounts,sideFallbacks,sideRootGates,sideNodeGates,sideReasserts,sideReleases;
+static NSUInteger sideActiveCount(UINavigationBar *bar);
 static char TitleStableRectKey, MainTitleCacheKey, VisualCompletedCoordinatorKey;
 static __thread BOOL visualFinishing;
 static NSUInteger visualPageTitleMoves,visualHomeCacheHits,visualHomeHandoffs,visualTitleRetains;
@@ -1265,8 +1272,7 @@ static void updatePinnedGlass(UIViewController *vc,BOOL force){
     }@finally{pinRefreshing=NO;}
 }
 
-// 0.4.26: bounded, read-only transition recorder. No cloned side glass,
-// no platter suppression, no text or images, no per-frame rendering hooks.
+// 0.4.27: bounded transition recorder; no title or unread text or images logged.
 static NSMutableArray<NSString *> *wcgTrace;
 static NSString *wcgPreviousTrace;
 static BOOL wcgTraceLoaded;
@@ -1316,8 +1322,9 @@ static NSString *traceView(UIView *v,UIWindow *win){
     CALayer *rootPresentation=(CALayer *)win.layer.presentationLayer;
     CGRect screenPresentation=CGRectNull;
     if(p&&rootPresentation&&v.window==win){@try{screenPresentation=[p convertRect:p.bounds toLayer:rootPresentation];}@catch(__unused NSException *e){}}
-    return [NSString stringWithFormat:@"%@ parent=%@ window=%d screen=%@ model=%@ presentation=%@ presentationScreen=%@ opacity=%.2f/%.2f hidden=%d suppressed=%d animations=%lu",NSStringFromClass(v.class),NSStringFromClass(v.superview.class)?:@"-",v.window!=nil,NSStringFromCGRect(r),NSStringFromCGRect(l.frame),NSStringFromCGRect(pr),NSStringFromCGRect(screenPresentation),l.opacity,p?p.opacity:l.opacity,v.hidden,objc_getAssociatedObject(l,&SuppressKey)!=nil,(unsigned long)l.animationKeys.count];
+    return [NSString stringWithFormat:@"%@ parent=%@ window=%d screen=%@ model=%@ presentation=%@ presentationScreen=%@ opacity=%.2f/%.2f hidden=%d layerHidden=%d gated=%d suppressed=%d animations=%lu",NSStringFromClass(v.class),NSStringFromClass(v.superview.class)?:@"-",v.window!=nil,NSStringFromCGRect(r),NSStringFromCGRect(l.frame),NSStringFromCGRect(pr),NSStringFromCGRect(screenPresentation),l.opacity,p?p.opacity:l.opacity,v.hidden,l.hidden,objc_getAssociatedObject(l,&SideGateOpacityKey)!=nil,objc_getAssociatedObject(l,&SuppressKey)!=nil,(unsigned long)l.animationKeys.count];
 }
+static void traceSideState(UINavigationBar *bar,UIWindow *win);
 static void traceSample(NSString *stage){
     UINavigationBar *bar=wcgTraceBar;UIViewController *vc=wcgTraceChat;
     if(!bar)return;
@@ -1328,6 +1335,7 @@ static void traceSample(NSString *stage){
     traceEvent([NSString stringWithFormat:@"%@ top=%@ itemIsChat=%d hold=%d gesture=%ld interactive=%d progress=%.3f badgeDeparture=%d badgeOwnerIsChat=%d page={%@}",stage,NSStringFromClass(nav.topViewController.class)?:@"-",vc&&bar.topItem==vc.navigationItem,objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)!=nil,(long)nav.interactivePopGestureRecognizer.state,co.isInteractive,co?co.percentComplete:-1.,objc_getAssociatedObject(bar,&BadgeDepartureKey)!=nil,vc&&bs.owner==vc.navigationItem,traceView(vc.isViewLoaded?vc.view:nil,win)]);
     traceEvent([NSString stringWithFormat:@"L plate={%@} host={%@} currentSame=%d R plate={%@} host={%@} currentSame=%d",traceView(wcgTraceLeftPlate,win),traceView(wcgTraceLeftHost,win),currentLeft&&currentLeft==wcgTraceLeftHost,traceView(wcgTraceRightPlate,win),traceView(wcgTraceRightHost,win),currentRight&&currentRight==wcgTraceRightHost]);
     traceEvent([NSString stringWithFormat:@"current L={%@} R={%@} badge={%@} title={%@}",traceView(tracePlate(currentLeft,bar),win),traceView(tracePlate(currentRight,bar),win),traceView(bs.glass,win),traceView(objc_getAssociatedObject(bar,&GlassKey),win)]);
+    traceSideState(bar,win);
 }
 static void traceStop(void){[wcgTraceTimer invalidate];wcgTraceTimer=nil;}
 static void traceBegin(UIViewController *vc,UINavigationBar *bar){
@@ -1417,9 +1425,10 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     UINavigationBar *bar=vc.navigationController.navigationBar;
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.26 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.27 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     [out appendFormat:@"diagWindowMode=1 mounts=%lu reattaches=%lu exports=%lu fallback=%lu\n",(unsigned long)diagMounts,(unsigned long)diagReattaches,(unsigned long)diagExports,(unsigned long)diagResolveFallbacks];
-    [out appendFormat:@"diagnosticPage=%@ sideCopies=DISABLED traceID=%lu samples=%lu slowGaps=%lu maxGapMs=%lu\n",isChat(vc)?@"chat":(mainPageKind(vc)>0?@"main":@"window"),(unsigned long)wcgTraceID,(unsigned long)wcgTraceSamples,(unsigned long)wcgTraceSlow,(unsigned long)wcgTraceMaxGap];
+    [out appendFormat:@"diagnosticPage=%@ sideCopies=SHARED_GATE traceID=%lu samples=%lu slowGaps=%lu maxGapMs=%lu\n",isChat(vc)?@"chat":(mainPageKind(vc)>0?@"main":@"window"),(unsigned long)wcgTraceID,(unsigned long)wcgTraceSamples,(unsigned long)wcgTraceSlow,(unsigned long)wcgTraceMaxGap];
+    [out appendFormat:@"sideMounts=%lu sideFallbacks=%lu sideRootGates=%lu sideNodeGates=%lu sideReasserts=%lu sideReleases=%lu sideActive=%lu sideRetired=%lu\n",(unsigned long)sideMounts,(unsigned long)sideFallbacks,(unsigned long)sideRootGates,(unsigned long)sideNodeGates,(unsigned long)sideReasserts,(unsigned long)sideReleases,(unsigned long)sideActiveCount(bar),(unsigned long)[(NSHashTable *)objc_getAssociatedObject(bar,&SideRetiredKey) count]];
     traceLoadPrevious();
     [out appendFormat:@"\nTRANSITION TRACE (current process)\n%@\nEND TRACE\n",[wcgTrace componentsJoinedByString:@"\n"]?:@"-"];
     if(wcgPreviousTrace.length)[out appendFormat:@"\nPREVIOUS PROCESS CHECKPOINT\n%@\nEND PREVIOUS\n",wcgPreviousTrace];
@@ -1928,12 +1937,211 @@ static void apply(UINavigationBar *bar,UIViewController *vc) {
 @property(nonatomic) BOOL movedTitle;
 @property(nonatomic,strong) WCGMainTitleCache *homeCache;
 @property(nonatomic,strong) NSMutableArray<UIView *> *homeSources;
+@property(nonatomic,strong) NSArray<WCGGlassSurface *> *sideSurfaces;
+@property(nonatomic,strong) NSArray<UIView *> *sideNodes;
+@property(nonatomic,strong) NSMutableArray<UIView *> *sideRoots;
+@property(nonatomic) BOOL sideAttempted;
 @end
 @implementation WCGChatVisualHold
 @end
 static BOOL visualGestureActive(UINavigationController *nav){
     UIGestureRecognizerState state=nav.interactivePopGestureRecognizer.state;
     return state==UIGestureRecognizerStateBegan||state==UIGestureRecognizerStateChanged;
+}
+// Whole shared platter handoff, not individual glass-interaction child suppression.
+// Do not move SwiftUI-owned UIKit views, remove constraints, or cancel native animations.
+static BOOL sideSharedRoot(UIView *v){
+    return v&&[NSStringFromClass(v.class) isEqualToString:@"UIKit.NavigationBarPlatterContainer_v2"];
+}
+static UIView *sideRootFor(UIView *v,UINavigationBar *bar){
+    for(UIView *p=v;p&&p!=bar;p=p.superview)if(sideSharedRoot(p))return p;
+    return nil;
+}
+static void sideFindRoots(UIView *v,NSMutableArray<UIView *> *roots,NSUInteger depth,NSUInteger *budget){
+    if(!v||depth>7||!*budget||roots.count>=4)return;
+    (*budget)--;
+    if(sideSharedRoot(v)){[roots addObject:v];return;}
+    for(UIView *child in v.subviews)sideFindRoots(child,roots,depth+1,budget);
+}
+static BOOL sideCanGate(UIView *v){
+    return v&&originalOpacity&&!objc_getAssociatedObject(v.layer,&SuppressKey);
+}
+static void sideGate(UIView *v,BOOL root){
+    if(!sideCanGate(v))return;
+    CALayer *l=v.layer;
+    if(!objc_getAssociatedObject(l,&SideGateOpacityKey)){
+        objc_setAssociatedObject(l,&SideGateOpacityKey,@(l.opacity),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(l,&SideGateHiddenKey,@(l.hidden),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if(root)sideRootGates++;else sideNodeGates++;
+    }else if(!l.hidden||l.opacity!=0)sideReasserts++;
+    // Layer-only visibility: keep UIKit's view hierarchy, layout and animations alive.
+    // hidden also gates a presentation-opacity animation already in flight.
+    if(!l.hidden)l.hidden=YES;
+    if(l.opacity!=0)originalOpacity(l,@selector(setOpacity:),0);
+}
+static void sideUngate(UIView *v){
+    CALayer *l=v.layer;NSNumber *opacity=objc_getAssociatedObject(l,&SideGateOpacityKey);
+    if(!opacity)return;
+    NSNumber *hidden=objc_getAssociatedObject(l,&SideGateHiddenKey);
+    objc_setAssociatedObject(l,&SideGateOpacityKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(l,&SideGateHiddenKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if(l.hidden!=hidden.boolValue)l.hidden=hidden.boolValue;
+    // If another module acquired suppression meanwhile, honor it.
+    if(objc_getAssociatedObject(l,&SuppressKey))l.opacity=opacity.floatValue;
+    else originalOpacity(l,@selector(setOpacity:),opacity.floatValue);
+    sideReleases++;
+}
+static BOOL sideIncomingUses(UIView *v,UINavigationItem *item){
+    if(!v||!item)return NO;
+    for(NSUInteger i=0;i<2;i++){
+        UIView *host=traceSideItem(item,i==1);
+        if(host&&(host==v||isWithin(host,v)||isWithin(v,host)))return YES;
+    }
+    return NO;
+}
+static void sidePruneRetired(UINavigationBar *bar,UINavigationItem *incoming){
+    static __thread BOOL pruning;
+    if(!bar||pruning)return;
+    NSHashTable<UIView *> *retired=objc_getAssociatedObject(bar,&SideRetiredKey);
+    if(!retired.count)return;
+    UINavigationItem *current=incoming;
+    if(!current&&navForBar(bar).topViewController.navigationItem==bar.topItem)current=bar.topItem;
+    pruning=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
+    @try{for(UIView *v in retired.allObjects){
+        if(!v.window||v.window!=bar.window||sideIncomingUses(v,current)){sideUngate(v);[retired removeObject:v];}
+        else sideGate(v,NO);
+    }}@finally{[CATransaction commit];pruning=NO;}
+    if(!retired.count)objc_setAssociatedObject(bar,&SideRetiredKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static WCGGlassSurface *sideMakeSurface(CGSize size){
+    CGRect bounds=(CGRect){CGPointZero,size};CGFloat radius=MIN(size.width,size.height)/2;
+    WCGGlassSurface *s=[[WCGGlassSurface alloc]initWithFrame:bounds];
+    UIView *backend=wcgNativeSurface(bounds,radius);if(!backend)return nil;
+    backend.frame=bounds;backend.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    [s insertSubview:backend atIndex:0];s.backend=backend;s.appliedRadius=radius;s.tag=GlassTag;
+    return s;
+}
+static BOOL sideSizeOK(CGSize size){return size.width>=32&&size.width<=80&&size.height>=28&&size.height<=60;}
+static void sideWarm(UIViewController *vc){
+    UINavigationBar *bar=vc.navigationController.navigationBar;
+    if(!isChat(vc)||!bar.window||bar.topItem!=vc.navigationItem||vc.navigationController.topViewController!=vc||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)||objc_getAssociatedObject(vc.navigationItem,&SideWarmKey))return;
+    NSMutableArray<WCGGlassSurface *> *surfaces=[NSMutableArray arrayWithCapacity:2];
+    for(NSUInteger i=0;i<2;i++){
+        UIView *host=traceSideItem(vc.navigationItem,i==1),*plate=tracePlate(host,bar);
+        if(!sideRootFor(plate,bar)||!sideSizeOK(plate.bounds.size))return;
+        WCGGlassSurface *s=sideMakeSurface(plate.bounds.size);if(!s)return;[surfaces addObject:s];
+    }
+    objc_setAssociatedObject(vc.navigationItem,&SideWarmKey,surfaces,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static BOOL sideCopyImage(WCGGlassSurface *surface,UIImageView *source,UIView *plate){
+    if(!source.image||!plate)return NO;
+    CGRect f=[source convertRect:source.bounds toView:plate];
+    if(!goodRect(f)||CGRectGetMinX(f)<-2||CGRectGetMinY(f)<-2||CGRectGetMaxX(f)>CGRectGetWidth(plate.bounds)+2||CGRectGetMaxY(f)>CGRectGetHeight(plate.bounds)+2)return NO;
+    UIImageView *image=[[UIImageView alloc]initWithFrame:f];image.image=source.image;image.contentMode=source.contentMode;
+    image.tintColor=source.tintColor;image.userInteractionEnabled=NO;image.isAccessibilityElement=NO;
+    [surface.contentView addSubview:image];return YES;
+}
+static void sideUpdate(WCGChatVisualHold *hold){
+    static __thread BOOL updating;
+    if(updating||hold.sideSurfaces.count!=2)return;
+    UINavigationBar *bar=hold.bar;UIViewController *vc=hold.chat;
+    if(!bar||!vc.isViewLoaded)return;
+    NSMutableArray<UIView *> *roots=[NSMutableArray array];NSUInteger budget=100;
+    sideFindRoots(bar,roots,0,&budget);
+    updating=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
+    @try{
+        for(UIView *root in hold.sideRoots)if(root.window==bar.window&&isWithin(root,bar))sideGate(root,YES);
+        for(UIView *root in roots){
+            if(!sideCanGate(root))continue;
+            if(![hold.sideRoots containsObject:root]){if(hold.sideRoots.count>=8)continue;[hold.sideRoots addObject:root];traceEvent(@"side shared root acquired");}
+            sideGate(root,YES);
+        }
+        for(UIView *node in hold.sideNodes){
+            // A host reused for an incoming nav item must not retain a separate gate.
+            if(!node.window||(bar.topItem!=vc.navigationItem&&sideIncomingUses(node,bar.topItem)))sideUngate(node);
+            else sideGate(node,NO);
+        }
+        for(WCGGlassSurface *s in hold.sideSurfaces)if(s.superview==vc.view)keepAboveOriginal(vc.view,s);
+    }@finally{[CATransaction commit];updating=NO;}
+}
+static void sideMount(WCGChatVisualHold *hold){
+    if(!hold||hold.sideAttempted||!hold.movedTitle||!isMainPage(hold.home))return;
+    hold.sideAttempted=YES;CFTimeInterval start=CACurrentMediaTime();
+    UINavigationBar *bar=hold.bar;UIViewController *vc=hold.chat;
+    NSMutableArray<WCGGlassSurface *> *surfaces=[NSMutableArray array];NSMutableArray<UIView *> *nodes=[NSMutableArray array];
+    NSMutableArray<UIView *> *roots=[NSMutableArray array];
+    NSArray<WCGGlassSurface *> *warm=objc_getAssociatedObject(vc.navigationItem,&SideWarmKey);
+    BOOL committed=NO;
+    @try{
+        for(NSUInteger i=0;i<2;i++){
+            UIView *host=traceSideItem(vc.navigationItem,i==1),*plate=tracePlate(host,bar),*root=sideRootFor(plate,bar);
+            if(!root||!sideCanGate(root)||!sideCanGate(host)||!sideCanGate(plate)||!sideSizeOK(plate.bounds.size))return;
+            if(![roots containsObject:root])[roots addObject:root];
+            CGRect r=inBar(plate,bar);if(!goodRect(r))return;
+            CGSize size=plate.bounds.size;
+            // Stable page offset comes from the title, not the already animated page model.
+            CGFloat dx=hold.titlePageFrame.origin.x-hold.titleBarFrame.origin.x,dy=hold.titlePageFrame.origin.y-hold.titleBarFrame.origin.y;
+            CGRect frame=CGRectMake(CGRectGetMidX(r)-size.width/2+dx,CGRectGetMidY(r)-size.height/2+dy,size.width,size.height);
+            if(!goodRect(frame)||CGRectGetMinX(frame)<-2||CGRectGetMaxX(frame)>CGRectGetWidth(vc.view.bounds)+2||CGRectGetMinY(frame)<0||CGRectGetMaxY(frame)>160)return;
+            WCGGlassSurface *s=i<warm.count?warm[i]:nil;
+            if(!s||!CGSizeEqualToSize(s.bounds.size,size))s=sideMakeSurface(size);
+            if(!s)return;
+            for(UIView *child in [s.contentView.subviews copy])[child removeFromSuperview];
+            WCGUnreadState *badge=objc_getAssociatedObject(bar,&BadgeKey);
+            BOOL useBadge=i==0&&badge.owner==vc.navigationItem&&badge.glass.superview&&isWithin(badge.glass,host)&&!badge.glass.hidden&&badge.arrow.image&&badge.display.image;
+            UIImageView *icon=useBadge?badge.arrow:nativeBackArrowIn(host);
+            if(!sideCopyImage(s,icon,plate)||(useBadge&&!sideCopyImage(s,badge.display,plate)))return;
+            s.frame=frame;[surfaces addObject:s];[nodes addObject:host];[nodes addObject:plate];
+        }
+        // Atomic, all-or-nothing: never add a copy unless both originals and their shared root are known.
+        [CATransaction begin];[CATransaction setDisableActions:YES];
+        @try{
+            hold.sideSurfaces=surfaces;hold.sideNodes=nodes;hold.sideRoots=roots;
+            for(UIView *root in roots)sideGate(root,YES);
+            for(UIView *node in nodes)sideGate(node,NO);
+            for(WCGGlassSurface *s in surfaces)[vc.view addSubview:s];
+            sideUpdate(hold);committed=YES;sideMounts++;
+        }@finally{[CATransaction commit];}
+        traceEvent([NSString stringWithFormat:@"side atomic mount roots=%lu L=%@ R=%@ elapsed=%.1fms",(unsigned long)roots.count,NSStringFromCGRect(surfaces[0].frame),NSStringFromCGRect(surfaces[1].frame),(CACurrentMediaTime()-start)*1000]);
+    }@catch(__unused NSException *e){traceEvent(@"side mount exception");}
+    @finally{
+        if(!committed){
+            [CATransaction begin];[CATransaction setDisableActions:YES];
+            for(WCGGlassSurface *s in surfaces)[s removeFromSuperview];
+            for(UIView *v in nodes)sideUngate(v);for(UIView *v in roots)sideUngate(v);
+            [CATransaction commit];hold.sideSurfaces=nil;hold.sideNodes=nil;hold.sideRoots=nil;
+            sideFallbacks++;traceEvent(@"side fallback: native buttons retained");
+        }
+    }
+}
+static NSUInteger sideActiveCount(UINavigationBar *bar){
+    WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);return hold.sideSurfaces.count;
+}
+static void traceSideState(UINavigationBar *bar,UIWindow *win){
+    WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
+    if(hold.sideSurfaces.count!=2)return;
+    UIView *root=hold.sideRoots.firstObject;
+    traceEvent([NSString stringWithFormat:@"side shared={%@} copyL={%@} copyR={%@}",traceView(root,win),traceView(hold.sideSurfaces[0],win),traceView(hold.sideSurfaces[1],win)]);
+}
+static void sideFinish(WCGChatVisualHold *hold,BOOL stayed){
+    if(!hold.sideSurfaces.count)return;
+    UINavigationBar *bar=hold.bar;UINavigationItem *incoming=bar.topItem;
+    if(!stayed&&incoming==hold.chat.navigationItem)incoming=hold.home.navigationItem;
+    NSHashTable<UIView *> *retired=objc_getAssociatedObject(bar,&SideRetiredKey);
+    if(!retired)retired=[NSHashTable weakObjectsHashTable];
+    for(UIView *v in hold.sideNodes){
+        if(stayed||!v.window||sideIncomingUses(v,incoming))sideUngate(v);
+        else if(objc_getAssociatedObject(v.layer,&SideGateOpacityKey))[retired addObject:v];
+    }
+    for(UIView *root in hold.sideRoots)sideUngate(root);
+    for(WCGGlassSurface *s in hold.sideSurfaces)[s removeFromSuperview];
+    hold.sideSurfaces=nil;hold.sideNodes=nil;hold.sideRoots=nil;
+    if(!stayed)objc_setAssociatedObject(hold.chat.navigationItem,&SideWarmKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if(retired.count)objc_setAssociatedObject(bar,&SideRetiredKey,retired,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    traceEvent([NSString stringWithFormat:@"side finish stayed=%d retired=%lu",stayed,(unsigned long)retired.count]);
+    // One bounded cleanup after UIKit's delayed item animation, plus normal layout/entry cleanup.
+    __weak UINavigationBar *weakBar=bar;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.35*NSEC_PER_SEC)),dispatch_get_main_queue(),^{sidePruneRetired(weakBar,nil);});
 }
 static void visualHoldPrepareHome(WCGChatVisualHold *hold,UIViewController *home){
     if(!hold||!isMainPage(home)||!home.isViewLoaded||home==hold.chat)return;
@@ -1976,6 +2184,7 @@ static void visualHoldUpdate(UINavigationBar *bar){
     updating=YES;CFTimeInterval start=CACurrentMediaTime();
     @try{if(hold.movedTitle&&hold.title.superview==hold.chat.view)keepAboveOriginal(hold.chat.view,hold.title);
         if(hold.home)visualHoldPrepareHome(hold,hold.home);
+        sideUpdate(hold);
     }@finally{updating=NO;traceSlow(@"holdUpdate",start);}
 }
 static void visualHoldFinish(WCGChatVisualHold *hold,BOOL cancelled){
@@ -1991,6 +2200,7 @@ static void visualHoldFinish(WCGChatVisualHold *hold,BOOL cancelled){
     CFTimeInterval finishStart=CACurrentMediaTime();
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{[UIView performWithoutAnimation:^{
+        sideFinish(hold,stayed);
         NSObject *badgeToken=objc_getAssociatedObject(bar,&BadgeDepartureKey);
         if(badgeToken){
             if(stayed){objc_setAssociatedObject(bar,&BadgeDepartureKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);badgeTransitionEnds++;WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);if(vc&&state.owner==vc.navigationItem)state.glass.hidden=NO;}
@@ -2076,7 +2286,7 @@ static void visualHoldRegister(WCGChatVisualHold *hold,id<UIViewControllerTransi
     UIViewController *to=[coordinator viewControllerForKey:UITransitionContextToViewControllerKey];
     hold.registered=YES;hold.coordinator=coordinator;
     traceEvent([NSString stringWithFormat:@"coordinator register interactive=%d duration=%.3f",coordinator.initiallyInteractive,coordinator.transitionDuration]);
-    if(isMainPage(to))visualHoldPrepareHome(hold,to);
+    if(isMainPage(to)){visualHoldPrepareHome(hold,to);sideMount(hold);}
     // UIKit moves the outgoing page and the incoming page. Never apply an
     // extra +/- screen-width transform to a navigation-bar overlay.
     BOOL accepted=[coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context){visualHoldFinish(hold,context.isCancelled);}];
@@ -2112,6 +2322,7 @@ static WCGChatVisualHold *visualHoldBegin(UIViewController *vc,UINavigationContr
     NSArray *stack=nav.viewControllers;NSUInteger idx=[stack indexOfObjectIdenticalTo:vc];
     if(isMainPage(nav.topViewController))visualHoldPrepareHome(hold,nav.topViewController);
     else if((vc.isMovingFromParentViewController||visualGestureActive(nav))&&idx!=NSNotFound&&idx>0&&isMainPage(stack[idx-1]))visualHoldPrepareHome(hold,stack[idx-1]);
+    sideMount(hold);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.70*NSEC_PER_SEC)),dispatch_get_main_queue(),^{visualHoldWatch(hold);});
     return hold;
 }
@@ -2138,10 +2349,13 @@ static BOOL visualHoldForChat(UIViewController *vc){
 }
 static void barLayout(UINavigationBar *self, SEL cmd) {
     // Detect the coordinator before UIKit lays out/snapshots its next item.
+    sidePruneRetired(self,nil);
     visualHoldForBar(self);
+    sideUpdate(objc_getAssociatedObject(self,&ChatVisualHoldBarKey));
     badgeEntryPrime(self);
     CFTimeInterval traceLayoutStart=wcgTraceTimer&&self==wcgTraceBar?CACurrentMediaTime():0;
     originalBarLayout(self,cmd);
+    sidePruneRetired(self,nil);
     traceSlow(@"native barLayout",traceLayoutStart);
     badgeEntryPrime(self);
     UINavigationController *nav=navForBar(self);
@@ -2218,6 +2432,9 @@ static void backItemLayout(UIView *self,SEL cmd) {
 }
 static void backItemWindow(UIView *self,SEL cmd) {
     originalBackItemWindow(self,cmd);
+    if(!self.window&&objc_getAssociatedObject(self.layer,&SideGateOpacityKey)){
+        [CATransaction begin];[CATransaction setDisableActions:YES];sideUngate(self);[CATransaction commit];
+    }
     UINavigationBar *bar=badgeItemBar(self);
     WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
     if(entry&&isWithin(self,badgeEntryLeft(entry.owner))){badgeEntryWindowHits++;badgeEntryPrime(bar);}
@@ -2296,6 +2513,7 @@ static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,B
     // alter the user's animation or replace the navigation delegate.
     BOOL chat=isChat(vc)&&NSThread.isMainThread&&self.isViewLoaded&&self.navigationBar.window;
     if(chat){
+        sidePruneRetired(self.navigationBar,vc.navigationItem);
         UIViewController *from=self.topViewController;
         if(isMainPage(from))rememberTitleGeometry(self.navigationBar,from,YES);
         badgeEntryPushHits++;badgeEntryBegin(self.navigationBar,vc);
@@ -2380,6 +2598,8 @@ static void chatDidAppear(UIViewController *self,SEL cmd,BOOL animated) {
     NSObject *token=objc_getAssociatedObject(bar,&BadgeDepartureKey);
     if(token&&self.navigationController.topViewController==self)badgeFinishDeparture(bar,token,self);
     badgeRefresh(bar,self);
+    __weak UIViewController *weakSelf=self;
+    dispatch_async(dispatch_get_main_queue(),^{@try{sideWarm(weakSelf);}@catch(__unused NSException *e){}});
 }
 static void badgeInstallLife(Class cls,SEL sel,IMP replacement,IMP *previous) {
     if(!cls||*previous)return;Method m=class_getInstanceMethod(cls,sel);if(!m||method_getNumberOfArguments(m)!=3)return;
