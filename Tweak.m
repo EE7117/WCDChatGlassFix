@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.4.19: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.21: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -51,7 +51,9 @@ static NSObject *badgeArmDeparture(UIViewController *vc);
 @property(nonatomic, strong) UIView *glass;
 @property(nonatomic, weak) UIView *nativeHost;
 @property(nonatomic, weak) UIView *nativeArrow;
-@property(nonatomic, strong) UILabel *display;
+@property(nonatomic, strong) UIImageView *display;
+@property(nonatomic, copy) NSString *displayCount;
+@property(nonatomic) CGSize displaySize;
 @property(nonatomic, strong) UIImageView *arrow;
 @property(nonatomic, strong) NSMutableArray<UIView *> *sources;
 @property(nonatomic) CFTimeInterval missingSince;
@@ -111,6 +113,11 @@ static void reconcileSources(NSMutableArray<UIView *> *old, NSArray<UIView *> *d
 static char PinnedKey;
 static char PinnedSourcesKey;
 static __thread BOOL busy;
+// A separate visual lifetime, independent of whether unread badges exist.
+static char ChatVisualHoldBarKey, ChatVisualHoldVCKey;
+static NSUInteger visualHoldStarts,visualHoldFinishes,visualHoldCancels,visualHoldSkips,visualHoldCoordinatorHits;
+static BOOL visualHoldForChat(UIViewController *vc);
+static BOOL visualHoldForBar(UINavigationBar *bar);
 static void (*originalBarLayout)(UINavigationBar *, SEL);
 static void (*originalChatLayout)(UIViewController *, SEL);
 static NSMutableDictionary<NSString *,NSValue *> *mainLayoutIMPs;
@@ -663,6 +670,29 @@ static NSString *nativeNumberText(UIView *v) {
     for(UIView *child in nodes){if(child==v||![child isKindOfClass:UILabel.class])continue;t=badgeViewText(child);if(t.length)return t;}
     return nil;
 }
+// Render the original black/white badge as a single non-template image.
+// Avoid semantic UIColors and UILabel foreground styling inside the native platter.
+static UIImage *badgeOriginalArtwork(NSString *count,CGSize size,UIFont *font) {
+    if(!count.length||size.width<=0||size.height<=0)return nil;
+    UIGraphicsImageRendererFormat *format=[UIGraphicsImageRendererFormat defaultFormat];
+    format.opaque=NO;
+    UIGraphicsImageRenderer *renderer=[[UIGraphicsImageRenderer alloc]initWithSize:size format:format];
+    UIImage *image=[renderer imageWithActions:^(UIGraphicsImageRendererContext *context){
+        CGRect rect=(CGRect){CGPointZero,size};
+        [[UIColor colorWithWhite:0 alpha:1] setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:size.height/2] fill];
+        CGFloat textWidth=MAX(1,size.width-4);
+        UIFont *drawFont=font;
+        CGFloat measured=[count sizeWithAttributes:@{NSFontAttributeName:drawFont}].width;
+        if(measured>textWidth)drawFont=[font fontWithSize:MAX(font.pointSize*.45,font.pointSize*textWidth/measured)];
+        NSMutableParagraphStyle *paragraph=[NSMutableParagraphStyle new];
+        paragraph.alignment=NSTextAlignmentCenter;
+        paragraph.lineBreakMode=NSLineBreakByClipping;
+        CGRect textRect=CGRectMake(0,(size.height-drawFont.lineHeight)/2,size.width,drawFont.lineHeight);
+        [count drawInRect:textRect withAttributes:@{NSFontAttributeName:drawFont,NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:1],NSParagraphStyleAttributeName:paragraph}];
+    }];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
 static void fixBadge(UINavigationBar *bar,UIView *title,NSArray<UIView *> *views) {
     (void)title;(void)views;
     WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);
@@ -707,8 +737,7 @@ static void fixBadge(UINavigationBar *bar,UIView *title,NSArray<UIView *> *views
         state.glass.userInteractionEnabled=NO;state.glass.isAccessibilityElement=NO;
         state.glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
         state.arrow=[UIImageView new];state.arrow.contentMode=UIViewContentModeScaleAspectFit;state.arrow.userInteractionEnabled=NO;state.arrow.isAccessibilityElement=NO;
-        state.display=[UILabel new];state.display.textAlignment=NSTextAlignmentCenter;state.display.font=font;state.display.clipsToBounds=YES;state.display.backgroundColor=UIColor.labelColor;state.display.textColor=UIColor.systemBackgroundColor;state.display.userInteractionEnabled=NO;state.display.isAccessibilityElement=NO;
-        state.display.numberOfLines=1;state.display.adjustsFontSizeToFitWidth=YES;state.display.minimumScaleFactor=.45;
+        state.display=[UIImageView new];state.display.contentMode=UIViewContentModeScaleToFill;state.display.backgroundColor=UIColor.clearColor;state.display.opaque=NO;state.display.userInteractionEnabled=NO;state.display.isAccessibilityElement=NO;
         [state.glass addSubview:state.arrow];[state.glass addSubview:state.display];
         state.owner=bar.topItem;objc_setAssociatedObject(bar,&BadgeKey,state,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -719,8 +748,11 @@ static void fixBadge(UINavigationBar *bar,UIView *title,NSArray<UIView *> *views
     if(!CGRectEqualToRect(state.glass.frame,host.bounds))state.glass.frame=host.bounds;
     if(![state.arrow.image isEqual:arrow.image])state.arrow.image=arrow.image;
     UIColor *tint=arrow.tintColor?:UIColor.labelColor;if(![state.arrow.tintColor isEqual:tint])state.arrow.tintColor=tint;
-    if(![state.display.text isEqualToString:count])state.display.text=count;
-    if(fabs(state.display.layer.cornerRadius-bh/2)>.1)state.display.layer.cornerRadius=bh/2;
+    CGSize artworkSize=CGSizeMake(bw,bh);
+    if(!state.display.image||![state.displayCount isEqualToString:count]||!CGSizeEqualToSize(state.displaySize,artworkSize)){
+        UIImage *artwork=badgeOriginalArtwork(count,artworkSize,font);
+        if(artwork){state.display.image=artwork;state.displayCount=count;state.displaySize=artworkSize;}
+    }
     CGFloat gx=(w-aw-gap-bw)/2;
     CGRect af=CGRectMake(gx,(h-ah)/2,aw,ah),bf=CGRectMake(gx+aw+gap,(h-bh)/2,bw,bh);
     if(!CGRectEqualToRect(state.arrow.frame,af))state.arrow.frame=af;
@@ -1246,9 +1278,10 @@ static void diagWalk(UIView *v, UIWindow *win, CGRect area, NSMutableString *out
 }
 static NSString *diagReport(UIViewController *vc){
     UIWindow *base=vc.view.window;UINavigationBar *bar=vc.navigationController.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.19 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.21 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     NSArray *rows=objc_getAssociatedObject(vc,&PinnedKey)?:@[];
     [out appendFormat:@"selectedRows=%lu\n",(unsigned long)rows.count];
+    [out appendFormat:@"visualHoldStarts=%lu visualHoldFinishes=%lu visualHoldCancels=%lu visualHoldSkips=%lu visualHoldCoordinatorHits=%lu visualHoldActive=%d\n",(unsigned long)visualHoldStarts,(unsigned long)visualHoldFinishes,(unsigned long)visualHoldCancels,(unsigned long)visualHoldSkips,(unsigned long)visualHoldCoordinatorHits,objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)!=nil];
     WCGUnreadState *bs=objc_getAssociatedObject(bar,&BadgeKey);
     [out appendFormat:@"badgeLayoutHits=%lu badgeDepartures=%lu badgeDeferredRestores=%lu badgeTransitionEnds=%lu badgeActive=%d badgeSources=%lu badgeDeparting=%d\n",(unsigned long)badgeLayoutHits,(unsigned long)badgeDepartures,(unsigned long)badgeDeferredRestores,(unsigned long)badgeTransitionEnds,bs!=nil,(unsigned long)bs.sources.count,objc_getAssociatedObject(bar,&BadgeDepartureKey)!=nil];
     [out appendFormat:@"badgeEntryArms=%lu badgeEntrySuppressions=%lu badgeEntryMounts=%lu badgeEntryFallbacks=%lu badgeEntryWindowHits=%lu badgeEntryPushHits=%lu\n",(unsigned long)badgeEntryArms,(unsigned long)badgeEntrySuppressions,(unsigned long)badgeEntryMounts,(unsigned long)badgeEntryFallbacks,(unsigned long)badgeEntryWindowHits,(unsigned long)badgeEntryPushHits];
@@ -1312,6 +1345,7 @@ static void pinInstallDiagnostic(UIViewController *vc){
 static BOOL pinDisabled=NO;
 static void pinRefreshActiveNow(BOOL force,UIView *common){
     UIViewController *vc=wcgPinChat;
+    if(visualHoldForChat(vc))return; // Keep mounted pin glass and suppressed backplates during navigation.
     if(pinDisabled||!vc||!vc.isViewLoaded||!vc.view.window||vc.navigationController.topViewController!=vc||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||busy||pinRefreshing||!NSThread.isMainThread)return;
     busy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
     @try{[UIView performWithoutAnimation:^{
@@ -1516,9 +1550,11 @@ static void pinActivate(UIViewController *vc){
     pinInstallDiagnostic(vc);
     if(pinDisabled)return;
     pinInstallEvents();
+    if(wcgPinChat!=vc&&visualHoldForChat(wcgPinChat))return;
     if(wcgPinChat!=vc){@try{pinClearAll(wcgPinChat);}@catch(__unused NSException *e){}pinStopCollapse();wcgPinChat=vc;pinLastScan=0;pinLastGoodMount=0;}
     if(!wcgPinTimer){wcgPinTimer=[NSTimer timerWithTimeInterval:.35 repeats:YES block:^(NSTimer *timer){
         UIViewController *c=wcgPinChat;
+        if(visualHoldForChat(c)){visualHoldSkips++;return;}
         if(pinDisabled||!c||!c.isViewLoaded||!c.view.window||c.navigationController.topViewController!=c){@try{pinClearAll(c);}@catch(__unused NSException *e){}wcgPinChat=nil;[timer invalidate];wcgPinTimer=nil;return;}
         pinRefreshActive();
     }];[[NSRunLoop mainRunLoop] addTimer:wcgPinTimer forMode:NSRunLoopCommonModes];}
@@ -1614,6 +1650,13 @@ static void updateMainRootGlass(UIViewController *vc) {
 }
 static void apply(UINavigationBar *bar,UIViewController *vc) {
     if(!bar||busy||!NSThread.isMainThread)return;
+    // UIKit can change topItem/topViewController while the outgoing page is
+    // still visible. Do not remove its glass or restore the native title yet.
+    if(visualHoldForBar(bar)){
+        UIView *old=objc_getAssociatedObject(bar,&GlassKey);
+        if(old&&old.superview==bar)keepAboveOriginal(bar,old);
+        visualHoldSkips++;return;
+    }
     BOOL chat=isChat(vc),main=isMainPage(vc);
     if(!chat&&!main){removeGlass(bar);restoreBadge(bar);if(vc)clearMainRootGlass(vc);objc_setAssociatedObject(bar,&TitleOwnerKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);return;}
     if(bar.topItem!=vc.navigationItem)return;
@@ -1633,6 +1676,102 @@ static void apply(UINavigationBar *bar,UIViewController *vc) {
         updateGlass(bar,vc,title,views);
         if(chat){fixBadge(bar,title,views);if(vc.isViewLoaded&&vc.view.window&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive)pinActivate(vc);}if(main&&objc_getAssociatedObject(bar,&GlassKey))clearMainRootGlass(vc);
     }];}@finally{[CATransaction commit];busy=NO;}
+}
+@interface WCGChatVisualHold : NSObject
+@property(nonatomic,weak) UIViewController *chat;
+@property(nonatomic,weak) UINavigationController *nav;
+@property(nonatomic,weak) UINavigationBar *bar;
+@property(nonatomic) BOOL registered;
+@property(nonatomic) BOOL movedTitle;
+@property(nonatomic) CGAffineTransform titleTransform;
+@property(nonatomic,weak) UIView *title;
+@end
+@implementation WCGChatVisualHold
+@end
+static BOOL visualGestureActive(UINavigationController *nav){
+    UIGestureRecognizerState state=nav.interactivePopGestureRecognizer.state;
+    return state==UIGestureRecognizerStateBegan||state==UIGestureRecognizerStateChanged;
+}
+static void visualHoldFinish(WCGChatVisualHold *hold){
+    UINavigationBar *bar=hold.bar;UIViewController *vc=hold.chat;UINavigationController *nav=hold.nav;
+    if(!bar||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)!=hold)return;
+    if(vc&&objc_getAssociatedObject(vc,&ChatVisualHoldVCKey)==hold)objc_setAssociatedObject(vc,&ChatVisualHoldVCKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(bar,&ChatVisualHoldBarKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    visualHoldFinishes++;
+    BOOL stayed=vc&&nav.topViewController==vc;
+    [CATransaction begin];[CATransaction setDisableActions:YES];
+    @try{[UIView performWithoutAnimation:^{
+        if(stayed){visualHoldCancels++;if(hold.movedTitle)hold.title.transform=hold.titleTransform;}
+        else {
+            // Remove only the outgoing title, never a newly-owned title.
+            if(vc&&objc_getAssociatedObject(bar,&TitleOwnerKey)==vc.navigationItem){removeGlass(bar);objc_setAssociatedObject(bar,&TitleOwnerKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+            if(vc&&wcgPinChat==vc){@try{pinClearAll(vc);}@catch(__unused NSException *e){}wcgPinChat=nil;[wcgPinTimer invalidate];wcgPinTimer=nil;}
+            if(hold.movedTitle)hold.title.transform=hold.titleTransform;
+        }
+    }];}@finally{[CATransaction commit];}
+    // Let UIKit settle its navigation item before rebuilding the destination.
+    __weak UINavigationBar *weakBar=bar;__weak UINavigationController *weakNav=nav;
+    dispatch_async(dispatch_get_main_queue(),^{
+        UINavigationBar *b=weakBar;UINavigationController *n=weakNav;UIViewController *top=n.topViewController;
+        if(!b||!top||objc_getAssociatedObject(b,&ChatVisualHoldBarKey))return;
+        @try{apply(b,top);if(isChat(top)){pinActivate(top);pinRefreshActive();}[b setNeedsLayout];}@catch(NSException *e){NSLog(@"[WCDChatGlassFix] visual completion %@",e.name);}
+    });
+}
+static void visualHoldWatch(WCGChatVisualHold *hold){
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.15*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        UINavigationBar *bar=hold.bar;UINavigationController *nav=hold.nav;UIViewController *vc=hold.chat;
+        if(!bar||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)!=hold)return;
+        if(visualGestureActive(nav)||nav.transitionCoordinator||vc.transitionCoordinator){visualHoldWatch(hold);return;}
+        visualHoldFinish(hold);
+    });
+}
+static void visualHoldRegister(WCGChatVisualHold *hold,id<UIViewControllerTransitionCoordinator> coordinator){
+    if(!hold||hold.registered||!coordinator)return;
+    if([coordinator viewControllerForKey:UITransitionContextFromViewControllerKey]!=hold.chat)return;
+    hold.registered=YES;
+    // Follow the interactive slide with the SAME outgoing title view, without
+    // recreating its material or changing any badge/row geometry.
+    UIView *title=objc_getAssociatedObject(hold.bar,&GlassKey);
+    BOOL move=coordinator.initiallyInteractive&&title&&title.superview==hold.bar&&objc_getAssociatedObject(hold.bar,&TitleOwnerKey)==hold.chat.navigationItem;
+    if(move){hold.title=title;hold.titleTransform=title.transform;hold.movedTitle=YES;}
+    CGFloat dx=CGRectGetWidth(hold.bar.bounds)*(hold.bar.effectiveUserInterfaceLayoutDirection==UIUserInterfaceLayoutDirectionRightToLeft?-1:1);
+    BOOL accepted=[coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> context){
+        if(move&&hold.title&&objc_getAssociatedObject(hold.bar,&ChatVisualHoldBarKey)==hold)hold.title.transform=CGAffineTransformTranslate(hold.titleTransform,dx,0);
+    } completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context){visualHoldFinish(hold);}];
+    if(accepted)visualHoldCoordinatorHits++;
+    else {hold.registered=NO;if(hold.movedTitle)hold.title.transform=hold.titleTransform;hold.movedTitle=NO;}
+}
+static WCGChatVisualHold *visualHoldBegin(UIViewController *vc,UINavigationController *nav){
+    UINavigationBar *bar=nav.navigationBar;
+    if(!isChat(vc)||!bar||!bar.window||!vc.isViewLoaded||!vc.view.window)return nil;
+    WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
+    if(hold)return hold.chat==vc?hold:nil;
+    hold=[WCGChatVisualHold new];hold.chat=vc;hold.nav=nav;hold.bar=bar;
+    objc_setAssociatedObject(bar,&ChatVisualHoldBarKey,hold,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(vc,&ChatVisualHoldVCKey,hold,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    visualHoldStarts++;
+    // Fallback for a custom navigation controller without a usable coordinator.
+    // A long held gesture is never cleared on a fixed timeout.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.70*NSEC_PER_SEC)),dispatch_get_main_queue(),^{visualHoldWatch(hold);});
+    return hold;
+}
+static BOOL visualHoldForBar(UINavigationBar *bar){
+    if(!bar||!NSThread.isMainThread)return NO;
+    WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
+    UINavigationController *nav=navForBar(bar);
+    id<UIViewControllerTransitionCoordinator> coordinator=nav.transitionCoordinator;
+    if(!hold&&coordinator.initiallyInteractive&&(coordinator.isInteractive||visualGestureActive(nav))){
+        UIViewController *from=[coordinator viewControllerForKey:UITransitionContextFromViewControllerKey];
+        if(isChat(from))hold=visualHoldBegin(from,nav);
+    }
+    if(hold&&!hold.registered)visualHoldRegister(hold,hold.chat.transitionCoordinator?:coordinator);
+    return hold!=nil;
+}
+static BOOL visualHoldForChat(UIViewController *vc){
+    if(!vc||!NSThread.isMainThread)return NO;
+    if(objc_getAssociatedObject(vc,&ChatVisualHoldVCKey))return YES;
+    UINavigationBar *bar=vc.navigationController.navigationBar;
+    return visualHoldForBar(bar)&&((WCGChatVisualHold *)objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)).chat==vc;
 }
 static void barLayout(UINavigationBar *self, SEL cmd) {
     badgeEntryPrime(self);
@@ -1836,8 +1975,17 @@ static NSObject *badgeArmDeparture(UIViewController *vc) {
 }
 static void chatWillDisappear(UIViewController *self,SEL cmd,BOOL animated) {
     UINavigationController *nav=self.navigationController;UINavigationBar *bar=nav.navigationBar;
+    id<UIViewControllerTransitionCoordinator> before=self.transitionCoordinator?:nav.transitionCoordinator;
+    // Arm before WeChat takes transition snapshots. A missing coordinator at
+    // this point is common; register again immediately after the native call.
+    WCGChatVisualHold *visual=nil;
+    if(animated&&(!before||before.initiallyInteractive||visualGestureActive(nav)))visual=visualHoldBegin(self,nav);
     NSObject *token=badgeArmDeparture(self);
     originalWillDisappear(self,cmd,animated);
+    if(visual){id<UIViewControllerTransitionCoordinator> after=self.transitionCoordinator?:nav.transitionCoordinator;
+        if(after&&!after.initiallyInteractive&&!visualGestureActive(nav))visualHoldFinish(visual);
+        else visualHoldRegister(visual,after);
+    }
     if(!token)return;
     id<UIViewControllerTransitionCoordinator> coordinator=self.transitionCoordinator?:nav.transitionCoordinator;
     __weak UINavigationBar *weakBar=bar;__weak UIViewController *weakVC=self;
