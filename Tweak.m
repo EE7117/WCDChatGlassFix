@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.4.9: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.10: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -757,70 +757,103 @@ static void updatePinnedGlass(UIViewController *vc){
             }
         }
         reconcileSources(parentSources,parentDesired);
-        static NSUInteger last=NSUIntegerMax;if(last!=rows.count){last=rows.count;NSMutableArray *names=[NSMutableArray array];for(UIView *row in rows)[names addObject:NSStringFromClass(row.class)];NSLog(@"[WCDChatGlassFix 0.4.9] pin rows=%lu classes=%@",(unsigned long)rows.count,names);}
+        static NSUInteger last=NSUIntegerMax;if(last!=rows.count){last=rows.count;NSMutableArray *names=[NSMutableArray array];for(UIView *row in rows)[names addObject:NSStringFromClass(row.class)];NSLog(@"[WCDChatGlassFix 0.4.10] pin rows=%lu classes=%@",(unsigned long)rows.count,names);}
     }@finally{pinRefreshing=NO;}
 }
 
-// Explicitly requested diagnostic export: class names, geometry and style only.
-// No text, account identifiers, URLs, image pixels or network activity.
+// Diagnostic-only change: an explicit button, independent of the pin renderer.
+// Never read or export message text, images, account IDs or accessibility labels.
+static __weak UIViewController *wcgDiagnosticChat;
+static UIButton *wcgDiagnosticButton;
+static NSTimer *wcgDiagnosticTimer;
+static void diagWalk(UIView *v, UIWindow *win, CGRect area, NSMutableString *out, NSUInteger depth, NSUInteger *count, NSUInteger parentID) {
+    if(!v||depth>26||*count>=550||v==wcgDiagnosticButton)return;
+    CGRect r=inRoot(v,win);
+    if(v!=win&&goodRect(r)&&!CGRectIntersectsRect(CGRectInset(area,-8,-8),r)&&v.clipsToBounds)return;
+    NSUInteger ident=++(*count);
+    CGFloat bg=v.backgroundColor?CGColorGetAlpha(v.backgroundColor.CGColor):0;
+    CGFloat border=v.layer.borderColor?CGColorGetAlpha(v.layer.borderColor):0;
+    [out appendFormat:@"%lu parent=%lu depth=%lu %@ rect=%@ bounds=%@ hidden=%d alpha=%.2f layerOpacity=%.2f bg=%.2f opaque=%d clips=%d corner=%.1f border=%.1f/%.2f shadow=%.2f mask=%@ tagOwned=%d\n",(unsigned long)ident,(unsigned long)parentID,(unsigned long)depth,NSStringFromClass(v.class),NSStringFromCGRect(r),NSStringFromCGRect(v.bounds),v.hidden,v.alpha,v.layer.opacity,bg,v.opaque,v.clipsToBounds,v.layer.cornerRadius,v.layer.borderWidth,border,v.layer.shadowOpacity,NSStringFromClass(v.layer.mask.class)?:@"-",pinOwn(v)];
+    if([v isKindOfClass:UIVisualEffectView.class]) {
+        UIVisualEffect *effect=((UIVisualEffectView *)v).effect;
+        [out appendFormat:@"  effect=%@\n",NSStringFromClass(effect.class)?:@"-" ];
+        SEL style=NSSelectorFromString(@"style");Method m=effect?class_getInstanceMethod(effect.class,style):NULL;
+        if(m&&method_getNumberOfArguments(m)==2){char t[16]={0};method_getReturnType(m,t,sizeof(t));if(!strcmp(t,@encode(NSInteger))||!strcmp(t,@encode(NSUInteger)))[out appendFormat:@"  effectStyle=%lld\n",(long long)((NSInteger(*)(id,SEL))objc_msgSend)(effect,style)];}
+    }
+    if([v isKindOfClass:UIScrollView.class]){UIScrollView *s=(id)v;[out appendFormat:@"  scroll inset=%@ adjusted=%@ offset=%@ size=%@\n",NSStringFromUIEdgeInsets(s.contentInset),NSStringFromUIEdgeInsets(s.adjustedContentInset),NSStringFromCGPoint(s.contentOffset),NSStringFromCGSize(s.contentSize)];}
+    NSUInteger layers=0;for(CALayer *l in v.layer.sublayers){if(++layers>18)break;if([l.delegate isKindOfClass:UIView.class])continue;[out appendFormat:@"  layer %@ frame=%@ hidden=%d opacity=%.2f bg=%.2f mask=%@\n",NSStringFromClass(l.class),NSStringFromCGRect(l.frame),l.hidden,l.opacity,l.backgroundColor?CGColorGetAlpha(l.backgroundColor):0,NSStringFromClass(l.mask.class)?:@"-"];}
+    // Record the chat cell itself, not its content subtree. Pin rows may be cells too.
+    if(pinInMessageCell(v,win)&&!pinKnown(v,win))return;
+    if(v.hidden||v.alpha<.02)return;
+    for(UIView *sub in [v.subviews copy])diagWalk(sub,win,area,out,depth+1,count,ident);
+}
+static NSString *diagReport(UIViewController *vc){
+    UIWindow *base=vc.view.window;UINavigationBar *bar=vc.navigationController.navigationBar;
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.10 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSArray *rows=objc_getAssociatedObject(vc,&PinnedKey)?:@[];
+    [out appendFormat:@"selectedRows=%lu\n",(unsigned long)rows.count];
+    for(UIView *r in rows){UIView *g=objc_getAssociatedObject(r,&PinGlassViewKey);[out appendFormat:@"row=%@ rowFrame=%@ glass=%@ glassFrame=%@ host=%@\n",NSStringFromClass(r.class),NSStringFromCGRect(r.frame),NSStringFromClass(g.class)?:@"-",NSStringFromCGRect(g.frame),NSStringFromClass(g.superview.class)?:@"-"];}
+    NSMutableArray<UIWindow *> *windows=[NSMutableArray arrayWithObject:base];for(UIWindow *w in base.windowScene.windows)if(w!=base&&!w.hidden&&w.alpha>.02)[windows addObject:w];
+    NSUInteger wi=0;for(UIWindow *w in windows){if(++wi>8)break;CGRect b=w.bounds;CGRect nav=bar.window==base?[base convertRect:inRoot(bar,base) toWindow:w]:CGRectZero;
+        [out appendFormat:@"\nWINDOW %lu %@ bounds=%@ frame=%@ nav=%@ level=%.1f key=%d\n",(unsigned long)wi,NSStringFromClass(w.class),NSStringFromCGRect(b),NSStringFromCGRect(w.frame),NSStringFromCGRect(nav),w.windowLevel,w.isKeyWindow];
+        CGFloat y=goodRect(nav)?MAX(0,CGRectGetMinY(nav)-8):0;
+        CGRect top=CGRectMake(0,y,b.size.width,MIN(b.size.height-y,MAX(350,b.size.height*.55)));
+        CGRect bottom=CGRectMake(0,MAX(0,b.size.height-240),b.size.width,MIN(240,b.size.height));
+        NSUInteger n=0;[out appendString:@"TOP TREE\n"];diagWalk(w,w,top,out,0,&n,0);
+        [out appendFormat:@"topCount=%lu\nBOTTOM TREE\n",(unsigned long)n];n=0;diagWalk(w,w,bottom,out,0,&n,0);[out appendFormat:@"bottomCount=%lu\n",(unsigned long)n];
+    }return out;
+}
 @interface WCGPinDiagnostic : NSObject
-- (void)exportReport:(UILongPressGestureRecognizer *)gesture;
+- (void)exportReport:(UIButton *)sender;
 @end
 @implementation WCGPinDiagnostic
-- (void)exportReport:(UILongPressGestureRecognizer *)gesture {
-    if(gesture.state!=UIGestureRecognizerStateBegan)return;
-    UIViewController *vc=wcgPinChat;
-    if(!vc||!vc.isViewLoaded||!vc.view.window||vc.navigationController.topViewController!=vc||vc.presentedViewController)return;
-    @try {
-        UIWindow *win=vc.view.window;UINavigationBar *bar=vc.navigationController.navigationBar;
-        CGRect nav=inRoot(bar,win);CGFloat top=CGRectGetMaxY(nav)-12;
-        CGRect area=CGRectMake(0,MAX(0,top),win.bounds.size.width,MIN(420,win.bounds.size.height*.55));
-        NSMutableArray *all=[NSMutableArray array];pinCollect(win,win,area,all,0);
-        NSMutableString *report=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.9\nwindow=%@ nav=%@\n",NSStringFromCGRect(win.bounds),NSStringFromCGRect(nav)];
-        NSArray *rows=objc_getAssociatedObject(vc,&PinnedKey)?:@[];
-        [report appendFormat:@"selected rows=%lu\n",(unsigned long)rows.count];
-        for(UIView *r in rows){UIView *g=objc_getAssociatedObject(r,&PinGlassViewKey);UIView *backend=[g isKindOfClass:WCGGlassSurface.class]?((WCGGlassSurface *)g).backend:g;
-            [report appendFormat:@"row=%@ frame=%@ glass=%@ glassFrame=%@ host=%@ backend=%@ effect=%@\n",NSStringFromClass(r.class),NSStringFromCGRect(inRoot(r,win)),NSStringFromClass(g.class),NSStringFromCGRect(g.frame),NSStringFromClass(g.superview.class),NSStringFromClass(backend.class),[backend isKindOfClass:UIVisualEffectView.class]?NSStringFromClass(((UIVisualEffectView *)backend).effect.class):@"-"];
-        }
-        [report appendString:@"\nTop region hierarchy (class/frame only):\n"];
-        NSUInteger n=0;
-        for(UIView *v in all){if(v==win)continue;CGRect r=inRoot(v,win);if(!goodRect(r)||!CGRectIntersectsRect(r,area))continue;
-            if(pinInMessageCell(v,win)&&!pinRemove(v)&&!pinKnown(v,win))continue;
-            if(++n>380)break;
-            NSInteger depth=0;for(UIView *a=v.superview;a&&a!=win;a=a.superview)depth++;
-            CGFloat alpha=v.backgroundColor?CGColorGetAlpha(v.backgroundColor.CGColor):0;
-            [report appendFormat:@"%ld %@ parent=%@ rect=%@ alpha=%.2f bg=%.2f opaque=%d clips=%d removeControl=%d\n",(long)depth,NSStringFromClass(v.class),NSStringFromClass(v.superview.class),NSStringFromCGRect(r),v.alpha,alpha,v.opaque,v.clipsToBounds,pinRemove(v)];
-        }
-        [report appendString:@"\nOther visible same-scene windows:\n"];
-        for(UIWindow *other in win.windowScene.windows){if(other==win||other.hidden||other.alpha<.02)continue;[report appendFormat:@"%@ frame=%@ level=%.1f\n",NSStringFromClass(other.class),NSStringFromCGRect(other.frame),other.windowLevel];}
-        NSString *dir=NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject;
-        NSString *path=[dir stringByAppendingPathComponent:@"WCDChatGlassFix-pin-diagnostics.txt"];
-        BOOL ok=path&&[report writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+- (void)exportReport:(UIButton *)sender {
+    UIViewController *vc=wcgDiagnosticChat;if(!vc||!vc.isViewLoaded||!vc.view.window)return;
+    @try{
+        NSString *report=diagReport(vc);
+        NSString *name=[NSString stringWithFormat:@"WCDChatGlassFix-%@.txt",NSUUID.UUID.UUIDString];
+        NSString *path=[NSTemporaryDirectory() stringByAppendingPathComponent:name];
+        BOOL ok=[report writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        UIViewController *presenter=vc.navigationController?:vc;while(presenter.presentedViewController&&!presenter.presentedViewController.isBeingDismissed)presenter=presenter.presentedViewController;
+        if(!presenter.view.window)return;
         UIActivityViewController *share=[[UIActivityViewController alloc]initWithActivityItems:@[ok?(id)[NSURL fileURLWithPath:path]:(id)report] applicationActivities:nil];
-        if(share.popoverPresentationController){share.popoverPresentationController.sourceView=bar;share.popoverPresentationController.sourceRect=bar.bounds;}
-        [vc presentViewController:share animated:YES completion:nil];
-    }@catch(NSException *e){NSLog(@"[WCDChatGlassFix] diagnostic exception %@",e.name);}
+        if(share.popoverPresentationController){share.popoverPresentationController.sourceView=presenter.view;share.popoverPresentationController.sourceRect=CGRectMake(CGRectGetMidX(presenter.view.bounds),CGRectGetMidY(presenter.view.bounds),1,1);}
+        [presenter presentViewController:share animated:YES completion:nil];
+    }@catch(NSException *e){NSLog(@"[WCDChatGlassFix] diagnostic exception %@",e.name);[sender setTitle:@"诊断失败" forState:UIControlStateNormal];}
 }
 @end
-static void pinInstallDiagnostic(UIViewController *vc){
-    UINavigationBar *bar=vc.navigationController.navigationBar;if(!bar||objc_getAssociatedObject(bar,&PinDiagnosticGestureKey))return;
-    WCGPinDiagnostic *target=[WCGPinDiagnostic new];
-    UILongPressGestureRecognizer *g=[[UILongPressGestureRecognizer alloc]initWithTarget:target action:@selector(exportReport:)];
-    g.numberOfTouchesRequired=2;g.minimumPressDuration=1.0;g.cancelsTouchesInView=NO;
-    [bar addGestureRecognizer:g];objc_setAssociatedObject(bar,&PinDiagnosticGestureKey,target,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+static void diagRemove(void){[wcgDiagnosticButton removeFromSuperview];wcgDiagnosticButton=nil;wcgDiagnosticChat=nil;[wcgDiagnosticTimer invalidate];wcgDiagnosticTimer=nil;}
+static void diagPosition(UIViewController *vc){
+    UIWindow *win=vc.view.window;if(!win||!wcgDiagnosticButton)return;
+    CGRect b=win.bounds;CGRect frame=CGRectMake(CGRectGetMaxX(b)-70,CGRectGetMidY(b)-18,62,36);
+    if(!CGRectEqualToRect(wcgDiagnosticButton.frame,frame))wcgDiagnosticButton.frame=frame;
+    if(wcgDiagnosticButton.superview!=win)[win addSubview:wcgDiagnosticButton];
+    if(win.subviews.lastObject!=wcgDiagnosticButton)[win bringSubviewToFront:wcgDiagnosticButton];
 }
+static void pinInstallDiagnostic(UIViewController *vc){
+    if(!vc.isViewLoaded||!vc.view.window||vc.navigationController.topViewController!=vc)return;
+    wcgDiagnosticChat=vc;
+    if(!wcgDiagnosticButton){
+        WCGPinDiagnostic *target=[WCGPinDiagnostic new];UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];
+        [b setTitle:@"诊断" forState:UIControlStateNormal];[b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];b.titleLabel.font=[UIFont boldSystemFontOfSize:14];b.backgroundColor=[UIColor colorWithRed:.13 green:.35 blue:.75 alpha:1];b.layer.cornerRadius=18;b.accessibilityLabel=@"导出液态玻璃诊断";b.tag=BadgeTag;
+        [b addTarget:target action:@selector(exportReport:) forControlEvents:UIControlEventTouchUpInside];objc_setAssociatedObject(b,&PinDiagnosticGestureKey,target,OBJC_ASSOCIATION_RETAIN_NONATOMIC);wcgDiagnosticButton=b;
+    }diagPosition(vc);
+    if(!wcgDiagnosticTimer){wcgDiagnosticTimer=[NSTimer timerWithTimeInterval:.5 repeats:YES block:^(__unused NSTimer *timer){UIViewController *c=wcgDiagnosticChat;if(!c||!c.isViewLoaded||!c.view.window||c.navigationController.topViewController!=c){diagRemove();return;}diagPosition(c);}];[[NSRunLoop mainRunLoop] addTimer:wcgDiagnosticTimer forMode:NSRunLoopCommonModes];}
+}
+
 static BOOL pinDisabled=NO;
 static void pinRefreshActive(void){
     UIViewController *vc=wcgPinChat;
     if(pinDisabled||!vc||!vc.isViewLoaded||!vc.view.window||vc.navigationController.topViewController!=vc||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||busy)return;
     busy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
     @try{[UIView performWithoutAnimation:^{updatePinnedGlass(vc);}];}
-    @catch(NSException *e){pinDisabled=YES;NSLog(@"[WCDChatGlassFix 0.4.9] pin disabled: %@",e.name);@try{pinClearAll(vc);}@catch(__unused NSException *ignored){} }
+    @catch(NSException *e){pinDisabled=YES;NSLog(@"[WCDChatGlassFix 0.4.10] pin disabled: %@",e.name);@try{pinClearAll(vc);}@catch(__unused NSException *ignored){} }
     @finally{[CATransaction commit];busy=NO;}
 }
 static void pinActivate(UIViewController *vc){
-    if(pinDisabled||!vc.isViewLoaded||!vc.view.window||vc.navigationController.topViewController!=vc)return;
+    if(!vc.isViewLoaded||!vc.view.window||vc.navigationController.topViewController!=vc)return;
     pinInstallDiagnostic(vc);
+    if(pinDisabled)return;
     if(wcgPinChat!=vc){@try{pinClearAll(wcgPinChat);}@catch(__unused NSException *e){}wcgPinChat=vc;pinLastScan=0;}
     if(!wcgPinTimer){wcgPinTimer=[NSTimer timerWithTimeInterval:.35 repeats:YES block:^(NSTimer *timer){
         UIViewController *c=wcgPinChat;
@@ -879,7 +912,7 @@ static void barLayout(UINavigationBar *self, SEL cmd) {
 static void chatLayout(UIViewController *self, SEL cmd) {
     originalChatLayout(self,cmd);
     UINavigationController *nav=self.navigationController;
-    if (nav.topViewController==self) {apply(nav.navigationBar,self);if(self.isViewLoaded&&self.view.window&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive)pinActivate(self);}
+    if (nav.topViewController==self) {if(self.isViewLoaded&&self.view.window&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive)pinActivate(self);@try{apply(nav.navigationBar,self);}@catch(NSException *e){NSLog(@"[WCDChatGlassFix] chat layout exception %@",e.name);}}
 }
 static BOOL install(Class cls, SEL sel, IMP replacement, IMP *original) {
     if (!cls || *original) return NO;
