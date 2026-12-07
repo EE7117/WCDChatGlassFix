@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.4.27: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.28: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -25,6 +25,51 @@ static void (*originalDidAppear)(UIViewController *,SEL,BOOL);
 static void (*originalBackItemLayout)(UIView *,SEL);
 static char BadgeDepartureKey, BadgeEntryKey;
 static char SideGateOpacityKey, SideGateHiddenKey;
+// 0.4.28: home title follows its actual native title host; right entry guard is
+// independent of the existing outgoing shared-platter gate.
+static char HomeTitleLinkKey, HomeTitleOffsetKey, HomeScrollGlassKey, HomeScrollSourcesKey, HomeScrollSnapshotKey;
+static char RightEntryKey, RightEntryPlateKey, RightEntryLayerKey;
+static NSUInteger homeTitleHostMounts,homeScrollMounts,homeTitleOpacitySyncs;
+static NSUInteger rightEntryStarts,rightEntryHits,rightEntryClamps,rightEntryAnimDrops,rightEntryEnds;
+static CGFloat rightEntryPeakWidth,rightEntryPeakHeight;
+static void rightEntryApply(UINavigationBar *bar);
+static void (*originalMFTitleLayout)(UIView *,SEL);
+static void (*originalMFTitleWindow)(UIView *,SEL);
+static void (*originalRightPlateFrame)(UIView *,SEL,CGRect);
+static Class rightPlateFrameClass;
+@interface WCGRightEntry : NSObject
+@property(nonatomic,weak) UINavigationBar *bar;
+@property(nonatomic,weak) UINavigationItem *item;
+@property(nonatomic,weak) UIView *plate;
+@property(nonatomic) CGSize size;
+@property(nonatomic) CFTimeInterval deadline;
+@end
+@implementation WCGRightEntry
+@end
+static BOOL rightEntryLive(WCGRightEntry *e){return e&&e.item&&e.bar&&CACurrentMediaTime()<=e.deadline&&objc_getAssociatedObject(e.bar,&RightEntryKey)==e;}
+static BOOL rightEntryOwnsPlate(WCGRightEntry *e){
+    if(!rightEntryLive(e)||!e.plate||e.bar.topItem!=e.item||!e.plate.window)return NO;
+    UIView *right=e.item.rightBarButtonItem.customView;
+    if(!right)for(UIBarButtonItem *b in e.item.rightBarButtonItems)if(b.customView){right=b.customView;break;}
+    return right&&[right isDescendantOfView:e.plate];
+}
+static void rightEntryRecord(CGRect frame){
+    if(!isfinite(frame.size.width)||!isfinite(frame.size.height))return;
+    rightEntryPeakWidth=MAX(rightEntryPeakWidth,frame.size.width);rightEntryPeakHeight=MAX(rightEntryPeakHeight,frame.size.height);
+}
+static BOOL rightSizeAnimation(CAAnimation *a){
+    if(![a isKindOfClass:CAPropertyAnimation.class])return NO;
+    NSString *p=((CAPropertyAnimation *)a).keyPath;
+    return [p isEqualToString:@"bounds"]||[p hasPrefix:@"bounds.size"]||[p isEqualToString:@"transform"]||[p hasPrefix:@"transform.scale"];
+}
+static UIView *homeLinkedGlass(CALayer *layer){
+    UIView *glass=[(NSHashTable *)objc_getAssociatedObject(layer,&HomeTitleLinkKey) anyObject];
+    id delegate=layer.delegate;
+    // A parked/cached home capsule must not follow an old native label.
+    if(!glass||!glass.superview||![delegate isKindOfClass:UIView.class]||![(UIView *)delegate isDescendantOfView:glass.superview])return nil;
+    if(![NSStringFromClass(glass.superview.class) isEqualToString:@"MFTitleView"])return nil;
+    return glass;
+}
 static void (*originalBackItemWindow)(UIView *,SEL);
 static void (*originalPushChat)(UINavigationController *,SEL,UIViewController *,BOOL);
 static NSUInteger badgeEntryArms,badgeEntrySuppressions,badgeEntryMounts,badgeEntryFallbacks,badgeEntryWindowHits,badgeEntryPushHits;
@@ -81,16 +126,24 @@ static void layerOpacity(CALayer *layer, SEL cmd, float value) {
         originalOpacity(layer,cmd,0);
     } else if (objc_getAssociatedObject(layer,&SuppressKey)) {
         objc_setAssociatedObject(layer,&SuppressKey,@(value),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UIView *glass=homeLinkedGlass(layer);
+        if(glass&&fabs(glass.layer.opacity-value)>.001){originalOpacity(glass.layer,cmd,value);homeTitleOpacitySyncs++;}
         originalOpacity(layer,cmd,0);
     } else originalOpacity(layer,cmd,value);
 }
 static void layerAnimation(CALayer *layer, SEL cmd, CAAnimation *animation, NSString *key) {
+    WCGRightEntry *entry=objc_getAssociatedObject(layer,&RightEntryLayerKey);
+    if(entry&&rightEntryOwnsPlate(entry)&&rightSizeAnimation(animation)){rightEntryAnimDrops++;return;}
     if (objc_getAssociatedObject(layer,&SuppressKey)) {
         // Native number badge is an independent, visual-only view. Its whole
         // layer is hidden while owned, so even grouped/keyframe animations
         // must not resurrect it in UIKit's presentation tree.
         if(objc_getAssociatedObject(layer,&NativeNumberBadgeKey))return;
-        if([animation isKindOfClass:CAPropertyAnimation.class] && [((CAPropertyAnimation *)animation).keyPath isEqualToString:@"opacity"])return;
+        if([animation isKindOfClass:CAPropertyAnimation.class] && [((CAPropertyAnimation *)animation).keyPath isEqualToString:@"opacity"]){
+            UIView *glass=homeLinkedGlass(layer);
+            if(glass)originalAnimation(glass.layer,cmd,animation,key);
+            return;
+        }
     }
     originalAnimation(layer,cmd,animation,key);
 }
@@ -107,6 +160,7 @@ static void unsuppress(UIView *view) {
     CALayer *layer=view.layer; NSNumber *saved=objc_getAssociatedObject(layer,&SuppressKey);
     if (!saved) return;
     objc_setAssociatedObject(layer,&SuppressKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(layer,&HomeTitleLinkKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(layer,&NativeNumberBadgeKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     layer.opacity=saved.floatValue;
 }
@@ -448,6 +502,89 @@ static BOOL renderTitle(UIView *root,id owner,const void *glassKey,const void *s
     NSMutableArray *sources=objc_getAssociatedObject(owner,sourceKey);if(!sources){sources=[NSMutableArray array];objc_setAssociatedObject(owner,sourceKey,sources,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}reconcileSources(sources,labels);
     return YES;
 }
+// Exact WeChat title host; normal and pull-down title instances have different
+// parents. Each owns its own capsule, inheriting native position/clipping.
+static UIView *homeTitleHost(UILabel *label){
+    for(UIView *p=label.superview;p;p=p.superview){
+        if([NSStringFromClass(p.class) isEqualToString:@"MFTitleView"])return p;
+        if([p isKindOfClass:UINavigationBar.class])break;
+    }
+    return nil;
+}
+static void homeLinkTitle(UILabel *label,WCGGlassSurface *glass){
+    if(!label||!glass||!objc_getAssociatedObject(label.layer,&SuppressKey)||homeTitleHost(label)!=glass.superview)return;
+    if(homeLinkedGlass(label.layer)!=glass){
+        NSHashTable *link=[NSHashTable weakObjectsHashTable];[link addObject:glass];
+        objc_setAssociatedObject(label.layer,&HomeTitleLinkKey,link,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    NSNumber *saved=objc_getAssociatedObject(label.layer,&SuppressKey);
+    CGFloat opacity=label.hidden?0:saved.floatValue;
+    if(glass.hidden!=label.hidden)glass.hidden=label.hidden;
+    if(fabs(glass.layer.opacity-opacity)>.001){originalOpacity(glass.layer,@selector(setOpacity:),opacity);homeTitleOpacitySyncs++;}
+}
+static void homeResetParkedGlass(WCGGlassSurface *glass){
+    if(!glass)return;
+    for(NSString *key in glass.layer.animationKeys){CAAnimation *a=[glass.layer animationForKey:key];if([a isKindOfClass:CAPropertyAnimation.class]&&[((CAPropertyAnimation *)a).keyPath isEqualToString:@"opacity"])[glass.layer removeAnimationForKey:key];}
+    glass.hidden=NO;glass.alpha=1;
+}
+static BOOL homeScrollHost(UIView *host){
+    for(UIView *p=host.superview;p;p=p.superview){
+        if([NSStringFromClass(p.class) isEqualToString:@"WAMainFrameTaskBarCloseArea"])return YES;
+        if([p isKindOfClass:UINavigationBar.class])return NO;
+    }
+    return NO;
+}
+static void homeScrollClear(UIView *host){
+    UIView *g=objc_getAssociatedObject(host,&HomeScrollGlassKey);if(!g)return;
+    [g removeFromSuperview];restoreSources(objc_getAssociatedObject(host,&HomeScrollSourcesKey));
+    objc_setAssociatedObject(host,&HomeScrollGlassKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(host,&HomeScrollSourcesKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(host,&HomeScrollSnapshotKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static void homeScrollUpdate(UIView *host){
+    static __thread BOOL updating;
+    if(updating||!NSThread.isMainThread||!originalOpacity)return;
+    if(!host.window||!homeScrollHost(host)){homeScrollClear(host);return;}
+    UILabel *label=nil;
+    for(UIView *v in host.subviews){
+        if([v isKindOfClass:UILabel.class]&&!v.hidden&&matchesMain((UILabel *)v,1)&&goodRect(v.bounds)){label=(id)v;break;}
+    }
+    if(!label){homeScrollClear(host);return;}
+    updating=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
+    @try{
+        WCGGlassSurface *existingGlass=objc_getAssociatedObject(host,&HomeScrollGlassKey);
+        BOOL existing=existingGlass!=nil;
+        NSArray *snapshot=@[[NSValue valueWithCGRect:host.bounds],labelText(label),(id)label.font?:NSNull.null,(id)label.textColor?:NSNull.null,(id)label.attributedText?:NSNull.null];
+        NSArray *sources=objc_getAssociatedObject(host,&HomeScrollSourcesKey);
+        if(existingGlass.superview==host&&sources.firstObject==label&&[snapshot isEqual:objc_getAssociatedObject(host,&HomeScrollSnapshotKey)]){homeLinkTitle(label,existingGlass);return;}
+        CGFloat limit=MIN(CGRectGetWidth(host.window.bounds)*.64,MAX(70,CGRectGetWidth(host.bounds)+40));
+        if(renderTitle(host,host,&HomeScrollGlassKey,&HomeScrollSourcesKey,@[label],CGRectGetMidX(host.bounds),CGRectGetMidY(host.bounds)+5,limit,YES)){
+            WCGGlassSurface *g=objc_getAssociatedObject(host,&HomeScrollGlassKey);homeLinkTitle(label,g);
+            objc_setAssociatedObject(host,&HomeScrollSnapshotKey,snapshot,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if(!existing)homeScrollMounts++;
+        }else homeScrollClear(host);
+    }@finally{[CATransaction commit];updating=NO;}
+}
+static void mfTitleLayout(UIView *self,SEL cmd){
+    originalMFTitleLayout(self,cmd);
+    @try{
+        homeScrollUpdate(self);
+        if(!homeScrollHost(self)){
+            for(UIView *v in self.subviews){
+                if(![v isKindOfClass:UILabel.class])continue;
+                UIView *g=homeLinkedGlass(v.layer);if(!g)continue;
+                // When the native label is hidden without an alpha setter,
+                // the entire bound capsule follows that visibility too.
+                if(g.hidden!=v.hidden)g.hidden=v.hidden;
+                if(!v.hidden)homeLinkTitle((UILabel *)v,(WCGGlassSurface *)g);
+            }
+        }
+    }@catch(__unused NSException *e){}
+}
+static void mfTitleWindow(UIView *self,SEL cmd){
+    originalMFTitleWindow(self,cmd);
+    @try{homeScrollUpdate(self);}@catch(__unused NSException *e){}
+}
 static void updateGlass(UINavigationBar *bar,UIViewController *vc,UIView *title,NSArray<UIView *> *views) {
     BOOL main=isMainPage(vc);CGFloat y=rowCenter(bar,views,main),x=CGRectGetMidX(bar.bounds),width=CGRectGetWidth(bar.bounds);
     NSArray<UILabel *> *labels=main?@[]:titleLabels(title,bar);
@@ -461,9 +598,22 @@ static void updateGlass(UINavigationBar *bar,UIViewController *vc,UIView *title,
     CGFloat left=CGRectGetMinX(bar.bounds)+6,right=CGRectGetMaxX(bar.bounds)-6;
     for(UIView *v in views){if(isWithin(v,title)||isWithin(title,v))continue;if(!(originalGlass(v)||named(v,@"BarButton")||named(v,@"BarItem")||[v isKindOfClass:UIButton.class]))continue;CGRect r=inBar(v,bar);if(!goodRect(r)||r.size.width>150||r.size.height>65||fabs(CGRectGetMidY(r)-y)>22)continue;if(CGRectGetMidX(r)<width*.30&&CGRectGetMaxX(r)<x)left=MAX(left,CGRectGetMaxX(r)+5);if(CGRectGetMidX(r)>width*.70&&CGRectGetMinX(r)>x)right=MIN(right,CGRectGetMinX(r)-5);}
     CGFloat maxWidth=2*MIN(x-left,right-x);
-    if(!renderTitle(bar,bar,&GlassKey,&TitleSourcesKey,labels,x,y,maxWidth,main)){
+    UIView *renderHost=bar;CGFloat renderX=x,renderY=y;
+    // Only WeChat home uses this host. Leave Contacts/Discover/chat unchanged.
+    UILabel *homeLabel=main&&mainPageKind(vc)==1?labels.firstObject:nil;
+    UIView *nativeHost=homeTitleHost(homeLabel);
+    if(nativeHost&&isWithin(nativeHost,bar)&&goodRect(nativeHost.bounds)&&originalOpacity){
+        NSNumber *offset=objc_getAssociatedObject(nativeHost,&HomeTitleOffsetKey);
+        if(!offset){CGFloat dy=y-CGRectGetMidY(inBar(nativeHost,bar));offset=@(MAX(-8,MIN(8,dy)));objc_setAssociatedObject(nativeHost,&HomeTitleOffsetKey,offset,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+        renderHost=nativeHost;renderX=CGRectGetMidX(nativeHost.bounds);renderY=CGRectGetMidY(nativeHost.bounds)+offset.doubleValue;
+    }
+    BOOL moved=[(UIView *)objc_getAssociatedObject(bar,&GlassKey) superview]!=renderHost;
+    if(!renderTitle(renderHost,bar,&GlassKey,&TitleSourcesKey,labels,renderX,renderY,maxWidth,main)){
         if(objc_getAssociatedObject(bar,&GlassKey)&&objc_getAssociatedObject(bar,&TitleOwnerKey)==vc.navigationItem){visualTitleRetains++;return;}
         removeGlass(bar);
+    }else if(renderHost!=bar){
+        homeLinkTitle(homeLabel,objc_getAssociatedObject(bar,&GlassKey));
+        if(moved)homeTitleHostMounts++;
     }
 }
 // Keep the native badge suppressed throughout pop/interactive-pop. Restoring
@@ -1272,7 +1422,7 @@ static void updatePinnedGlass(UIViewController *vc,BOOL force){
     }@finally{pinRefreshing=NO;}
 }
 
-// 0.4.27: bounded transition recorder; no title or unread text or images logged.
+// 0.4.28: bounded transition recorder; no title or unread text or images logged.
 static NSMutableArray<NSString *> *wcgTrace;
 static NSString *wcgPreviousTrace;
 static BOOL wcgTraceLoaded;
@@ -1425,9 +1575,10 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     UINavigationBar *bar=vc.navigationController.navigationBar;
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.27 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.28 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     [out appendFormat:@"diagWindowMode=1 mounts=%lu reattaches=%lu exports=%lu fallback=%lu\n",(unsigned long)diagMounts,(unsigned long)diagReattaches,(unsigned long)diagExports,(unsigned long)diagResolveFallbacks];
     [out appendFormat:@"diagnosticPage=%@ sideCopies=SHARED_GATE traceID=%lu samples=%lu slowGaps=%lu maxGapMs=%lu\n",isChat(vc)?@"chat":(mainPageKind(vc)>0?@"main":@"window"),(unsigned long)wcgTraceID,(unsigned long)wcgTraceSamples,(unsigned long)wcgTraceSlow,(unsigned long)wcgTraceMaxGap];
+    [out appendFormat:@"homeTitleHostMounts=%lu homeScrollMounts=%lu homeTitleOpacitySyncs=%lu rightEntryStarts=%lu rightEntryHits=%lu rightEntryClamps=%lu rightEntryAnimDrops=%lu rightEntryEnds=%lu rightEntryPeak=%.2fx%.2f\n",(unsigned long)homeTitleHostMounts,(unsigned long)homeScrollMounts,(unsigned long)homeTitleOpacitySyncs,(unsigned long)rightEntryStarts,(unsigned long)rightEntryHits,(unsigned long)rightEntryClamps,(unsigned long)rightEntryAnimDrops,(unsigned long)rightEntryEnds,rightEntryPeakWidth,rightEntryPeakHeight];
     [out appendFormat:@"sideMounts=%lu sideFallbacks=%lu sideRootGates=%lu sideNodeGates=%lu sideReasserts=%lu sideReleases=%lu sideActive=%lu sideRetired=%lu\n",(unsigned long)sideMounts,(unsigned long)sideFallbacks,(unsigned long)sideRootGates,(unsigned long)sideNodeGates,(unsigned long)sideReasserts,(unsigned long)sideReleases,(unsigned long)sideActiveCount(bar),(unsigned long)[(NSHashTable *)objc_getAssociatedObject(bar,&SideRetiredKey) count]];
     traceLoadPrevious();
     [out appendFormat:@"\nTRANSITION TRACE (current process)\n%@\nEND TRACE\n",[wcgTrace componentsJoinedByString:@"\n"]?:@"-"];
@@ -1847,15 +1998,16 @@ static UINavigationController *navForBar(UINavigationBar *bar) {
 @end
 static void rememberTitleGeometry(UINavigationBar *bar,UIViewController *vc,BOOL main){
     WCGGlassSurface *g=objc_getAssociatedObject(bar,&GlassKey);
-    if(!g||g.superview!=bar||objc_getAssociatedObject(bar,&TitleOwnerKey)!=vc.navigationItem||!vc.isViewLoaded||!vc.view.window||vc.view.window!=bar.window)return;
-    if(vc.navigationController.transitionCoordinator||vc.transitionCoordinator)return;
-    CGRect r=[bar convertRect:g.frame toView:vc.view];
+    if(!g||!isWithin(g,bar)||objc_getAssociatedObject(bar,&TitleOwnerKey)!=vc.navigationItem||!vc.isViewLoaded||!vc.view.window||vc.view.window!=bar.window)return;
+    if(vc.navigationController.transitionCoordinator||vc.transitionCoordinator||(main&&(g.hidden||g.layer.opacity<.05)))return;
+    CGRect barFrame=inBar(g,bar);
+    CGRect r=[bar convertRect:barFrame toView:vc.view];
     if(!goodRect(r))return;
     objc_setAssociatedObject(vc.navigationItem,&TitleStableRectKey,[NSValue valueWithCGRect:r],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if(!main)return;
     WCGMainTitleCache *c=objc_getAssociatedObject(vc,&MainTitleCacheKey);
     if(!c){c=[WCGMainTitleCache new];objc_setAssociatedObject(vc,&MainTitleCacheKey,c,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
-    c.glass=g;c.barFrame=g.frame;c.pageFrame=r;
+    c.glass=g;c.barFrame=barFrame;c.pageFrame=r;
     if(!c.sources)c.sources=[NSHashTable weakObjectsHashTable];
     NSArray *current=objc_getAssociatedObject(bar,&TitleSourcesKey);
     if(c.sources.count!=current.count||![[NSSet setWithArray:c.sources.allObjects] isEqualToSet:[NSSet setWithArray:current?:@[]]]){
@@ -2155,6 +2307,7 @@ static void visualHoldPrepareHome(WCGChatVisualHold *hold,UIViewController *home
         hold.homeCache=cache;hold.homeSources=[NSMutableArray array];
         [CATransaction begin];[CATransaction setDisableActions:YES];
         [UIView performWithoutAnimation:^{
+            homeResetParkedGlass(cache.glass);
             cache.glass.transform=CGAffineTransformIdentity;
             cache.glass.frame=cache.pageFrame;
             [home.view addSubview:cache.glass];
@@ -2353,8 +2506,10 @@ static void barLayout(UINavigationBar *self, SEL cmd) {
     visualHoldForBar(self);
     sideUpdate(objc_getAssociatedObject(self,&ChatVisualHoldBarKey));
     badgeEntryPrime(self);
+    rightEntryApply(self);
     CFTimeInterval traceLayoutStart=wcgTraceTimer&&self==wcgTraceBar?CACurrentMediaTime():0;
     originalBarLayout(self,cmd);
+    rightEntryApply(self);
     sidePruneRetired(self,nil);
     traceSlow(@"native barLayout",traceLayoutStart);
     badgeEntryPrime(self);
@@ -2428,7 +2583,8 @@ static void backItemLayout(UIView *self,SEL cmd) {
     WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
     if(entry&&isWithin(self,badgeEntryLeft(entry.owner)))badgeEntryPrime(bar);
     originalBackItemLayout(self,cmd);
-    badgeItemRefresh(self,badgeItemBar(self));
+    UINavigationBar *currentBar=badgeItemBar(self);rightEntryApply(currentBar);
+    badgeItemRefresh(self,currentBar);
 }
 static void backItemWindow(UIView *self,SEL cmd) {
     originalBackItemWindow(self,cmd);
@@ -2436,6 +2592,7 @@ static void backItemWindow(UIView *self,SEL cmd) {
         [CATransaction begin];[CATransaction setDisableActions:YES];sideUngate(self);[CATransaction commit];
     }
     UINavigationBar *bar=badgeItemBar(self);
+    rightEntryApply(bar);
     WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
     if(entry&&isWithin(self,badgeEntryLeft(entry.owner))){badgeEntryWindowHits++;badgeEntryPrime(bar);}
     badgeItemRefresh(self,bar);
@@ -2508,6 +2665,81 @@ static void installNumberHooks(void) {
     if(install(cls,@selector(didMoveToWindow),(IMP)numberWindow,(IMP *)&originalNumberWindow))badgeNumberHookCount++;
     if(install(cls,@selector(layoutSubviews),(IMP)numberLayout,(IMP *)&originalNumberLayout))badgeNumberHookCount++;
 }
+static void rightEntryEnd(UINavigationBar *bar,WCGRightEntry *entry){
+    if(!bar||!entry||objc_getAssociatedObject(bar,&RightEntryKey)!=entry)return;
+    UIView *plate=entry.plate;
+    if(objc_getAssociatedObject(plate,&RightEntryPlateKey)==entry)objc_setAssociatedObject(plate,&RightEntryPlateKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if(objc_getAssociatedObject(plate.layer,&RightEntryLayerKey)==entry)objc_setAssociatedObject(plate.layer,&RightEntryLayerKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(bar,&RightEntryKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);rightEntryEnds++;
+}
+static CGRect rightEntryClamp(CGRect f,CGSize target){
+    if(!goodRect(f)||!sideSizeOK(target))return f;
+    // Clamp only overshoot: preserve position/opacity and all non-size animation.
+    if(f.size.width>target.width+.75){f.origin.x+=f.size.width-target.width;f.size.width=target.width;}
+    if(f.size.height>target.height+.75){f.origin.y+=(f.size.height-target.height)/2;f.size.height=target.height;}
+    return f;
+}
+static void rightPlateSetFrame(UIView *self,SEL cmd,CGRect frame){
+    WCGRightEntry *e=objc_getAssociatedObject(self,&RightEntryPlateKey);
+    if(rightEntryOwnsPlate(e)&&e.plate==self&&CGAffineTransformIsIdentity(self.transform)){
+        rightEntryRecord(frame);
+        CGRect fixed=rightEntryClamp(frame,e.size);if(!CGRectEqualToRect(frame,fixed)){frame=fixed;rightEntryClamps++;}
+    }
+    originalRightPlateFrame(self,cmd,frame);
+}
+static void rightEntryInstallFrame(UIView *plate){
+    Class cls=plate.class;if(originalRightPlateFrame||!named(plate,@"UIPlatformGlassInteractionView"))return;
+    SEL sel=@selector(setFrame:);Method m=class_getInstanceMethod(cls,sel);if(!m||method_getNumberOfArguments(m)!=3)return;
+    char a[128]={0},r[16]={0};method_getArgumentType(m,2,a,sizeof(a));method_getReturnType(m,r,sizeof(r));
+    if(strcmp(a,@encode(CGRect))||strcmp(r,"v"))return;
+    originalRightPlateFrame=(void(*)(UIView *,SEL,CGRect))method_getImplementation(m);rightPlateFrameClass=cls;
+    if(!class_addMethod(cls,sel,(IMP)rightPlateSetFrame,method_getTypeEncoding(m)))method_setImplementation(m,(IMP)rightPlateSetFrame);
+}
+static void rightEntryApply(UINavigationBar *bar){
+    static __thread BOOL applying;
+    if(!bar||applying||!NSThread.isMainThread)return;
+    WCGRightEntry *e=objc_getAssociatedObject(bar,&RightEntryKey);
+    if(!rightEntryLive(e)||applying||bar.topItem!=e.item||navForBar(bar).topViewController.navigationItem!=e.item||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey))return;
+    UIView *host=traceSideItem(e.item,YES),*plate=tracePlate(host,bar);
+    if(!host||!plate||!named(plate,@"UIPlatformGlassInteractionView")||!sideRootFor(plate,bar)||!isWithin(host,plate))return;
+    // Never touch a platter that contains the incoming left control as well.
+    UIView *left=traceSideItem(e.item,NO);if(left&&isWithin(left,plate))return;
+    if(e.plate!=plate){
+        UIView *previous=e.plate;
+        if(objc_getAssociatedObject(previous,&RightEntryPlateKey)==e)objc_setAssociatedObject(previous,&RightEntryPlateKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if(objc_getAssociatedObject(previous.layer,&RightEntryLayerKey)==e)objc_setAssociatedObject(previous.layer,&RightEntryLayerKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        e.plate=plate;rightEntryHits++;
+    }
+    rightEntryInstallFrame(plate);
+    if(plate.class==rightPlateFrameClass)objc_setAssociatedObject(plate,&RightEntryPlateKey,e,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(plate.layer,&RightEntryLayerKey,e,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    applying=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
+    @try{
+        rightEntryRecord(plate.frame);
+        CALayer *presentation=(CALayer *)plate.layer.presentationLayer;if(presentation)rightEntryRecord(presentation.frame);
+        for(NSString *key in plate.layer.animationKeys){CAAnimation *a=[plate.layer animationForKey:key];if(rightSizeAnimation(a)){[plate.layer removeAnimationForKey:key];rightEntryAnimDrops++;}}
+        CGAffineTransform t=plate.transform;
+        if(fabs(t.b)<.001&&fabs(t.c)<.001&&fabs(t.tx)<.001&&fabs(t.ty)<.001&&t.a>0&&t.d>0&&(t.a>1.015||t.d>1.015)){plate.transform=CGAffineTransformIdentity;rightEntryClamps++;}
+        if(CGAffineTransformIsIdentity(plate.transform)){
+            CGRect f=plate.frame,fixed=rightEntryClamp(f,e.size);
+            if(!CGRectEqualToRect(f,fixed)){plate.frame=fixed;rightEntryClamps++;}
+        }
+    }@catch(__unused NSException *ex){traceEvent(@"right entry geometry exception");}
+    @finally{[CATransaction commit];applying=NO;}
+}
+static void rightEntryBegin(UINavigationBar *bar,UIViewController *vc){
+    if(!bar||!vc||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey))return;
+    WCGRightEntry *old=objc_getAssociatedObject(bar,&RightEntryKey);if(old)rightEntryEnd(bar,old);
+    WCGRightEntry *e=[WCGRightEntry new];e.bar=bar;e.item=vc.navigationItem;e.deadline=CACurrentMediaTime()+.95;
+    UIView *right=traceSideItem(e.item,YES),*left=traceSideItem(e.item,NO);
+    // The actual diagnostic baseline is 48x44. Prefer incoming custom-view
+    // bounds only when they are already valid, not a transient merged platter.
+    CGSize size=right.bounds.size;if(!sideSizeOK(size)||size.width>56||size.height>50)size=left.bounds.size;
+    e.size=sideSizeOK(size)&&size.width<=56&&size.height<=50?size:CGSizeMake(48,44);
+    objc_setAssociatedObject(bar,&RightEntryKey,e,OBJC_ASSOCIATION_RETAIN_NONATOMIC);rightEntryStarts++;
+    __weak UINavigationBar *weakBar=bar;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.0*NSEC_PER_SEC)),dispatch_get_main_queue(),^{rightEntryEnd(weakBar,e);});
+}
 static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,BOOL animated) {
     // Public navigation entry, scoped to an incoming chat. Do not disable or
     // alter the user's animation or replace the navigation delegate.
@@ -2516,10 +2748,11 @@ static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,B
         sidePruneRetired(self.navigationBar,vc.navigationItem);
         UIViewController *from=self.topViewController;
         if(isMainPage(from))rememberTitleGeometry(self.navigationBar,from,YES);
+        if(animated)rightEntryBegin(self.navigationBar,vc);
         badgeEntryPushHits++;badgeEntryBegin(self.navigationBar,vc);
     }
     originalPushChat(self,cmd,vc,animated);
-    if(chat){badgeEntryPrime(self.navigationBar);if(self.topViewController==vc)badgeRefresh(self.navigationBar,vc);}
+    if(chat){rightEntryApply(self.navigationBar);badgeEntryPrime(self.navigationBar);if(self.topViewController==vc)badgeRefresh(self.navigationBar,vc);}
 }
 static void badgeFinishDeparture(UINavigationBar *bar,NSObject *token,UIViewController *vc) {
     if(!bar||!token||objc_getAssociatedObject(bar,&BadgeDepartureKey)!=token)return;
@@ -2542,6 +2775,7 @@ static void chatWillAppear(UIViewController *self,SEL cmd,BOOL animated) {
     existing=objc_getAssociatedObject(bar,&BadgeKey);
     if(!existing||existing.owner!=self.navigationItem)badgeEntryBegin(bar,self);
     badgeEntryPrime(bar);
+    rightEntryApply(bar);
     if(nav.topViewController==self){
         // An interactive pop can be cancelled; retain the existing suppressed
         // sources until the coordinator completes, rather than showing both.
@@ -2570,6 +2804,7 @@ static NSObject *badgeArmDeparture(UIViewController *vc) {
 }
 static void chatWillDisappear(UIViewController *self,SEL cmd,BOOL animated) {
     UINavigationController *nav=self.navigationController;UINavigationBar *bar=nav.navigationBar;
+    WCGRightEntry *entry=objc_getAssociatedObject(bar,&RightEntryKey);if(entry&&entry.item==self.navigationItem)rightEntryEnd(bar,entry);
     id<UIViewControllerTransitionCoordinator> before=self.transitionCoordinator?:nav.transitionCoordinator;
     // Arm before WeChat takes transition snapshots. A missing coordinator at
     // this point is common; register again immediately after the native call.
@@ -2592,6 +2827,8 @@ static void chatWillDisappear(UIViewController *self,SEL cmd,BOOL animated) {
 }
 static void chatDidAppear(UIViewController *self,SEL cmd,BOOL animated) {
     originalDidAppear(self,cmd,animated);UINavigationBar *bar=self.navigationController.navigationBar;
+    WCGRightEntry *entry=objc_getAssociatedObject(bar,&RightEntryKey);
+    if(entry&&entry.item==self.navigationItem){rightEntryApply(bar);rightEntryEnd(bar,entry);}
     WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
     if(hold.chat==self&&!self.transitionCoordinator&&!self.navigationController.transitionCoordinator)visualHoldFinish(hold,YES);
     if(self.navigationController.topViewController==self&&bar.topItem==self.navigationItem)rememberTitleGeometry(bar,self,NO);
@@ -2627,6 +2864,9 @@ static void installSpecialHooks(void) {
 static void setup(void) {
     installSpecialHooks();
     installNumberHooks();
+    Class mf=NSClassFromString(@"MFTitleView");
+    install(mf,@selector(layoutSubviews),(IMP)mfTitleLayout,(IMP *)&originalMFTitleLayout);
+    install(mf,@selector(didMoveToWindow),(IMP)mfTitleWindow,(IMP *)&originalMFTitleWindow);
     install(UINavigationBar.class,@selector(layoutSubviews),(IMP)barLayout,(IMP *)&originalBarLayout);
     install(NSClassFromString(@"BaseMsgContentViewController"),@selector(viewDidLayoutSubviews),(IMP)chatLayout,(IMP *)&originalChatLayout);
     if (!mainLayoutIMPs) mainLayoutIMPs=[NSMutableDictionary new];
