@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.4.14: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.15: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -562,6 +562,9 @@ static CADisplayLink *pinCollapseLink;
 static CFTimeInterval pinCollapseUntil;
 static BOOL pinObservedExpanded;
 static NSUInteger pinCollapseArms, pinCollapseTicks;
+static NSUInteger pinNativeCollapseHits;
+static NSMutableSet<NSString *> *pinCollapseActionHooks, *pinCollapseActionNames;
+static BOOL pinCollapseActionRunning;
 static char PinCollapseControlKey;
 static void pinRefreshActiveNow(BOOL force,UIView *common);
 static void pinStopCollapse(void);
@@ -672,7 +675,7 @@ static NSArray<UIView *> *pinRowsInWindow(UIViewController *vc,UIWindow *win){
         }return stack;
     }return @[];
 }
-// 0.4.14: exact classes confirmed by the iOS 27.0.1 runtime report.
+// 0.4.15: exact classes confirmed by the iOS 27.0.1 runtime report.
 // Exact view identification shared by the timer and scoped layout callbacks.
 static BOOL pinClass(UIView *v,NSString *name){
     if(!v)return NO;Class c=NSClassFromString(name);
@@ -889,7 +892,7 @@ static NSMutableArray<UIView *> *pinMountedRows(UIViewController *vc){
 static void pinRemember(UIViewController *vc,UIView *row){
     if(pinMounted(row)){NSMutableArray *cache=pinMountedRows(vc);if(![cache containsObject:row])[cache addObject:row];}
 }
-// 0.4.14: collapsed report identifies two empty sibling decorations behind
+// 0.4.15: collapsed report identifies two empty sibling decorations behind
 // MMMsgCommonTipsView: a full-size shadow plate and a shallow white stack plate.
 // Only the known direct-child branch is eligible; never hide a control or text.
 static void pinCollectCollapsedDecor(UIView *common,UIView *row,NSMutableArray<UIView *> *desired){
@@ -1011,7 +1014,7 @@ static void updatePinnedGlass(UIViewController *vc,BOOL force){
         }
         reconcileSources(sources,desired);pinKeepDecorDark(sources);
         static NSUInteger lastRows=NSUIntegerMax,lastBackdrops=NSUIntegerMax;
-        if(lastRows!=rows.count||lastBackdrops!=desired.count){lastRows=rows.count;lastBackdrops=desired.count;NSLog(@"[WCDChatGlassFix 0.4.14] rows=%lu mounted=%lu suppressedBackdrops=%lu",(unsigned long)rows.count,(unsigned long)installed,(unsigned long)desired.count);}
+        if(lastRows!=rows.count||lastBackdrops!=desired.count){lastRows=rows.count;lastBackdrops=desired.count;NSLog(@"[WCDChatGlassFix 0.4.15] rows=%lu mounted=%lu suppressedBackdrops=%lu",(unsigned long)rows.count,(unsigned long)installed,(unsigned long)desired.count);}
     }@finally{pinRefreshing=NO;}
 }
 
@@ -1043,11 +1046,13 @@ static void diagWalk(UIView *v, UIWindow *win, CGRect area, NSMutableString *out
 }
 static NSString *diagReport(UIViewController *vc){
     UIWindow *base=vc.view.window;UINavigationBar *bar=vc.navigationController.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.14 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.15 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     NSArray *rows=objc_getAssociatedObject(vc,&PinnedKey)?:@[];
     [out appendFormat:@"selectedRows=%lu\n",(unsigned long)rows.count];
     [out appendFormat:@"pinEventHooks=%lu cachedRows=%lu\n",(unsigned long)pinEventHooks.count,(unsigned long)[(NSArray *)objc_getAssociatedObject(vc,&PinMountedRowsKey) count]];
     [out appendFormat:@"collapseArms=%lu collapseTicks=%lu collapseActive=%d\n",(unsigned long)pinCollapseArms,(unsigned long)pinCollapseTicks,pinCollapseActive()];
+    [out appendFormat:@"collapseActionHits=%lu collapseActionHooks=%lu\n",(unsigned long)pinNativeCollapseHits,(unsigned long)pinCollapseActionHooks.count];
+    [out appendFormat:@"collapseActions=%@\n",[[[pinCollapseActionNames allObjects] sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]?:@"-"];
     [out appendFormat:@"suppressedStackPlates=%lu transparentHosts=%lu\n",(unsigned long)[(NSArray *)objc_getAssociatedObject(vc,&PinStackSourcesKey) count],(unsigned long)[(NSMapTable *)objc_getAssociatedObject(vc,&PinTransparentHostsKey) count]];
     [out appendFormat:@"suppressedTipsBackdrops=%lu\n",(unsigned long)[(NSArray *)objc_getAssociatedObject(vc,&PinParentSourcesKey) count]];
     for(UIView *r in rows){UIView *g=objc_getAssociatedObject(r,&PinGlassViewKey);[out appendFormat:@"row=%@ rowFrame=%@ glass=%@ glassFrame=%@ host=%@\n",NSStringFromClass(r.class),NSStringFromCGRect(r.frame),NSStringFromClass(g.class)?:@"-",NSStringFromCGRect(g.frame),NSStringFromClass(g.superview.class)?:@"-"];}
@@ -1115,7 +1120,7 @@ static void pinRefreshActiveNow(BOOL force,UIView *common){
         // but avoid repeating the whole tree scan for every one of them.
         if(!common||CACurrentMediaTime()-pinLastScan>=.016)updatePinnedGlass(vc,force);
     }];}
-    @catch(NSException *e){pinDisabled=YES;NSLog(@"[WCDChatGlassFix 0.4.14] pin disabled: %@",e.name);@try{pinClearAll(vc);}@catch(__unused NSException *ignored){} }
+    @catch(NSException *e){pinDisabled=YES;NSLog(@"[WCDChatGlassFix 0.4.15] pin disabled: %@",e.name);@try{pinClearAll(vc);}@catch(__unused NSException *ignored){} }
     @finally{[CATransaction commit];busy=NO;}
 }
 static void pinRefreshActive(void){pinRefreshActiveNow(NO,nil);}
@@ -1164,11 +1169,113 @@ static void pinArmCollapse(void){
     pinCollapseTicks++;pinRefreshActiveNow(YES,nil);
 }
 @end
+// 0.4.15: isolate the native collapse action instead of repeatedly
+// repainting during its animation. No global animation switch or UIView hook.
+static BOOL pinMayRunCollapse(UIControl *sender){
+    if(!NSThread.isMainThread||pinDisabled||pinCollapseActionRunning||busy||pinRefreshing||!pinObservedExpanded||!sender||!objc_getAssociatedObject(sender,&PinCollapseControlKey))return NO;
+    UIViewController *vc=wcgPinChat;
+    if(!vc||!vc.isViewLoaded||vc.navigationController.topViewController!=vc||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return NO;
+    UIView *nav=pinOwningNav(sender,vc);if(!nav)return NO;
+    for(UIView *p=sender;p;p=p.superview){if(p.hidden||p.alpha<.02)return NO;if(p==nav)break;}
+    return YES;
+}
+static void pinPerformNativeCollapse(UIControl *sender,dispatch_block_t original){
+    if(!pinMayRunCollapse(sender)){original();return;}
+    UIViewController *vc=wcgPinChat;UIView *nav=pinOwningNav(sender,vc);
+    pinCollapseActionRunning=YES;pinNativeCollapseHits++;
+    @try{
+        pinArmCollapse();
+        pinRefreshActiveNow(YES,nil);
+        [UIView performWithoutAnimation:^{
+            [CATransaction begin];[CATransaction setDisableActions:YES];
+            @try{
+                original(); // preserve the original target, action, arguments and exactly one invocation
+                if(wcgPinChat==vc&&pinOwningNav(nav,vc)){
+                    [nav layoutIfNeeded];
+                    pinRefreshActiveNow(YES,nil);
+                }
+            }@finally{[CATransaction commit];}
+        }];
+    }@finally{pinCollapseActionRunning=NO;}
+}
+static BOOL pinIsCollapseAction(UIControl *sender,id target,SEL action){
+    if(!target||target==pinCollapseTarget)return NO;
+    NSString *name=NSStringFromSelector(action);
+    return [[sender actionsForTarget:target forControlEvent:UIControlEventTouchUpInside] containsObject:name]||[[sender actionsForTarget:target forControlEvent:UIControlEventPrimaryActionTriggered] containsObject:name];
+}
+static BOOL pinInstallCollapseIMP(Class cls,SEL sel,Method m,IMP prior,IMP replacement){
+    if(!replacement)return NO;
+    if(!class_addMethod(cls,sel,replacement,method_getTypeEncoding(m))){
+        Method local=class_getInstanceMethod(cls,sel);
+        if(!local||method_getImplementation(local)!=prior){imp_removeBlock(replacement);return NO;}
+        method_setImplementation(local,replacement);
+    }
+    return YES;
+}
+// Only MMUIButton (the actual arrow's class) gets a sendAction override.
+// It is inert for every other button because only the identified collapse
+// controls have PinCollapseControlKey. Ordinary UIKit UIButton is not hooked.
+static void pinInstallCollapseDispatch(void){
+    Class cls=NSClassFromString(@"MMUIButton");SEL sel=@selector(sendAction:to:forEvent:);
+    if(!cls||![cls isSubclassOfClass:UIControl.class])return;
+    if(!pinCollapseActionHooks)pinCollapseActionHooks=[NSMutableSet set];
+    NSString *key=@"MMUIButton/sendAction:to:forEvent:";if([pinCollapseActionHooks containsObject:key])return;
+    Method m=class_getInstanceMethod(cls,sel);if(!m||method_getNumberOfArguments(m)!=5||!wcgArg(m,2,":")||!wcgArg(m,3,"@")||!wcgArg(m,4,"@"))return;
+    char ret[16]={0};method_getReturnType(m,ret,sizeof(ret));if(strcmp(ret,@encode(void)))return;
+    IMP prior=method_getImplementation(m);if(!prior)return;
+    IMP replacement=imp_implementationWithBlock(^(UIControl *sender,SEL action,id target,UIEvent *event){
+        dispatch_block_t call=^{((void(*)(id,SEL,SEL,id,UIEvent *))prior)(sender,sel,action,target,event);};
+        if(pinMayRunCollapse(sender)&&pinIsCollapseAction(sender,target,action))pinPerformNativeCollapse(sender,call);else call();
+    });
+    if(pinInstallCollapseIMP(cls,sel,m,prior,replacement))[pinCollapseActionHooks addObject:key];
+}
+// For the full-screen UIButton dismissal (or direct target dispatch), hook
+// only real, registered action selectors on the verified tips classes. Do
+// not assume a private selector name or hook a shared UIKit superclass.
+static void pinInstallCollapseTarget(id target,SEL sel){
+    if(!target||target==pinCollapseTarget)return;
+    UIViewController *vc=wcgPinChat;
+    if(!vc)return;
+    if([target isKindOfClass:UIView.class]){
+        if(!pinOwningNav((UIView *)target,vc))return;
+        if(!pinClass((UIView *)target,@"MMNewMsgContentNavBar")&&!pinClass((UIView *)target,@"MMMsgTipsMixedListExpandView")&&!pinClass((UIView *)target,@"MMMsgCommonTipsView"))return;
+    }else if(target!=vc)return;
+    Class cls=object_getClass(target);NSString *key=[NSString stringWithFormat:@"%@/%@",NSStringFromClass(cls),NSStringFromSelector(sel)];
+    if(!pinCollapseActionHooks)pinCollapseActionHooks=[NSMutableSet set];
+    if([pinCollapseActionHooks containsObject:key])return;
+    Method m=class_getInstanceMethod(cls,sel);if(!m)return;
+    unsigned n=method_getNumberOfArguments(m);if((n!=3&&n!=4)||!wcgArg(m,2,"@")||(n==4&&!wcgArg(m,3,"@")))return;
+    char ret[16]={0};method_getReturnType(m,ret,sizeof(ret));if(strcmp(ret,@encode(void)))return;
+    IMP prior=method_getImplementation(m);if(!prior)return;
+    IMP replacement=NULL;
+    if(n==3)replacement=imp_implementationWithBlock(^(id obj,id sender){
+        dispatch_block_t call=^{((void(*)(id,SEL,id))prior)(obj,sel,sender);};
+        if([sender isKindOfClass:UIControl.class]&&pinMayRunCollapse(sender)&&pinIsCollapseAction(sender,obj,sel))pinPerformNativeCollapse(sender,call);else call();
+    });
+    else replacement=imp_implementationWithBlock(^(id obj,id sender,id event){
+        dispatch_block_t call=^{((void(*)(id,SEL,id,id))prior)(obj,sel,sender,event);};
+        if([sender isKindOfClass:UIControl.class]&&pinMayRunCollapse(sender)&&pinIsCollapseAction(sender,obj,sel))pinPerformNativeCollapse(sender,call);else call();
+    });
+    if(pinInstallCollapseIMP(cls,sel,m,prior,replacement))[pinCollapseActionHooks addObject:key];
+}
 static void pinBindCollapseControl(UIControl *control){
-    if(!control||objc_getAssociatedObject(control,&PinCollapseControlKey))return;
+    if(!control)return;
     if(!pinCollapseTarget)pinCollapseTarget=[WCGCollapseGuard new];
-    [control addTarget:pinCollapseTarget action:@selector(touchDown:) forControlEvents:UIControlEventTouchDown];
-    objc_setAssociatedObject(control,&PinCollapseControlKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if(!objc_getAssociatedObject(control,&PinCollapseControlKey)){
+        [control addTarget:pinCollapseTarget action:@selector(touchDown:) forControlEvents:UIControlEventTouchDown];
+        objc_setAssociatedObject(control,&PinCollapseControlKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if(pinClass(control,@"MMUIButton"))pinInstallCollapseDispatch();
+    if(!pinCollapseActionNames)pinCollapseActionNames=[NSMutableSet set];
+    for(id target in control.allTargets){
+        if(target==pinCollapseTarget||target==NSNull.null)continue;
+        NSMutableSet<NSString *> *actions=[NSMutableSet setWithArray:[control actionsForTarget:target forControlEvent:UIControlEventTouchUpInside]?:@[]];
+        [actions addObjectsFromArray:[control actionsForTarget:target forControlEvent:UIControlEventPrimaryActionTriggered]?:@[]];
+        for(NSString *name in actions){
+            [pinCollapseActionNames addObject:[NSString stringWithFormat:@"%@/%@",NSStringFromClass([target class]),name]];
+            pinInstallCollapseTarget(target,NSSelectorFromString(name));
+        }
+    }
 }
 static void pinUpdateCollapseControls(UIViewController *vc,NSArray<UIView *> *navs){
     BOOL expanded=NO;
