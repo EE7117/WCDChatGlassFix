@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.4.22: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.23: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -43,6 +43,7 @@ static NSUInteger badgeLayoutHits,badgeDepartures,badgeDeferredRestores,badgeTra
 static __thread BOOL badgeBusy;
 static UINavigationController *navForBar(UINavigationBar *bar);
 static NSObject *badgeArmDeparture(UIViewController *vc);
+static void badgeFinishDeparture(UINavigationBar *bar,NSObject *token,UIViewController *vc);
 @class WCGGlassSurface;
 @interface WCGUnreadState : NSObject
 @property(nonatomic, weak) UILabel *label;
@@ -118,6 +119,8 @@ static char ChatVisualHoldBarKey, ChatVisualHoldVCKey;
 static char TitleStableRectKey, MainTitleCacheKey, VisualCompletedCoordinatorKey;
 static __thread BOOL visualFinishing;
 static NSUInteger visualPageTitleMoves,visualHomeCacheHits,visualHomeHandoffs,visualTitleRetains;
+static NSUInteger visualSideLeftMounts,visualSideRightMounts,visualSideMisses,visualSideReleases,visualSideBadgeDefers;
+static char VisualSideCacheKey;
 static void visualHoldUpdate(UINavigationBar *bar);
 static NSUInteger visualHoldStarts,visualHoldFinishes,visualHoldCancels,visualHoldSkips,visualHoldCoordinatorHits;
 static BOOL visualHoldForChat(UIViewController *vc);
@@ -1290,11 +1293,12 @@ static void diagWalk(UIView *v, UIWindow *win, CGRect area, NSMutableString *out
 }
 static NSString *diagReport(UIViewController *vc){
     UIWindow *base=vc.view.window;UINavigationBar *bar=vc.navigationController.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.22 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.23 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     NSArray *rows=objc_getAssociatedObject(vc,&PinnedKey)?:@[];
     [out appendFormat:@"selectedRows=%lu\n",(unsigned long)rows.count];
     [out appendFormat:@"visualHoldStarts=%lu visualHoldFinishes=%lu visualHoldCancels=%lu visualHoldSkips=%lu visualHoldCoordinatorHits=%lu visualHoldActive=%d\n",(unsigned long)visualHoldStarts,(unsigned long)visualHoldFinishes,(unsigned long)visualHoldCancels,(unsigned long)visualHoldSkips,(unsigned long)visualHoldCoordinatorHits,objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)!=nil];
     [out appendFormat:@"visualPageTitleMoves=%lu visualHomeCacheHits=%lu visualHomeHandoffs=%lu visualTitleRetains=%lu\n",(unsigned long)visualPageTitleMoves,(unsigned long)visualHomeCacheHits,(unsigned long)visualHomeHandoffs,(unsigned long)visualTitleRetains];
+    [out appendFormat:@"visualSideLeftMounts=%lu visualSideRightMounts=%lu visualSideMisses=%lu visualSideReleases=%lu visualSideBadgeDefers=%lu\n",(unsigned long)visualSideLeftMounts,(unsigned long)visualSideRightMounts,(unsigned long)visualSideMisses,(unsigned long)visualSideReleases,(unsigned long)visualSideBadgeDefers];
     WCGUnreadState *bs=objc_getAssociatedObject(bar,&BadgeKey);
     [out appendFormat:@"badgeLayoutHits=%lu badgeDepartures=%lu badgeDeferredRestores=%lu badgeTransitionEnds=%lu badgeActive=%d badgeSources=%lu badgeDeparting=%d\n",(unsigned long)badgeLayoutHits,(unsigned long)badgeDepartures,(unsigned long)badgeDeferredRestores,(unsigned long)badgeTransitionEnds,bs!=nil,(unsigned long)bs.sources.count,objc_getAssociatedObject(bar,&BadgeDepartureKey)!=nil];
     [out appendFormat:@"badgeEntryArms=%lu badgeEntrySuppressions=%lu badgeEntryMounts=%lu badgeEntryFallbacks=%lu badgeEntryWindowHits=%lu badgeEntryPushHits=%lu\n",(unsigned long)badgeEntryArms,(unsigned long)badgeEntrySuppressions,(unsigned long)badgeEntryMounts,(unsigned long)badgeEntryFallbacks,(unsigned long)badgeEntryWindowHits,(unsigned long)badgeEntryPushHits];
@@ -1689,6 +1693,78 @@ static void updateMainRootGlass(UIViewController *vc) {
     busy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
     @try{[UIView performWithoutAnimation:^{if(!renderTitle(root,vc,&MainRootGlassKey,&RootSourcesKey,@[l],x,y,limit,YES))clearMainRootGlass(vc);}];}@finally{[CATransaction commit];busy=NO;}
 }
+// Side buttons live in a shared SwiftUI navigation platter, outside the chat
+// page. Preserve the actual UIKit controls in place. Only a visual, native
+// glass companion follows the outgoing page during its transition.
+@interface WCGSideVisual : NSObject
+@property(nonatomic,weak) UIView *host;
+@property(nonatomic,weak) UIView *platter;
+@property(nonatomic) CGRect pageFrame;
+@property(nonatomic,strong) WCGGlassSurface *surface;
+@property(nonatomic,strong) UIImageView *icon;
+@property(nonatomic,strong) UIImageView *number;
+@property(nonatomic) BOOL right;
+@end
+@implementation WCGSideVisual
+@end
+static UIView *visualSideItem(UINavigationItem *item,BOOL right){
+    if(!right)return badgeEntryLeft(item);
+    UIView *v=item.rightBarButtonItem.customView;if(v)return v;
+    for(UIBarButtonItem *b in item.rightBarButtonItems)if(b.customView)return b.customView;
+    return nil;
+}
+static UIView *visualSidePlatter(UIView *host,UINavigationBar *bar){
+    if(!host||!isWithin(host,bar))return nil;
+    for(UIView *v=host.superview;v&&v!=bar;v=v.superview){
+        if(named(v,@"UIPlatformGlassInteractionView")||originalGlass(v))return v;
+    }
+    return nil;
+}
+static void visualSideCopyImage(UIImageView *dest,UIImageView *source,UIView *platter){
+    CGRect f=[source convertRect:source.bounds toView:platter];
+    if(!goodRect(f))return;
+    if(![dest.image isEqual:source.image])dest.image=source.image;
+    if(![dest.tintColor isEqual:source.tintColor])dest.tintColor=source.tintColor;
+    dest.contentMode=source.contentMode;
+    if(!CGRectEqualToRect(dest.frame,f))dest.frame=f;
+    dest.hidden=NO;
+}
+static void rememberSideGeometry(UINavigationBar *bar,UIViewController *vc){
+    if(!bar||!isChat(vc)||bar.topItem!=vc.navigationItem||!vc.isViewLoaded||!vc.view.window||vc.view.window!=bar.window)return;
+    if(objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)||vc.navigationController.transitionCoordinator||vc.transitionCoordinator)return;
+    NSMutableDictionary<NSNumber *,WCGSideVisual *> *cache=objc_getAssociatedObject(vc.navigationItem,&VisualSideCacheKey);
+    if(!cache){cache=[NSMutableDictionary dictionary];objc_setAssociatedObject(vc.navigationItem,&VisualSideCacheKey,cache,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+    WCGUnreadState *badge=objc_getAssociatedObject(bar,&BadgeKey);
+    for(NSUInteger i=0;i<2;i++){
+        BOOL right=i==1;NSNumber *key=@(i);
+        UIView *host=right?visualSideItem(vc.navigationItem,YES):nativeBackHost(bar);
+        UIView *plate=visualSidePlatter(host,bar);
+        if(!plate||plate.hidden||!visible(plate,bar)){[cache removeObjectForKey:key];continue;}
+        CGRect f=[plate convertRect:plate.bounds toView:vc.view];
+        if(!goodRect(f)||f.size.width<28||f.size.width>100||f.size.height<28||f.size.height>60||f.origin.y<0||f.origin.y>150||CGRectGetMinX(f)<-2||CGRectGetMaxX(f)>CGRectGetWidth(vc.view.bounds)+2){[cache removeObjectForKey:key];continue;}
+        BOOL useBadge=!right&&badge.owner==vc.navigationItem&&badge.nativeHost==host&&badge.glass.superview==host&&!badge.glass.hidden&&badge.arrow.image&&badge.display.image;
+        UIImageView *icon=useBadge?badge.arrow:nativeBackArrowIn(host);
+        if(!icon.image){[cache removeObjectForKey:key];continue;}
+        WCGSideVisual *record=cache[key];
+        if(!record||!CGSizeEqualToSize(record.surface.bounds.size,f.size)){
+            // Prewarm once, off-hierarchy: no backdrop sampling until attached.
+            // Do not use a faux blur backend if the native factory is missing.
+            WCGGlassSurface *surface=[[WCGGlassSurface alloc]initWithFrame:(CGRect){CGPointZero,f.size}];
+            CGFloat radius=MIN(f.size.width,f.size.height)*.5;
+            UIView *backend=wcgNativeSurface(surface.bounds,radius);
+            if(!backend){[cache removeObjectForKey:key];continue;}
+            backend.frame=surface.bounds;backend.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+            [surface insertSubview:backend atIndex:0];surface.backend=backend;surface.appliedRadius=radius;surface.tag=GlassTag;
+            record=[WCGSideVisual new];record.surface=surface;record.right=right;
+            record.icon=[UIImageView new];record.number=[UIImageView new];
+            record.icon.userInteractionEnabled=NO;record.number.userInteractionEnabled=NO;
+            [surface.contentView addSubview:record.icon];[surface.contentView addSubview:record.number];cache[key]=record;
+        }
+        record.host=host;record.platter=plate;record.pageFrame=f;
+        visualSideCopyImage(record.icon,icon,plate);
+        if(useBadge)visualSideCopyImage(record.number,badge.display,plate);else record.number.hidden=YES;
+    }
+}
 static void apply(UINavigationBar *bar,UIViewController *vc) {
     if(!bar||busy||!NSThread.isMainThread)return;
     // UIKit can change topItem/topViewController while the outgoing page is
@@ -1730,7 +1806,7 @@ static void apply(UINavigationBar *bar,UIViewController *vc) {
         if(!chat)restoreBadge(bar);
         updateGlass(bar,vc,title,views);
         rememberTitleGeometry(bar,vc,main);
-        if(chat){fixBadge(bar,title,views);if(vc.isViewLoaded&&vc.view.window&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive)pinActivate(vc);}if(main&&objc_getAssociatedObject(bar,&GlassKey))clearMainRootGlass(vc);
+        if(chat){fixBadge(bar,title,views);rememberSideGeometry(bar,vc);if(vc.isViewLoaded&&vc.view.window&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive)pinActivate(vc);}if(main&&objc_getAssociatedObject(bar,&GlassKey))clearMainRootGlass(vc);
     }];}@finally{[CATransaction commit];busy=NO;}
 }
 @interface WCGChatVisualHold : NSObject
@@ -1746,6 +1822,8 @@ static void apply(UINavigationBar *bar,UIViewController *vc) {
 @property(nonatomic) BOOL movedTitle;
 @property(nonatomic,strong) WCGMainTitleCache *homeCache;
 @property(nonatomic,strong) NSMutableArray<UIView *> *homeSources;
+@property(nonatomic,strong) NSArray<WCGSideVisual *> *sideVisuals;
+@property(nonatomic,strong) NSMutableArray<UIView *> *sideSources;
 @end
 @implementation WCGChatVisualHold
 @end
@@ -1787,11 +1865,61 @@ static void visualHoldPrepareHome(WCGChatVisualHold *hold,UIViewController *home
     reconcileSources(hold.homeSources,desired);
     [CATransaction commit];
 }
+// Reconcile only the two known outgoing platter views. Never hide the whole
+// bar or the incoming item's buttons, even if UIKit reuses a platter wrapper.
+static void visualHoldSideUpdate(WCGChatVisualHold *hold){
+    UINavigationBar *bar=hold.bar;UIViewController *vc=hold.chat;
+    if(!bar||!vc.isViewLoaded||!hold.sideVisuals.count)return;
+    NSMutableArray<UIView *> *desired=[NSMutableArray array];
+    for(WCGSideVisual *r in hold.sideVisuals){
+        if(r.surface.superview==vc.view)keepAboveOriginal(vc.view,r.surface);
+        UIView *plate=visualSidePlatter(r.host,bar);
+        if(!plate)plate=r.platter;
+        if(!plate||!isWithin(plate,bar))continue;
+        UIView *incoming=bar.topItem!=vc.navigationItem?visualSideItem(bar.topItem,r.right):nil;
+        if(incoming&&incoming!=r.host&&isWithin(incoming,plate))continue;
+        if(bar.topItem!=vc.navigationItem&&incoming==r.host)continue;
+        if(![hold.sideSources containsObject:plate]&&objc_getAssociatedObject(plate.layer,&SuppressKey))continue;
+        [desired addObject:plate];
+    }
+    [CATransaction begin];[CATransaction setDisableActions:YES];
+    reconcileSources(hold.sideSources,desired);
+    [CATransaction commit];
+}
+static void visualHoldMountSides(WCGChatVisualHold *hold){
+    UIViewController *vc=hold.chat;UINavigationBar *bar=hold.bar;
+    NSDictionary *cache=objc_getAssociatedObject(vc.navigationItem,&VisualSideCacheKey);
+    if(!vc.isViewLoaded||!bar)return;
+    NSMutableArray<WCGSideVisual *> *mounted=[NSMutableArray array];
+    hold.sideSources=[NSMutableArray array];
+    for(NSUInteger i=0;i<2;i++){
+        WCGSideVisual *r=cache[@(i)];
+        UIView *plate=visualSidePlatter(r.host,bar)?:r.platter;
+        if(!r.surface.backend||!r.icon.image||!goodRect(r.pageFrame)||(plate&&isWithin(plate,bar)&&objc_getAssociatedObject(plate.layer,&SuppressKey))){visualSideMisses++;continue;}
+        // The latest unread number may have changed after the stable geometry
+        // was recorded. Copy only the already-rendered, original-color artwork.
+        WCGUnreadState *badge=objc_getAssociatedObject(bar,&BadgeKey);
+        if(!r.right&&badge.owner==vc.navigationItem&&badge.nativeHost==r.host&&badge.glass.superview==r.host&&badge.display.image){
+            if(!r.number.hidden&&CGSizeEqualToSize(r.number.bounds.size,badge.display.bounds.size)){
+                if(![r.number.image isEqual:badge.display.image])r.number.image=badge.display.image;
+            }
+        }
+        r.surface.transform=CGAffineTransformIdentity;r.surface.frame=r.pageFrame;
+        [vc.view addSubview:r.surface];[mounted addObject:r];
+        if(r.right)visualSideRightMounts++;else visualSideLeftMounts++;
+    }
+    hold.sideVisuals=mounted;visualHoldSideUpdate(hold);
+}
+static void visualHoldReleaseSides(WCGChatVisualHold *hold){
+    for(WCGSideVisual *r in hold.sideVisuals){[r.surface removeFromSuperview];visualSideReleases++;}
+    restoreSources(hold.sideSources);[hold.sideSources removeAllObjects];hold.sideVisuals=nil;
+}
 static void visualHoldUpdate(UINavigationBar *bar){
     WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
     if(!hold)return;
     if(hold.movedTitle&&hold.title.superview==hold.chat.view)keepAboveOriginal(hold.chat.view,hold.title);
     if(hold.home)visualHoldPrepareHome(hold,hold.home);
+    visualHoldSideUpdate(hold);
 }
 static void visualHoldFinish(WCGChatVisualHold *hold,BOOL cancelled){
     UINavigationBar *bar=hold.bar;UIViewController *vc=hold.chat;UINavigationController *nav=hold.nav;
@@ -1805,6 +1933,20 @@ static void visualHoldFinish(WCGChatVisualHold *hold,BOOL cancelled){
     visualFinishing=YES;
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{[UIView performWithoutAnimation:^{
+        // All handoffs share one transaction; cancellation returns to the
+        // real buttons and successful pop discards the outgoing side visuals.
+        visualHoldReleaseSides(hold);
+        if(!stayed&&vc)objc_setAssociatedObject(vc.navigationItem,&VisualSideCacheKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        NSObject *badgeToken=objc_getAssociatedObject(bar,&BadgeDepartureKey);
+        if(badgeToken){
+            if(stayed){
+                // Cancellation can finish before UIKit restores topItem.
+                // Preserve the existing foreground instead of disposing it.
+                objc_setAssociatedObject(bar,&BadgeDepartureKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);badgeTransitionEnds++;
+                WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);
+                if(state.owner==vc.navigationItem)state.glass.hidden=NO;
+            }else badgeFinishDeparture(bar,badgeToken,vc);
+        }
         if(stayed){
             visualHoldCancels++;
             [hold.homeCache.glass removeFromSuperview];restoreSources(hold.homeSources);
@@ -1881,6 +2023,9 @@ static WCGChatVisualHold *visualHoldBegin(UIViewController *vc,UINavigationContr
             }
         }
     }
+    [CATransaction begin];[CATransaction setDisableActions:YES];
+    @try{[UIView performWithoutAnimation:^{visualHoldMountSides(hold);}];}
+    @finally{[CATransaction commit];}
     // For a pop whose coordinator is not available yet, the preceding main
     // controller is the only valid early destination. No guessing for pushes.
     NSArray *stack=nav.viewControllers;NSUInteger idx=[stack indexOfObjectIdenticalTo:vc];
@@ -1954,14 +2099,14 @@ static void installMainLayout(Class cls,NSString *name) {
     mainLayoutIMPs[name]=[NSValue valueWithPointer:(const void *)replacement];
 }
 static void badgeRefresh(UINavigationBar *bar,UIViewController *vc) {
-    if(!bar||!isChat(vc)||bar.topItem!=vc.navigationItem||!bar.window||bar.hidden||busy||badgeBusy)return;
+    if(!bar||!isChat(vc)||bar.topItem!=vc.navigationItem||!bar.window||bar.hidden||busy||badgeBusy||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey))return;
     if(objc_getAssociatedObject(bar,&BadgeDepartureKey)){
         WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
         if(!entry||entry.owner!=vc.navigationItem||!state||state.owner==entry.owner)return;
     }
     badgeBusy=YES;
     @try{[CATransaction begin];[CATransaction setDisableActions:YES];
-        @try{[UIView performWithoutAnimation:^{NSMutableArray *views=[NSMutableArray array];collect(bar,bar,views,0);fixBadge(bar,findTitle(bar,views),views);}];}
+        @try{[UIView performWithoutAnimation:^{NSMutableArray *views=[NSMutableArray array];collect(bar,bar,views,0);fixBadge(bar,findTitle(bar,views),views);rememberSideGeometry(bar,vc);}];}
         @finally{[CATransaction commit];}
     }@catch(NSException *e){NSLog(@"[WCDChatGlassFix] badge layout exception %@",e.name);}
     @finally{badgeBusy=NO;}
@@ -2073,7 +2218,10 @@ static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,B
     if(chat){badgeEntryPrime(self.navigationBar);if(self.topViewController==vc)badgeRefresh(self.navigationBar,vc);}
 }
 static void badgeFinishDeparture(UINavigationBar *bar,NSObject *token,UIViewController *vc) {
-    if(!bar||objc_getAssociatedObject(bar,&BadgeDepartureKey)!=token)return;
+    if(!bar||!token||objc_getAssociatedObject(bar,&BadgeDepartureKey)!=token)return;
+    // Custom left-edge gestures may outlive the badge's old 0.65s fallback.
+    // The page visual hold is the sole owner of cleanup during this period.
+    if(objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)){visualSideBadgeDefers++;return;}
     objc_setAssociatedObject(bar,&BadgeDepartureKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);badgeTransitionEnds++;
     UINavigationController *nav=navForBar(bar);
     if(nav.topViewController==vc&&bar.topItem==vc.navigationItem){
@@ -2133,7 +2281,7 @@ static void chatWillDisappear(UIViewController *self,SEL cmd,BOOL animated) {
     id<UIViewControllerTransitionCoordinator> coordinator=self.transitionCoordinator?:nav.transitionCoordinator;
     __weak UINavigationBar *weakBar=bar;__weak UIViewController *weakVC=self;
     BOOL registered=coordinator&&[coordinator animateAlongsideTransition:nil completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context){badgeFinishDeparture(weakBar,token,weakVC);}];
-    if(!registered)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((animated?.65:.05)*NSEC_PER_SEC)),dispatch_get_main_queue(),^{badgeFinishDeparture(weakBar,token,weakVC);});
+    if(!registered&&!visual)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((animated?.65:.05)*NSEC_PER_SEC)),dispatch_get_main_queue(),^{badgeFinishDeparture(weakBar,token,weakVC);});
 }
 static void chatDidAppear(UIViewController *self,SEL cmd,BOOL animated) {
     originalDidAppear(self,cmd,animated);UINavigationBar *bar=self.navigationController.navigationBar;
@@ -2142,7 +2290,7 @@ static void chatDidAppear(UIViewController *self,SEL cmd,BOOL animated) {
     if(self.navigationController.topViewController==self&&bar.topItem==self.navigationItem)rememberTitleGeometry(bar,self,NO);
     NSObject *token=objc_getAssociatedObject(bar,&BadgeDepartureKey);
     if(token&&self.navigationController.topViewController==self)badgeFinishDeparture(bar,token,self);
-    badgeRefresh(bar,self);
+    badgeRefresh(bar,self);rememberSideGeometry(bar,self);
 }
 static void badgeInstallLife(Class cls,SEL sel,IMP replacement,IMP *previous) {
     if(!cls||*previous)return;Method m=class_getInstanceMethod(cls,sel);if(!m||method_getNumberOfArguments(m)!=3)return;
