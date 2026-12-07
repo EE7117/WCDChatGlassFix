@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.4.7: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.8: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -705,8 +705,8 @@ static void pinSaveClear(UIView *v,NSMapTable *saved){
     if(!v||pinOwn(v))return;
     if(![saved objectForKey:v]){NSMutableDictionary *state=[@{@"color":(id)v.backgroundColor?:NSNull.null,@"borderWidth":@(v.layer.borderWidth),@"borderColor":v.layer.borderColor?(id)[UIColor colorWithCGColor:v.layer.borderColor]:NSNull.null,@"shadow":@(v.layer.shadowOpacity),@"opaque":@(v.opaque)} mutableCopy];if([v isKindOfClass:UIButton.class]&&((UIButton *)v).configuration)state[@"buttonConfig"]=[((UIButton *)v).configuration copy];[saved setObject:state forKey:v];}
     if([v isKindOfClass:UIButton.class]&&((UIButton *)v).configuration){UIButton *button=(id)v;UIButtonConfiguration *cfg=button.configuration;UIBackgroundConfiguration *bg=cfg.background;
-        if((bg.backgroundColor&&CGColorGetAlpha(bg.backgroundColor.CGColor)>.001)||bg.backgroundVisualEffect||bg.image||bg.strokeWidth>0||bg.backgroundColorTransformer){
-            UIButtonConfiguration *next=[cfg copy];UIBackgroundConfiguration *clear=[bg copy];clear.backgroundColor=UIColor.clearColor;clear.backgroundColorTransformer=nil;clear.backgroundVisualEffect=nil;clear.image=nil;clear.strokeWidth=0;clear.strokeColor=UIColor.clearColor;next.background=clear;button.configuration=next;
+        if((bg.backgroundColor&&CGColorGetAlpha(bg.backgroundColor.CGColor)>.001)||bg.visualEffect||bg.image||bg.strokeWidth>0||bg.backgroundColorTransformer){
+            UIButtonConfiguration *next=[cfg copy];UIBackgroundConfiguration *clear=[bg copy];clear.backgroundColor=UIColor.clearColor;clear.backgroundColorTransformer=nil;clear.visualEffect=nil;clear.image=nil;clear.strokeWidth=0;clear.strokeColor=UIColor.clearColor;next.background=clear;button.configuration=next;
         }
     }
     if(v.backgroundColor&&CGColorGetAlpha(v.backgroundColor.CGColor)>.001)v.backgroundColor=UIColor.clearColor;
@@ -814,7 +814,7 @@ static void updatePinnedGlass(UIViewController *vc){
         NSMutableArray *details=[NSMutableArray array];
         for(UIView *row in rows){UIView *g=objc_getAssociatedObject(row,&PinGlassViewKey);NSMutableArray *chain=[NSMutableArray array];for(UIView *p=row;p&&chain.count<7;p=p.superview)[chain addObject:NSStringFromClass(p.class)];
             [details addObject:[NSString stringWithFormat:@"row=%@ frame=%@ mount=%@ ancestry=%@",NSStringFromClass(row.class),NSStringFromCGRect(inRoot(row,row.window)),NSStringFromClass(g.superview.class),[chain componentsJoinedByString:@" > "]]];}
-        NSString *report=[NSString stringWithFormat:@"WCDChatGlassFix 0.4.7 rows=%lu reference=%@ scroll=%@ frame=%@ adjustedInsets=%@\n%@\nRemove-control ancestry (class/frame only):\n%@",(unsigned long)rows.count,reference?NSStringFromClass(reference.class):@"none",scroll?NSStringFromClass(scroll.class):@"none",scroll?NSStringFromCGRect(inRoot(scroll,vc.view)):@"none",scroll?NSStringFromUIEdgeInsets(scroll.adjustedContentInset):@"none",[details componentsJoinedByString:@"\n"],[pinAnchorTrace componentsJoinedByString:@"\n"]];
+        NSString *report=[NSString stringWithFormat:@"WCDChatGlassFix 0.4.8 rows=%lu reference=%@ scroll=%@ frame=%@ adjustedInsets=%@\n%@\nRemove-control ancestry (class/frame only):\n%@",(unsigned long)rows.count,reference?NSStringFromClass(reference.class):@"none",scroll?NSStringFromClass(scroll.class):@"none",scroll?NSStringFromCGRect(inRoot(scroll,vc.view)):@"none",scroll?NSStringFromUIEdgeInsets(scroll.adjustedContentInset):@"none",[details componentsJoinedByString:@"\n"],[pinAnchorTrace componentsJoinedByString:@"\n"]];
         static NSString *lastReport;static CFTimeInterval lastWrite;if(![lastReport isEqualToString:report]&&(CACurrentMediaTime()-lastWrite>1.0||![prev isEqualToArray:rows])){lastWrite=CACurrentMediaTime();lastReport=[report copy];NSLog(@"%@",report);NSString *dir=NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject;if(dir)[report writeToFile:[dir stringByAppendingPathComponent:@"WCDChatGlassFix-pin-diagnostics.txt"] atomically:YES encoding:NSUTF8StringEncoding error:NULL];}
 
     }@finally{pinRefreshing=NO;}
@@ -825,7 +825,7 @@ static void pinRefreshActive(void){
     if(pinDisabled||!vc||!vc.isViewLoaded||!vc.view.window||vc.navigationController.topViewController!=vc||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||busy)return;
     busy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
     @try{[UIView performWithoutAnimation:^{updatePinnedGlass(vc);}];}
-    @catch(NSException *e){pinDisabled=YES;NSLog(@"[WCDChatGlassFix 0.4.7] pin disabled: %@",e.name);@try{pinClearAll(vc);}@catch(__unused NSException *ignored){} }
+    @catch(NSException *e){pinDisabled=YES;NSLog(@"[WCDChatGlassFix 0.4.8] pin disabled: %@",e.name);@try{pinClearAll(vc);}@catch(__unused NSException *ignored){} }
     @finally{[CATransaction commit];busy=NO;}
 }
 static void pinActivate(UIViewController *vc){
