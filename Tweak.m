@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.4.21: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.22: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -115,6 +115,10 @@ static char PinnedSourcesKey;
 static __thread BOOL busy;
 // A separate visual lifetime, independent of whether unread badges exist.
 static char ChatVisualHoldBarKey, ChatVisualHoldVCKey;
+static char TitleStableRectKey, MainTitleCacheKey, VisualCompletedCoordinatorKey;
+static __thread BOOL visualFinishing;
+static NSUInteger visualPageTitleMoves,visualHomeCacheHits,visualHomeHandoffs,visualTitleRetains;
+static void visualHoldUpdate(UINavigationBar *bar);
 static NSUInteger visualHoldStarts,visualHoldFinishes,visualHoldCancels,visualHoldSkips,visualHoldCoordinatorHits;
 static BOOL visualHoldForChat(UIViewController *vc);
 static BOOL visualHoldForBar(UINavigationBar *bar);
@@ -439,11 +443,19 @@ static void updateGlass(UINavigationBar *bar,UIViewController *vc,UIView *title,
     BOOL main=isMainPage(vc);CGFloat y=rowCenter(bar,views,main),x=CGRectGetMidX(bar.bounds),width=CGRectGetWidth(bar.bounds);
     NSArray<UILabel *> *labels=main?@[]:titleLabels(title,bar);
     if(main){UILabel *l=mainTitleLabel(vc,bar,views,y);if(l)labels=@[l];}
-    if(!labels.count){removeGlass(bar);return;}
+    if(!labels.count){
+        // During navigation UIKit briefly reports an empty title tree. Keep
+        // the current owner’s last valid surface, never the preceding item.
+        if(objc_getAssociatedObject(bar,&GlassKey)&&objc_getAssociatedObject(bar,&TitleOwnerKey)==vc.navigationItem){visualTitleRetains++;return;}
+        removeGlass(bar);return;
+    }
     CGFloat left=CGRectGetMinX(bar.bounds)+6,right=CGRectGetMaxX(bar.bounds)-6;
     for(UIView *v in views){if(isWithin(v,title)||isWithin(title,v))continue;if(!(originalGlass(v)||named(v,@"BarButton")||named(v,@"BarItem")||[v isKindOfClass:UIButton.class]))continue;CGRect r=inBar(v,bar);if(!goodRect(r)||r.size.width>150||r.size.height>65||fabs(CGRectGetMidY(r)-y)>22)continue;if(CGRectGetMidX(r)<width*.30&&CGRectGetMaxX(r)<x)left=MAX(left,CGRectGetMaxX(r)+5);if(CGRectGetMidX(r)>width*.70&&CGRectGetMinX(r)>x)right=MIN(right,CGRectGetMinX(r)-5);}
     CGFloat maxWidth=2*MIN(x-left,right-x);
-    if(!renderTitle(bar,bar,&GlassKey,&TitleSourcesKey,labels,x,y,maxWidth,main))removeGlass(bar);
+    if(!renderTitle(bar,bar,&GlassKey,&TitleSourcesKey,labels,x,y,maxWidth,main)){
+        if(objc_getAssociatedObject(bar,&GlassKey)&&objc_getAssociatedObject(bar,&TitleOwnerKey)==vc.navigationItem){visualTitleRetains++;return;}
+        removeGlass(bar);
+    }
 }
 // Keep the native badge suppressed throughout pop/interactive-pop. Restoring
 // it while UIKit is animating the old navigation item exposes the old corner.
@@ -1278,10 +1290,11 @@ static void diagWalk(UIView *v, UIWindow *win, CGRect area, NSMutableString *out
 }
 static NSString *diagReport(UIViewController *vc){
     UIWindow *base=vc.view.window;UINavigationBar *bar=vc.navigationController.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.21 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.22 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     NSArray *rows=objc_getAssociatedObject(vc,&PinnedKey)?:@[];
     [out appendFormat:@"selectedRows=%lu\n",(unsigned long)rows.count];
     [out appendFormat:@"visualHoldStarts=%lu visualHoldFinishes=%lu visualHoldCancels=%lu visualHoldSkips=%lu visualHoldCoordinatorHits=%lu visualHoldActive=%d\n",(unsigned long)visualHoldStarts,(unsigned long)visualHoldFinishes,(unsigned long)visualHoldCancels,(unsigned long)visualHoldSkips,(unsigned long)visualHoldCoordinatorHits,objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)!=nil];
+    [out appendFormat:@"visualPageTitleMoves=%lu visualHomeCacheHits=%lu visualHomeHandoffs=%lu visualTitleRetains=%lu\n",(unsigned long)visualPageTitleMoves,(unsigned long)visualHomeCacheHits,(unsigned long)visualHomeHandoffs,(unsigned long)visualTitleRetains];
     WCGUnreadState *bs=objc_getAssociatedObject(bar,&BadgeKey);
     [out appendFormat:@"badgeLayoutHits=%lu badgeDepartures=%lu badgeDeferredRestores=%lu badgeTransitionEnds=%lu badgeActive=%d badgeSources=%lu badgeDeparting=%d\n",(unsigned long)badgeLayoutHits,(unsigned long)badgeDepartures,(unsigned long)badgeDeferredRestores,(unsigned long)badgeTransitionEnds,bs!=nil,(unsigned long)bs.sources.count,objc_getAssociatedObject(bar,&BadgeDepartureKey)!=nil];
     [out appendFormat:@"badgeEntryArms=%lu badgeEntrySuppressions=%lu badgeEntryMounts=%lu badgeEntryFallbacks=%lu badgeEntryWindowHits=%lu badgeEntryPushHits=%lu\n",(unsigned long)badgeEntryArms,(unsigned long)badgeEntrySuppressions,(unsigned long)badgeEntryMounts,(unsigned long)badgeEntryFallbacks,(unsigned long)badgeEntryWindowHits,(unsigned long)badgeEntryPushHits];
@@ -1632,6 +1645,33 @@ static UINavigationController *navForBar(UINavigationBar *bar) {
     }
     return nil;
 }
+// Cache one already-rendered main title per controller, not a screenshot.
+// The cached view is reused during pop; no second glass backend is allocated.
+@interface WCGMainTitleCache : NSObject
+@property(nonatomic,strong) WCGGlassSurface *glass;
+@property(nonatomic) CGRect barFrame;
+@property(nonatomic) CGRect pageFrame;
+@property(nonatomic,strong) NSHashTable<UIView *> *sources;
+@end
+@implementation WCGMainTitleCache
+@end
+static void rememberTitleGeometry(UINavigationBar *bar,UIViewController *vc,BOOL main){
+    WCGGlassSurface *g=objc_getAssociatedObject(bar,&GlassKey);
+    if(!g||g.superview!=bar||objc_getAssociatedObject(bar,&TitleOwnerKey)!=vc.navigationItem||!vc.isViewLoaded||!vc.view.window||vc.view.window!=bar.window)return;
+    if(vc.navigationController.transitionCoordinator||vc.transitionCoordinator)return;
+    CGRect r=[bar convertRect:g.frame toView:vc.view];
+    if(!goodRect(r))return;
+    objc_setAssociatedObject(vc.navigationItem,&TitleStableRectKey,[NSValue valueWithCGRect:r],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if(!main)return;
+    WCGMainTitleCache *c=objc_getAssociatedObject(vc,&MainTitleCacheKey);
+    if(!c){c=[WCGMainTitleCache new];objc_setAssociatedObject(vc,&MainTitleCacheKey,c,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+    c.glass=g;c.barFrame=g.frame;c.pageFrame=r;
+    if(!c.sources)c.sources=[NSHashTable weakObjectsHashTable];
+    NSArray *current=objc_getAssociatedObject(bar,&TitleSourcesKey);
+    if(c.sources.count!=current.count||![[NSSet setWithArray:c.sources.allObjects] isEqualToSet:[NSSet setWithArray:current?:@[]]]){
+        [c.sources removeAllObjects];for(UIView *v in current)[c.sources addObject:v];
+    }
+}
 static void clearMainRootGlass(UIViewController *vc) {
     UIView *glass=objc_getAssociatedObject(vc,&MainRootGlassKey);[glass removeFromSuperview];restoreSources(objc_getAssociatedObject(vc,&RootSourcesKey));objc_setAssociatedObject(vc,&RootSourcesKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(vc,&MainRootGlassKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -1639,6 +1679,7 @@ static void updateMainRootGlass(UIViewController *vc) {
     if(!isMainPage(vc)){clearMainRootGlass(vc);return;}
     if(!vc.isViewLoaded||!vc.view.window||busy)return;
     UINavigationBar *bar=vc.navigationController.navigationBar;
+    if(visualHoldForBar(bar)||vc.navigationController.topViewController!=vc)return;
     if(bar&&objc_getAssociatedObject(bar,&GlassKey)){clearMainRootGlass(vc);return;}
     UIView *root=vc.view;NSMutableArray *views=[NSMutableArray array];collect(root,root,views,0);
     CGFloat x=CGRectGetMidX(root.bounds),y=root.safeAreaInsets.top+22+referenceOffset;
@@ -1653,8 +1694,7 @@ static void apply(UINavigationBar *bar,UIViewController *vc) {
     // UIKit can change topItem/topViewController while the outgoing page is
     // still visible. Do not remove its glass or restore the native title yet.
     if(visualHoldForBar(bar)){
-        UIView *old=objc_getAssociatedObject(bar,&GlassKey);
-        if(old&&old.superview==bar)keepAboveOriginal(bar,old);
+        visualHoldUpdate(bar);
         visualHoldSkips++;return;
     }
     BOOL chat=isChat(vc),main=isMainPage(vc);
@@ -1670,10 +1710,26 @@ static void apply(UINavigationBar *bar,UIViewController *vc) {
             // A title ownership change must not dispose its current badge.
             if(!chat||incoming.owner!=vc.navigationItem)restoreBadge(bar);
             objc_setAssociatedObject(bar,&TitleOwnerKey,vc.navigationItem,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if(main){
+                WCGMainTitleCache *cache=objc_getAssociatedObject(vc,&MainTitleCacheKey);
+                UIView *rootGlass=objc_getAssociatedObject(vc,&MainRootGlassKey);
+                // A completion callback can precede UIKit's topItem update.
+                // Promote the parked home surface when the item is ready.
+                if(cache.glass&&rootGlass==cache.glass&&goodRect(cache.barFrame)){
+                    NSMutableArray *sources=objc_getAssociatedObject(vc,&RootSourcesKey);
+                    objc_setAssociatedObject(vc,&MainRootGlassKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    objc_setAssociatedObject(vc,&RootSourcesKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    cache.glass.frame=cache.barFrame;[bar addSubview:cache.glass];
+                    objc_setAssociatedObject(bar,&GlassKey,cache.glass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    objc_setAssociatedObject(bar,&TitleSourcesKey,sources?:[NSMutableArray array],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    visualHomeHandoffs++;
+                }
+            }
         }
         NSMutableArray *views=[NSMutableArray array];collect(bar,bar,views,0);UIView *title=findTitle(bar,views);
         if(!chat)restoreBadge(bar);
         updateGlass(bar,vc,title,views);
+        rememberTitleGeometry(bar,vc,main);
         if(chat){fixBadge(bar,title,views);if(vc.isViewLoaded&&vc.view.window&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive)pinActivate(vc);}if(main&&objc_getAssociatedObject(bar,&GlassKey))clearMainRootGlass(vc);
     }];}@finally{[CATransaction commit];busy=NO;}
 }
@@ -1681,10 +1737,15 @@ static void apply(UINavigationBar *bar,UIViewController *vc) {
 @property(nonatomic,weak) UIViewController *chat;
 @property(nonatomic,weak) UINavigationController *nav;
 @property(nonatomic,weak) UINavigationBar *bar;
+@property(nonatomic,weak) UIViewController *home;
 @property(nonatomic) BOOL registered;
+@property(nonatomic,weak) id<UIViewControllerTransitionCoordinator> coordinator;
+@property(nonatomic,strong) WCGGlassSurface *title;
+@property(nonatomic) CGRect titleBarFrame;
+@property(nonatomic) CGRect titlePageFrame;
 @property(nonatomic) BOOL movedTitle;
-@property(nonatomic) CGAffineTransform titleTransform;
-@property(nonatomic,weak) UIView *title;
+@property(nonatomic,strong) WCGMainTitleCache *homeCache;
+@property(nonatomic,strong) NSMutableArray<UIView *> *homeSources;
 @end
 @implementation WCGChatVisualHold
 @end
@@ -1692,88 +1753,166 @@ static BOOL visualGestureActive(UINavigationController *nav){
     UIGestureRecognizerState state=nav.interactivePopGestureRecognizer.state;
     return state==UIGestureRecognizerStateBegan||state==UIGestureRecognizerStateChanged;
 }
-static void visualHoldFinish(WCGChatVisualHold *hold){
+static void visualHoldPrepareHome(WCGChatVisualHold *hold,UIViewController *home){
+    if(!hold||!isMainPage(home)||!home.isViewLoaded||home==hold.chat)return;
+    if(hold.home&&hold.home!=home)return;
+    hold.home=home;
+    WCGMainTitleCache *cache=objc_getAssociatedObject(home,&MainTitleCacheKey);
+    if(!cache.glass||!goodRect(cache.pageFrame)||cache.glass==hold.title)return;
+    if(!hold.homeCache){
+        UIView *rootGlass=objc_getAssociatedObject(home,&MainRootGlassKey);
+        if(rootGlass&&rootGlass!=cache.glass)clearMainRootGlass(home);
+        hold.homeCache=cache;hold.homeSources=[NSMutableArray array];
+        [CATransaction begin];[CATransaction setDisableActions:YES];
+        [UIView performWithoutAnimation:^{
+            cache.glass.transform=CGAffineTransformIdentity;
+            cache.glass.frame=cache.pageFrame;
+            [home.view addSubview:cache.glass];
+        }];[CATransaction commit];visualHomeCacheHits++;
+    }
+    if(cache.glass.superview==home.view)keepAboveOriginal(home.view,cache.glass);
+    // Reused native labels can appear before topItem changes. Only the
+    // destination’s previously recorded labels (or its own title tree) qualify.
+    NSMutableArray<UIView *> *desired=[NSMutableArray array];
+    NSArray *oldChatSources=objc_getAssociatedObject(hold.bar,&TitleSourcesKey);
+    for(UIView *v in cache.sources)if([v isKindOfClass:UILabel.class]&&matchesMain((UILabel *)v,mainPageKind(home))&&![oldChatSources containsObject:v])[desired addObject:v];
+    UIView *native=home.navigationItem.titleView;
+    if(native&&isWithin(native,hold.bar))for(UILabel *l in titleLabels(native,hold.bar))if(matchesMain(l,mainPageKind(home))&&![oldChatSources containsObject:l]&&![desired containsObject:l])[desired addObject:l];
+    if(hold.bar.topItem==home.navigationItem){
+        NSMutableArray *views=[NSMutableArray array];collect(hold.bar,hold.bar,views,0);
+        UILabel *l=mainTitleLabel(home,hold.bar,views,rowCenter(hold.bar,views,YES));
+        if(l&&![oldChatSources containsObject:l]&&![desired containsObject:l])[desired addObject:l];
+    }
+    [CATransaction begin];[CATransaction setDisableActions:YES];
+    reconcileSources(hold.homeSources,desired);
+    [CATransaction commit];
+}
+static void visualHoldUpdate(UINavigationBar *bar){
+    WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
+    if(!hold)return;
+    if(hold.movedTitle&&hold.title.superview==hold.chat.view)keepAboveOriginal(hold.chat.view,hold.title);
+    if(hold.home)visualHoldPrepareHome(hold,hold.home);
+}
+static void visualHoldFinish(WCGChatVisualHold *hold,BOOL cancelled){
     UINavigationBar *bar=hold.bar;UIViewController *vc=hold.chat;UINavigationController *nav=hold.nav;
     if(!bar||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)!=hold)return;
     if(vc&&objc_getAssociatedObject(vc,&ChatVisualHoldVCKey)==hold)objc_setAssociatedObject(vc,&ChatVisualHoldVCKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(bar,&ChatVisualHoldBarKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     visualHoldFinishes++;
-    BOOL stayed=vc&&nav.topViewController==vc;
+    id<UIViewControllerTransitionCoordinator> completed=hold.coordinator;
+    if(completed)objc_setAssociatedObject(bar,&VisualCompletedCoordinatorKey,[NSValue valueWithNonretainedObject:completed],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    BOOL stayed=cancelled||(vc&&nav.topViewController==vc);
+    visualFinishing=YES;
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{[UIView performWithoutAnimation:^{
-        if(stayed){visualHoldCancels++;if(hold.movedTitle)hold.title.transform=hold.titleTransform;}
-        else {
-            // Remove only the outgoing title, never a newly-owned title.
+        if(stayed){
+            visualHoldCancels++;
+            [hold.homeCache.glass removeFromSuperview];restoreSources(hold.homeSources);
+            if(hold.movedTitle&&hold.title&&objc_getAssociatedObject(bar,&TitleOwnerKey)==vc.navigationItem){
+                hold.title.transform=CGAffineTransformIdentity;hold.title.frame=hold.titleBarFrame;[bar addSubview:hold.title];
+            }
+        }else{
             if(vc&&objc_getAssociatedObject(bar,&TitleOwnerKey)==vc.navigationItem){removeGlass(bar);objc_setAssociatedObject(bar,&TitleOwnerKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
             if(vc&&wcgPinChat==vc){@try{pinClearAll(vc);}@catch(__unused NSException *e){}wcgPinChat=nil;[wcgPinTimer invalidate];wcgPinTimer=nil;}
-            if(hold.movedTitle)hold.title.transform=hold.titleTransform;
+            UIViewController *top=nav.topViewController;
+            if(hold.homeCache.glass&&top==hold.home&&bar.topItem==top.navigationItem){
+                // Atomic handoff: reuse the actual visible home glass and its
+                // sources. No empty frame, no new material or size animation.
+                WCGGlassSurface *g=hold.homeCache.glass;
+                g.transform=CGAffineTransformIdentity;g.frame=hold.homeCache.barFrame;[bar addSubview:g];
+                objc_setAssociatedObject(bar,&GlassKey,g,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                objc_setAssociatedObject(bar,&TitleOwnerKey,top.navigationItem,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                objc_setAssociatedObject(bar,&TitleSourcesKey,hold.homeSources?:[NSMutableArray array],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                visualHomeHandoffs++;
+            }else if(hold.homeCache.glass&&top==hold.home&&hold.home.isViewLoaded){
+                // The destination is visible but UIKit has not committed its
+                // nav item yet. Keep the home glass on its page until apply.
+                clearMainRootGlass(top);
+                [top.view addSubview:hold.homeCache.glass];
+                objc_setAssociatedObject(top,&MainRootGlassKey,hold.homeCache.glass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                objc_setAssociatedObject(top,&RootSourcesKey,hold.homeSources?:[NSMutableArray array],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }else{[hold.homeCache.glass removeFromSuperview];restoreSources(hold.homeSources);}
         }
-    }];}@finally{[CATransaction commit];}
-    // Let UIKit settle its navigation item before rebuilding the destination.
-    __weak UINavigationBar *weakBar=bar;__weak UINavigationController *weakNav=nav;
-    dispatch_async(dispatch_get_main_queue(),^{
-        UINavigationBar *b=weakBar;UINavigationController *n=weakNav;UIViewController *top=n.topViewController;
-        if(!b||!top||objc_getAssociatedObject(b,&ChatVisualHoldBarKey))return;
-        @try{apply(b,top);if(isChat(top)){pinActivate(top);pinRefreshActive();}[b setNeedsLayout];}@catch(NSException *e){NSLog(@"[WCDChatGlassFix] visual completion %@",e.name);}
-    });
+        // Apply in the very same non-animated transaction, not the next frame.
+        UIViewController *top=stayed?vc:nav.topViewController;
+        if(top&&nav.topViewController==top&&bar.topItem==top.navigationItem){apply(bar,top);if(isChat(top)){pinActivate(top);pinRefreshActive();}}
+        [bar setNeedsLayout];
+    }];}@finally{[CATransaction commit];visualFinishing=NO;}
 }
 static void visualHoldWatch(WCGChatVisualHold *hold){
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.15*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         UINavigationBar *bar=hold.bar;UINavigationController *nav=hold.nav;UIViewController *vc=hold.chat;
         if(!bar||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)!=hold)return;
         if(visualGestureActive(nav)||nav.transitionCoordinator||vc.transitionCoordinator){visualHoldWatch(hold);return;}
-        visualHoldFinish(hold);
+        visualHoldFinish(hold,nav.topViewController==vc);
     });
 }
 static void visualHoldRegister(WCGChatVisualHold *hold,id<UIViewControllerTransitionCoordinator> coordinator){
     if(!hold||hold.registered||!coordinator)return;
     if([coordinator viewControllerForKey:UITransitionContextFromViewControllerKey]!=hold.chat)return;
-    hold.registered=YES;
-    // Follow the interactive slide with the SAME outgoing title view, without
-    // recreating its material or changing any badge/row geometry.
-    UIView *title=objc_getAssociatedObject(hold.bar,&GlassKey);
-    BOOL move=coordinator.initiallyInteractive&&title&&title.superview==hold.bar&&objc_getAssociatedObject(hold.bar,&TitleOwnerKey)==hold.chat.navigationItem;
-    if(move){hold.title=title;hold.titleTransform=title.transform;hold.movedTitle=YES;}
-    CGFloat dx=CGRectGetWidth(hold.bar.bounds)*(hold.bar.effectiveUserInterfaceLayoutDirection==UIUserInterfaceLayoutDirectionRightToLeft?-1:1);
-    BOOL accepted=[coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> context){
-        if(move&&hold.title&&objc_getAssociatedObject(hold.bar,&ChatVisualHoldBarKey)==hold)hold.title.transform=CGAffineTransformTranslate(hold.titleTransform,dx,0);
-    } completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context){visualHoldFinish(hold);}];
-    if(accepted)visualHoldCoordinatorHits++;
-    else {hold.registered=NO;if(hold.movedTitle)hold.title.transform=hold.titleTransform;hold.movedTitle=NO;}
+    UIViewController *to=[coordinator viewControllerForKey:UITransitionContextToViewControllerKey];
+    if(isMainPage(to))visualHoldPrepareHome(hold,to);
+    hold.registered=YES;hold.coordinator=coordinator;
+    // UIKit moves the outgoing page and the incoming page. Never apply an
+    // extra +/- screen-width transform to a navigation-bar overlay.
+    BOOL accepted=[coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context){visualHoldFinish(hold,context.isCancelled);}];
+    if(accepted)visualHoldCoordinatorHits++;else hold.registered=NO;
 }
 static WCGChatVisualHold *visualHoldBegin(UIViewController *vc,UINavigationController *nav){
     UINavigationBar *bar=nav.navigationBar;
-    if(!isChat(vc)||!bar||!bar.window||!vc.isViewLoaded||!vc.view.window)return nil;
+    if(visualFinishing||!isChat(vc)||!bar||!bar.window||!vc.isViewLoaded||!vc.view.window)return nil;
     WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
     if(hold)return hold.chat==vc?hold:nil;
     hold=[WCGChatVisualHold new];hold.chat=vc;hold.nav=nav;hold.bar=bar;
     objc_setAssociatedObject(bar,&ChatVisualHoldBarKey,hold,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(vc,&ChatVisualHoldVCKey,hold,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     visualHoldStarts++;
-    // Fallback for a custom navigation controller without a usable coordinator.
-    // A long held gesture is never cleared on a fixed timeout.
+    if(objc_getAssociatedObject(bar,&TitleOwnerKey)==vc.navigationItem){
+        WCGGlassSurface *g=objc_getAssociatedObject(bar,&GlassKey);
+        if(g&&g.superview==bar){
+            hold.title=g;hold.titleBarFrame=g.frame;
+            NSValue *saved=objc_getAssociatedObject(vc.navigationItem,&TitleStableRectKey);
+            CGRect page=saved?saved.CGRectValue:[bar convertRect:g.frame toView:vc.view];
+            if(goodRect(page)){
+                hold.titlePageFrame=page;
+                [CATransaction begin];[CATransaction setDisableActions:YES];
+                [UIView performWithoutAnimation:^{g.transform=CGAffineTransformIdentity;g.frame=page;[vc.view addSubview:g];}];
+                [CATransaction commit];hold.movedTitle=YES;visualPageTitleMoves++;
+            }
+        }
+    }
+    // For a pop whose coordinator is not available yet, the preceding main
+    // controller is the only valid early destination. No guessing for pushes.
+    NSArray *stack=nav.viewControllers;NSUInteger idx=[stack indexOfObjectIdenticalTo:vc];
+    if(isMainPage(nav.topViewController))visualHoldPrepareHome(hold,nav.topViewController);
+    else if((vc.isMovingFromParentViewController||visualGestureActive(nav))&&idx!=NSNotFound&&idx>0&&isMainPage(stack[idx-1]))visualHoldPrepareHome(hold,stack[idx-1]);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.70*NSEC_PER_SEC)),dispatch_get_main_queue(),^{visualHoldWatch(hold);});
     return hold;
 }
 static BOOL visualHoldForBar(UINavigationBar *bar){
-    if(!bar||!NSThread.isMainThread)return NO;
+    if(!bar||!NSThread.isMainThread||visualFinishing)return NO;
     WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
     UINavigationController *nav=navForBar(bar);
     id<UIViewControllerTransitionCoordinator> coordinator=nav.transitionCoordinator;
-    if(!hold&&coordinator.initiallyInteractive&&(coordinator.isInteractive||visualGestureActive(nav))){
+    NSValue *completed=objc_getAssociatedObject(bar,&VisualCompletedCoordinatorKey);
+    if(!coordinator&&completed)objc_setAssociatedObject(bar,&VisualCompletedCoordinatorKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if(!hold&&coordinator&&completed.nonretainedObjectValue!=coordinator){
         UIViewController *from=[coordinator viewControllerForKey:UITransitionContextFromViewControllerKey];
-        if(isChat(from))hold=visualHoldBegin(from,nav);
+        UIViewController *to=[coordinator viewControllerForKey:UITransitionContextToViewControllerKey];
+        if(isChat(from)&&(isMainPage(to)||coordinator.initiallyInteractive))hold=visualHoldBegin(from,nav);
     }
     if(hold&&!hold.registered)visualHoldRegister(hold,hold.chat.transitionCoordinator?:coordinator);
     return hold!=nil;
 }
 static BOOL visualHoldForChat(UIViewController *vc){
-    if(!vc||!NSThread.isMainThread)return NO;
+    if(!vc||!NSThread.isMainThread||visualFinishing)return NO;
     if(objc_getAssociatedObject(vc,&ChatVisualHoldVCKey))return YES;
     UINavigationBar *bar=vc.navigationController.navigationBar;
     return visualHoldForBar(bar)&&((WCGChatVisualHold *)objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)).chat==vc;
 }
 static void barLayout(UINavigationBar *self, SEL cmd) {
+    // Detect the coordinator before UIKit lays out/snapshots its next item.
+    visualHoldForBar(self);
     badgeEntryPrime(self);
     originalBarLayout(self,cmd);
     badgeEntryPrime(self);
@@ -1925,7 +2064,11 @@ static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,B
     // Public navigation entry, scoped to an incoming chat. Do not disable or
     // alter the user's animation or replace the navigation delegate.
     BOOL chat=isChat(vc)&&NSThread.isMainThread&&self.isViewLoaded&&self.navigationBar.window;
-    if(chat){badgeEntryPushHits++;badgeEntryBegin(self.navigationBar,vc);}
+    if(chat){
+        UIViewController *from=self.topViewController;
+        if(isMainPage(from))rememberTitleGeometry(self.navigationBar,from,YES);
+        badgeEntryPushHits++;badgeEntryBegin(self.navigationBar,vc);
+    }
     originalPushChat(self,cmd,vc,animated);
     if(chat){badgeEntryPrime(self.navigationBar);if(self.topViewController==vc)badgeRefresh(self.navigationBar,vc);}
 }
@@ -1979,12 +2122,12 @@ static void chatWillDisappear(UIViewController *self,SEL cmd,BOOL animated) {
     // Arm before WeChat takes transition snapshots. A missing coordinator at
     // this point is common; register again immediately after the native call.
     WCGChatVisualHold *visual=nil;
-    if(animated&&(!before||before.initiallyInteractive||visualGestureActive(nav)))visual=visualHoldBegin(self,nav);
+    UIViewController *to=[before viewControllerForKey:UITransitionContextToViewControllerKey];
+    if(animated&&(!before||before.initiallyInteractive||isMainPage(to)||visualGestureActive(nav)))visual=visualHoldBegin(self,nav);
     NSObject *token=badgeArmDeparture(self);
     originalWillDisappear(self,cmd,animated);
     if(visual){id<UIViewControllerTransitionCoordinator> after=self.transitionCoordinator?:nav.transitionCoordinator;
-        if(after&&!after.initiallyInteractive&&!visualGestureActive(nav))visualHoldFinish(visual);
-        else visualHoldRegister(visual,after);
+        visualHoldRegister(visual,after);
     }
     if(!token)return;
     id<UIViewControllerTransitionCoordinator> coordinator=self.transitionCoordinator?:nav.transitionCoordinator;
@@ -1994,6 +2137,9 @@ static void chatWillDisappear(UIViewController *self,SEL cmd,BOOL animated) {
 }
 static void chatDidAppear(UIViewController *self,SEL cmd,BOOL animated) {
     originalDidAppear(self,cmd,animated);UINavigationBar *bar=self.navigationController.navigationBar;
+    WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
+    if(hold.chat==self&&!self.transitionCoordinator&&!self.navigationController.transitionCoordinator)visualHoldFinish(hold,YES);
+    if(self.navigationController.topViewController==self&&bar.topItem==self.navigationItem)rememberTitleGeometry(bar,self,NO);
     NSObject *token=objc_getAssociatedObject(bar,&BadgeDepartureKey);
     if(token&&self.navigationController.topViewController==self)badgeFinishDeparture(bar,token,self);
     badgeRefresh(bar,self);
