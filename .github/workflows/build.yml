@@ -1,8 +1,11 @@
 name: Build WCDChatGlassFix
+
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: macos-15
@@ -16,9 +19,13 @@ jobs:
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           mkdir -p dist
           xcrun --sdk iphoneos clang \
-            -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 \
+            -arch arm64 -isysroot "$SDK" \
+            -miphoneos-version-min=15.0 \
             -dynamiclib -fobjc-arc -O2 \
-            -framework Foundation -framework UIKit -framework QuartzCore \
+            -framework Foundation \
+            -framework UIKit \
+            -framework QuartzCore \
+            -framework CoreGraphics \
             -Wl,-install_name,@rpath/WCDChatGlassFix.dylib \
             Tweak.m -o dist/WCDChatGlassFix.dylib
           file dist/WCDChatGlassFix.dylib
