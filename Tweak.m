@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.4.12: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.13: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -552,6 +552,7 @@ static __weak UIViewController *wcgPinChat;
 static NSTimer *wcgPinTimer;
 static char PinGlassViewKey, PinButtonConfigKey, PinDiagnosticGestureKey, PinDecorKey, PinParentDecorKey, PinParentSourcesKey, PinShapeKey, PinParentShapeKey;
 static char PinRowClipKey, PinRowButtonsKey, PinMountedRowsKey;
+static char PinStackSourcesKey, PinTransparentHostsKey;
 static CFTimeInterval pinLastScan, pinLastGoodMount;
 static NSMutableSet<NSString *> *pinEventHooks;
 static BOOL pinRefreshing;
@@ -649,7 +650,7 @@ static NSArray<UIView *> *pinRowsInWindow(UIViewController *vc,UIWindow *win){
         }return stack;
     }return @[];
 }
-// 0.4.12: exact classes confirmed by the iOS 27.0.1 runtime report.
+// 0.4.13: exact classes confirmed by the iOS 27.0.1 runtime report.
 // Exact view identification shared by the timer and scoped layout callbacks.
 static BOOL pinClass(UIView *v,NSString *name){
     if(!v)return NO;Class c=NSClassFromString(name);
@@ -852,6 +853,60 @@ static NSMutableArray<UIView *> *pinMountedRows(UIViewController *vc){
 static void pinRemember(UIViewController *vc,UIView *row){
     if(pinMounted(row)){NSMutableArray *cache=pinMountedRows(vc);if(![cache containsObject:row])[cache addObject:row];}
 }
+// 0.4.13: collapsed report identifies two empty sibling decorations behind
+// MMMsgCommonTipsView: a full-size shadow plate and a shallow white stack plate.
+// Only the known direct-child branch is eligible; never hide a control or text.
+static void pinCollectCollapsedDecor(UIView *common,UIView *row,NSMutableArray<UIView *> *desired){
+    UIView *host=common.superview;
+    if(!host||!pinClass(host.superview,@"MMNewMsgContentNavBar")||!pinMounted(row))return;
+    CGRect r=inRoot(row,host);if(!goodRect(r))return;
+    for(UIView *v in host.subviews){
+        if(v==common)break; // only decorations behind native content
+        if(v.class!=UIView.class||pinOwn(v)||v.subviews.count||v.gestureRecognizers.count)continue;
+        CGRect q=inRoot(v,host);if(!goodRect(q)||fabs(CGRectGetMidX(q)-CGRectGetMidX(r))>5)continue;
+        BOOL marked=objc_getAssociatedObject(v.layer,&SuppressKey)!=nil;
+        BOOL full=fabs(q.size.width-r.size.width)<5&&fabs(q.size.height-r.size.height)<5&&fabs(CGRectGetMidY(q)-CGRectGetMidY(r))<5&&(v.layer.shadowOpacity>.001||marked);
+        BOOL stack=q.size.width>=r.size.width*.88&&q.size.width<=r.size.width+2&&q.size.height>=4&&q.size.height<=20&&fabs(CGRectGetMinY(q)-CGRectGetMaxY(r))<=12&&CGRectGetMaxY(q)<=CGRectGetMaxY(r)+18&&(v.layer.cornerRadius>1||marked);
+        if((full||stack)&&![desired containsObject:v])[desired addObject:v];
+    }
+}
+// Prepare the collapsed row even when its wrapper is hidden by the expanded
+// list. Do not unhide it or modify the native transition's alpha or frame.
+static void pinPrepareCollapsed(UIViewController *vc,NSArray<UIView *> *navs,NSMutableArray<UIView *> *decor){
+    for(UIView *nav in navs)for(UIView *branch in [nav.subviews copy]){
+        if(branch.class!=UIView.class||pinOwn(branch))continue;
+        for(UIView *common in [branch.subviews copy]){
+            if(!pinClass(common,@"MMMsgCommonTipsView")||!pinOwningNav(common,vc))continue;
+            UIView *row=pinExactRow(common);if(!row)continue;
+            pinApplyRow(row);if(!pinMounted(row))continue;
+            pinRemember(vc,row);pinCollectCollapsedDecor(common,row,decor);
+        }
+    }
+}
+// Transparent wrappers must not advertise an opaque compositing surface. The
+// reports show bg=0 but opaque=1 on the tips host, list and table cell wrappers.
+// Only touch the verified ancestor path, never the actual chat message table.
+static void pinTransparentHosts(UIViewController *vc,NSArray<UIView *> *rows){
+    NSMapTable *saved=objc_getAssociatedObject(vc,&PinTransparentHostsKey);
+    if(!saved){saved=[NSMapTable weakToStrongObjectsMapTable];objc_setAssociatedObject(vc,&PinTransparentHostsKey,saved,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+    NSMutableArray<UIView *> *wanted=[NSMutableArray array];
+    for(UIView *row in rows){
+        UIView *nav=pinOwningNav(row,vc);if(!nav||!pinMounted(row))continue;
+        for(UIView *v=row.superview;v;v=v.superview){
+            if(v.backgroundColor&&CGColorGetAlpha(v.backgroundColor.CGColor)>.001)break;
+            if(![wanted containsObject:v])[wanted addObject:v];
+            if(v==nav)break;
+        }
+    }
+    for(UIView *v in [[saved keyEnumerator] allObjects])if(![wanted containsObject:v]){v.opaque=[[saved objectForKey:v] boolValue];[saved removeObjectForKey:v];}
+    for(UIView *v in wanted){if(![saved objectForKey:v])[saved setObject:@(v.opaque) forKey:v];if(v.opaque)v.opaque=NO;}
+}
+static void pinClearTransitionDecor(UIViewController *vc){
+    restoreSources(objc_getAssociatedObject(vc,&PinStackSourcesKey));objc_setAssociatedObject(vc,&PinStackSourcesKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    NSMapTable *saved=objc_getAssociatedObject(vc,&PinTransparentHostsKey);
+    for(UIView *v in saved)v.opaque=[[saved objectForKey:v] boolValue];
+    objc_setAssociatedObject(vc,&PinTransparentHostsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 static void pinClearAll(UIViewController *vc){
     if(!vc)return;
     NSMutableArray *all=[NSMutableArray arrayWithArray:objc_getAssociatedObject(vc,&PinMountedRowsKey)?:@[]];
@@ -859,7 +914,7 @@ static void pinClearAll(UIViewController *vc){
     for(UIView *row in all)clearPinnedGlass(row);
     objc_setAssociatedObject(vc,&PinMountedRowsKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(vc,&PinnedKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    pinClearParents(vc);pinLastGoodMount=0;
+    pinClearTransitionDecor(vc);pinClearParents(vc);pinLastGoodMount=0;
 }
 static void updatePinnedGlass(UIViewController *vc,BOOL force){
     if(!vc.isViewLoaded||!vc.view.window||pinRefreshing)return;
@@ -868,6 +923,14 @@ static void updatePinnedGlass(UIViewController *vc,BOOL force){
     @try{
         NSArray<UIView *> *navs=nil;
         NSArray<UIView *> *rows=pinExactRows(vc,&navs);
+        NSMutableArray<UIView *> *stack=objc_getAssociatedObject(vc,&PinStackSourcesKey);
+        if(!stack){stack=[NSMutableArray array];objc_setAssociatedObject(vc,&PinStackSourcesKey,stack,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
+        NSMutableArray<UIView *> *stackDesired=[NSMutableArray array];
+        pinPrepareCollapsed(vc,navs,stackDesired);
+        // If a native transition temporarily detaches the common row, retain
+        // already suppressed decoration only while still in the verified nav.
+        if(!stackDesired.count&&pinLastGoodMount>0&&now-pinLastGoodMount<.55){for(UIView *v in stack)if(pinOwningNav(v,vc))[stackDesired addObject:v];}
+        reconcileSources(stack,stackDesired);
         NSMutableArray<UIView *> *cache=pinMountedRows(vc);
         // Only detach/restore rows that actually leave the dedicated tips tree.
         // Do not clear the collapsed row just because an expanded row appears.
@@ -881,6 +944,7 @@ static void updatePinnedGlass(UIViewController *vc,BOOL force){
             pinApplyRow(row);
             if(pinMounted(row)){installed++;pinRemember(vc,row);}
         }
+        pinTransparentHosts(vc,cache);
         if(rows.count&&installed==rows.count){
             pinLastGoodMount=now;
             for(UIView *nav in navs){BOOL hasRow=NO;for(UIView *row in rows)if(isWithin(row,nav)){hasRow=YES;break;}
@@ -899,7 +963,7 @@ static void updatePinnedGlass(UIViewController *vc,BOOL force){
         }
         reconcileSources(sources,desired);
         static NSUInteger lastRows=NSUIntegerMax,lastBackdrops=NSUIntegerMax;
-        if(lastRows!=rows.count||lastBackdrops!=desired.count){lastRows=rows.count;lastBackdrops=desired.count;NSLog(@"[WCDChatGlassFix 0.4.12] rows=%lu mounted=%lu suppressedBackdrops=%lu",(unsigned long)rows.count,(unsigned long)installed,(unsigned long)desired.count);}
+        if(lastRows!=rows.count||lastBackdrops!=desired.count){lastRows=rows.count;lastBackdrops=desired.count;NSLog(@"[WCDChatGlassFix 0.4.13] rows=%lu mounted=%lu suppressedBackdrops=%lu",(unsigned long)rows.count,(unsigned long)installed,(unsigned long)desired.count);}
     }@finally{pinRefreshing=NO;}
 }
 
@@ -931,10 +995,11 @@ static void diagWalk(UIView *v, UIWindow *win, CGRect area, NSMutableString *out
 }
 static NSString *diagReport(UIViewController *vc){
     UIWindow *base=vc.view.window;UINavigationBar *bar=vc.navigationController.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.12 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.13 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     NSArray *rows=objc_getAssociatedObject(vc,&PinnedKey)?:@[];
     [out appendFormat:@"selectedRows=%lu\n",(unsigned long)rows.count];
     [out appendFormat:@"pinEventHooks=%lu cachedRows=%lu\n",(unsigned long)pinEventHooks.count,(unsigned long)[(NSArray *)objc_getAssociatedObject(vc,&PinMountedRowsKey) count]];
+    [out appendFormat:@"suppressedStackPlates=%lu transparentHosts=%lu\n",(unsigned long)[(NSArray *)objc_getAssociatedObject(vc,&PinStackSourcesKey) count],(unsigned long)[(NSMapTable *)objc_getAssociatedObject(vc,&PinTransparentHostsKey) count]];
     [out appendFormat:@"suppressedTipsBackdrops=%lu\n",(unsigned long)[(NSArray *)objc_getAssociatedObject(vc,&PinParentSourcesKey) count]];
     for(UIView *r in rows){UIView *g=objc_getAssociatedObject(r,&PinGlassViewKey);[out appendFormat:@"row=%@ rowFrame=%@ glass=%@ glassFrame=%@ host=%@\n",NSStringFromClass(r.class),NSStringFromCGRect(r.frame),NSStringFromClass(g.class)?:@"-",NSStringFromCGRect(g.frame),NSStringFromClass(g.superview.class)?:@"-"];}
     NSMutableArray<UIWindow *> *windows=[NSMutableArray arrayWithObject:base];for(UIWindow *w in base.windowScene.windows)if(w!=base&&!w.hidden&&w.alpha>.02)[windows addObject:w];
@@ -1001,7 +1066,7 @@ static void pinRefreshActiveNow(BOOL force,UIView *common){
         // but avoid repeating the whole tree scan for every one of them.
         if(!common||CACurrentMediaTime()-pinLastScan>=.016)updatePinnedGlass(vc,force);
     }];}
-    @catch(NSException *e){pinDisabled=YES;NSLog(@"[WCDChatGlassFix 0.4.12] pin disabled: %@",e.name);@try{pinClearAll(vc);}@catch(__unused NSException *ignored){} }
+    @catch(NSException *e){pinDisabled=YES;NSLog(@"[WCDChatGlassFix 0.4.13] pin disabled: %@",e.name);@try{pinClearAll(vc);}@catch(__unused NSException *ignored){} }
     @finally{[CATransaction commit];busy=NO;}
 }
 static void pinRefreshActive(void){pinRefreshActiveNow(NO,nil);}
@@ -1045,9 +1110,32 @@ static void pinInstallEvent(NSString *name,SEL sel,BOOL isCommon){
     }
     [pinEventHooks addObject:key];
 }
+static void pinInstallVisibilityEvent(void){
+    NSString *name=@"MMMsgCommonTipsView";SEL sel=@selector(setHidden:);
+    Class cls=NSClassFromString(name);if(!cls||![cls isSubclassOfClass:UIView.class])return;
+    if(!pinEventHooks)pinEventHooks=[NSMutableSet set];
+    NSString *key=[NSString stringWithFormat:@"%@/%@",name,NSStringFromSelector(sel)];if([pinEventHooks containsObject:key])return;
+    Method m=class_getInstanceMethod(cls,sel);if(!m||method_getNumberOfArguments(m)!=3||!wcgArg(m,2,"Bc"))return;
+    char ret[16]={0};method_getReturnType(m,ret,sizeof(ret));if(strcmp(ret,@encode(void)))return;
+    IMP prior=method_getImplementation(m);if(!prior)return;
+    IMP replacement=imp_implementationWithBlock(^(UIView *obj,BOOL hidden){
+        ((void(*)(id,SEL,BOOL))prior)(obj,sel,hidden);
+        if(hidden||pinDisabled||busy||pinRefreshing||!NSThread.isMainThread)return;
+        UIViewController *vc=wcgPinChat;if(vc&&pinOwningNav(obj,vc))pinRefreshActiveNow(YES,obj);
+    });
+    if(!replacement)return;
+    if(!class_addMethod(cls,sel,replacement,method_getTypeEncoding(m))){
+        Method local=class_getInstanceMethod(cls,sel);
+        if(!local||method_getImplementation(local)!=prior){imp_removeBlock(replacement);return;}
+        method_setImplementation(local,replacement);
+    }
+    [pinEventHooks addObject:key];
+}
 static void pinInstallEvents(void){
     pinInstallEvent(@"MMMsgCommonTipsView",@selector(layoutSubviews),YES);
     pinInstallEvent(@"MMMsgCommonTipsView",@selector(didMoveToWindow),YES);
+    pinInstallEvent(@"MMMsgCommonTipsView",@selector(didMoveToSuperview),YES);
+    pinInstallVisibilityEvent();
     pinInstallEvent(@"MMMsgTipsMixedListExpandView",@selector(layoutSubviews),NO);
     pinInstallEvent(@"MMNewMsgContentNavBar",@selector(layoutSubviews),NO);
 }
