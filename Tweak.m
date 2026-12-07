@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.4.18: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.4.19: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -37,6 +37,7 @@ static void (*originalNumberWindow)(UIView *,SEL);
 static void (*originalNumberLayout)(UIView *,SEL);
 static NSUInteger badgeNumberHookCount,badgeNumberMoveHits,badgeNumberLayoutHits,badgeNumberSuppressHits;
 static __thread BOOL badgeNumberBusy;
+static NSUInteger badgeNativeHostMounts,badgeNativeHostChanges,badgeNativeHostMisses,badgeNativeArrowMisses;
 
 static NSUInteger badgeLayoutHits,badgeDepartures,badgeDeferredRestores,badgeTransitionEnds;
 static __thread BOOL badgeBusy;
@@ -46,8 +47,10 @@ static NSObject *badgeArmDeparture(UIViewController *vc);
 @interface WCGUnreadState : NSObject
 @property(nonatomic, weak) UILabel *label;
 @property(nonatomic, weak) UIView *sourceView;
-@property(nonatomic, strong) UIButton *hitButton;
-@property(nonatomic, strong) WCGGlassSurface *glass;
+// BadgeTag owns content only; the native UIKit platter remains untouched.
+@property(nonatomic, strong) UIView *glass;
+@property(nonatomic, weak) UIView *nativeHost;
+@property(nonatomic, weak) UIView *nativeArrow;
 @property(nonatomic, strong) UILabel *display;
 @property(nonatomic, strong) UIImageView *arrow;
 @property(nonatomic, strong) NSMutableArray<UIView *> *sources;
@@ -439,18 +442,21 @@ static void updateGlass(UINavigationBar *bar,UIViewController *vc,UIView *title,
 // it while UIKit is animating the old navigation item exposes the old corner.
 static void badgeDispose(UINavigationBar *bar) {
     WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);if(!state)return;
-    [state.hitButton removeFromSuperview];[state.glass removeFromSuperview];
-    WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
-    for(UIView *v in state.sources){
-        if(entry&&entry.owner!=state.owner&&[entry.sources containsObject:v]&&objc_getAssociatedObject(v.layer,&NativeNumberBadgeKey))continue;
-        unsuppress(v);
-    }
-    objc_setAssociatedObject(bar,&BadgeKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [CATransaction begin];[CATransaction setDisableActions:YES];
+    @try {
+        [state.glass removeFromSuperview];
+        WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
+        for(UIView *v in state.sources){
+            if(entry&&entry.owner!=state.owner&&[entry.sources containsObject:v]&&objc_getAssociatedObject(v.layer,&NativeNumberBadgeKey))continue;
+            unsuppress(v);
+        }
+        objc_setAssociatedObject(bar,&BadgeKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }@finally{[CATransaction commit];}
 }
 static void restoreBadge(UINavigationBar *bar) {
     WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);if(!state)return;
     if(objc_getAssociatedObject(bar,&BadgeDepartureKey)){
-        badgeDeferredRestores++;state.glass.hidden=YES;state.hitButton.hidden=YES;
+        badgeDeferredRestores++; // Native host owns the outgoing transition; do not hide its content separately.
         for(UIView *v in state.sources)suppress(v,state.sources);
         return;
     }
@@ -508,8 +514,7 @@ static UIView *backArrow(UINavigationBar *bar,UIView *title,UIView *source,NSArr
     }
     return best;
 }
-// Badge overlay is attached to the bar, not the original small button. This
-// makes room for the count even when UIKit keeps a circular source button.
+// Parse the original badge value without changing WeChat message state.
 static NSString *unreadString(NSString *text) {
     NSString *t=[text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if(!t.length||t.length>8)return nil;
@@ -552,7 +557,7 @@ static UIView *leftButton(UINavigationBar *bar,UIView *plate,NSArray<UIView *> *
     if(!best&&plate){for(UIView *a=plate.superview;a&&a!=bar;a=a.superview){if(!leftFrame(inBar(a,bar),bar))break;BOOL foreground=NO;for(UIView *child in a.subviews)if(child!=plate&&!originalGlass(child)&&!child.hidden){foreground=YES;break;}if(foreground){best=a;break;}}}
     return best;
 }
-// 0.4.18: prevent the incoming native corner badge from being visible before
+// 0.4.19: prevent the incoming native corner badge from being visible before
 // the replacement has a stable frame. Scope to the actual chat's left item;
 // never hide the entire navigation bar, title, or outgoing list's controls.
 static UIView *badgeEntryLeft(UINavigationItem *item) {
@@ -560,13 +565,6 @@ static UIView *badgeEntryLeft(UINavigationItem *item) {
     if(v)return v;
     for(UIBarButtonItem *b in item.leftBarButtonItems)if(b.customView)return b.customView;
     return nil;
-}
-static void badgeEntrySuppress(UINavigationBar *bar,WCGBadgeEntry *entry,UIView *source) {
-    if(!source||source.tag==BadgeTag||source.tag==GlassTag||source.tag==PinnedGlassTag)return;
-    WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);
-    NSMutableArray *target=(state&&state.owner==entry.owner&&state.glass.superview==bar)?state.sources:entry.sources;
-    if(![target containsObject:source])badgeEntrySuppressions++;
-    suppress(source,target);
 }
 static BOOL exactNumberBadge(UIView *v) {
     Class cls=NSClassFromString(@"MMNavigationNumberBadgeView");
@@ -584,62 +582,21 @@ static void hideExactNumber(UIView *v,NSMutableArray<UIView *> *sources) {
 static void badgeEntryPrime(UINavigationBar *bar) {
     WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
     if(!entry||!entry.owner||CACurrentMediaTime()>entry.deadline||badgeEntryPriming||!NSThread.isMainThread)return;
+    if(bar.topItem!=entry.owner)return;
     badgeEntryPriming=YES;
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try {
-        UIView *left=badgeEntryLeft(entry.owner);
-        // The custom view can already contain the count even before UIKit
-        // attaches it to the bar. No window or final bar coordinates required.
-        if(left){
-            NSMutableArray *nodes=[NSMutableArray array];badgeCollect(left,left,nodes,0);
-            for(UIView *v in nodes){
-                if(v==left||![badgeViewText(v) length])continue;
-                CGRect r=inRoot(v,left);
-                if(r.size.width>65||r.size.height>42)continue;
-                UIView *source=v;
-                if([v isKindOfClass:UILabel.class]){
-                    for(UIView *a=v.superview;a&&a!=left;a=a.superview){
-                        if([a isKindOfClass:UIControl.class])break;
-                        CGRect q=inRoot(a,left);
-                        if(!goodRect(q)||q.size.width>65||q.size.height>34)break;
-                        BOOL separate=NO;for(UIView *c in a.subviews)if(c!=source&&!c.hidden&&([c isKindOfClass:UILabel.class]||[c isKindOfClass:UIImageView.class]||[c isKindOfClass:UIControl.class])){separate=YES;break;}
-                        if(separate||(!named(a,@"Badge")&&!named(a,@"Unread")&&a.layer.cornerRadius<=2))break;
-                        source=a;
-                    }
-                }
-                badgeEntrySuppress(bar,entry,source);
-            }
-        }
-        // Some UIKit/WeChat builds mount the count beside the custom view.
-        // Only inspect that hosted region once the incoming item is topmost.
-        if(bar.topItem==entry.owner&&bar.window){
-            // The diagnosed view is a direct sibling of the left button,
-            // not a descendant of it. Its initial frame/text may be empty.
-            WCGUnreadState *active=objc_getAssociatedObject(bar,&BadgeKey);
-            NSMutableArray *target=(active&&active.owner==entry.owner&&active.glass.superview==bar)?active.sources:entry.sources;
-            for(UIView *v in bar.subviews)if(exactNumberBadge(v))hideExactNumber(v,target);
-            NSArray *nodes=badgeViews(bar,@[]);UIView *title=findTitle(bar,nodes);
-            UIView *plate=leftPlate(bar,nodes,title);
-            CGRect base=left&&isWithin(left,bar)?inBar(left,bar):(plate?inBar(plate,bar):CGRectNull);
-            if(leftFrame(base,bar)){
-                for(UIView *v in nodes){
-                    if(v==left||v==title||isWithin(v,title)||isWithin(title,v)||![badgeViewText(v) length])continue;
-                    CGRect r=inBar(v,bar);if(!goodRect(r)||r.size.width>65||r.size.height>42||!CGRectIntersectsRect(CGRectInset(base,-16,-22),r))continue;
-                    BOOL exact=isWithin(v,left)||named(v,@"Badge")||named(v,@"Unread")||named(v,@"RedDot");
-                    for(UIView *a=v.superview;!exact&&a&&a!=bar;a=a.superview)if(named(a,@"Badge")||named(a,@"Unread")||named(a,@"RedDot"))exact=YES;
-                    if(!exact&&!(r.size.width<=30&&r.size.height<=30&&CGRectGetMidX(r)<CGRectGetWidth(bar.bounds)*.25))continue;
-                    UIView *source=[v isKindOfClass:UILabel.class]?badgeSource((id)v,bar):v;
-                    badgeEntrySuppress(bar,entry,source);
-                }
-            }
-        }
+        WCGUnreadState *active=objc_getAssociatedObject(bar,&BadgeKey);
+        NSMutableArray *target=(active&&active.owner==entry.owner&&isWithin(active.glass,bar))?active.sources:entry.sources;
+        // Only the diagnosed independent number badge; never the glass host.
+        for(UIView *v in bar.subviews)if(exactNumberBadge(v))hideExactNumber(v,target);
     }@catch(NSException *e){NSLog(@"[WCDChatGlassFix] badge entry exception %@",e.name);}
     @finally{[CATransaction commit];badgeEntryPriming=NO;}
 }
 static void badgeEntryAdopt(UINavigationBar *bar) {
     WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
     WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);
-    if(!entry||!state||entry.owner!=state.owner||state.glass.superview!=bar)return;
+    if(!entry||!state||entry.owner!=state.owner||!isWithin(state.glass,bar))return;
     if(!entry.mounted){entry.mounted=YES;badgeEntryMounts++;}
     UIView *left=badgeEntryLeft(entry.owner);
     for(UIView *v in entry.sources){if(isWithin(v,bar)||isWithin(v,left))suppress(v,state.sources);else unsuppress(v);}
@@ -664,94 +621,128 @@ static void badgeEntryBegin(UINavigationBar *bar,UIViewController *vc) {
     __weak UINavigationBar *weakBar=bar;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.95*NSEC_PER_SEC)),dispatch_get_main_queue(),^{badgeEntryFinish(weakBar,entry);});
 }
+// Locate the actual current left custom item, not a moving glass ancestor.
+// Confirmed by the 0.4.18 device report: MMBarItemCustomView = 48 x 44 pt.
+static UIView *nativeBackHost(UINavigationBar *bar) {
+    UIView *left=badgeEntryLeft(bar.topItem);
+    if(!left||!isWithin(left,bar))return nil;
+    UIView *host=nil;
+    if(named(left,@"MMBarItemCustomView"))host=left;
+    else {
+        NSMutableArray<UIView *> *nodes=[NSMutableArray array];badgeCollect(left,left,nodes,0);
+        for(UIView *v in nodes)if(named(v,@"MMBarItemCustomView")&&leftFrame(inBar(v,bar),bar)){host=v;break;}
+    }
+    if(!host||host.hidden||!goodRect(host.bounds))return nil;
+    if(host.bounds.size.width<32||host.bounds.size.width>100||host.bounds.size.height<28||host.bounds.size.height>60)return nil;
+    // A true native glass ancestor must exist. Do not fall back to creating a
+    // second glass surface, or modify the private SwiftUI platter's geometry.
+    BOOL hasPlatter=NO;
+    for(UIView *a=host.superview;a&&a!=bar;a=a.superview){
+        if(named(a,@"UIPlatformGlassInteractionView")||originalGlass(a)){hasPlatter=YES;break;}
+    }
+    return hasPlatter?host:nil;
+}
+static UIImageView *nativeBackArrowIn(UIView *host) {
+    if(!host)return nil;
+    // Scope the scan to the real MMBarButton. Suppressed source layers still
+    // count as visible for discovery; our BadgeTag overlay is excluded.
+    NSMutableArray<UIView *> *nodes=[NSMutableArray array];badgeCollect(host,host,nodes,0);
+    for(UIView *v in nodes){
+        if(![v isKindOfClass:UIImageView.class]||v.hidden||!((UIImageView *)v).image)continue;
+        BOOL isButtonImage=NO;
+        for(UIView *a=v.superview;a&&a!=host;a=a.superview)if(named(a,@"MMBarButton")){isButtonImage=YES;break;}
+        if(isButtonImage)return (UIImageView *)v;
+    }
+    return nil;
+}
+static NSString *nativeNumberText(UIView *v) {
+    if(!exactNumberBadge(v)||v.hidden)return nil;
+    NSString *t=badgeViewText(v);if(t.length)return t;
+    // Some WeChat releases store the count in a child label.
+    NSMutableArray<UIView *> *nodes=[NSMutableArray array];badgeCollect(v,v,nodes,0);
+    for(UIView *child in nodes){if(child==v||![child isKindOfClass:UILabel.class])continue;t=badgeViewText(child);if(t.length)return t;}
+    return nil;
+}
 static void fixBadge(UINavigationBar *bar,UIView *title,NSArray<UIView *> *views) {
+    (void)title;(void)views;
     WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);
     if(objc_getAssociatedObject(bar,&BadgeDepartureKey)){
         WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
-        // A rapid new push may begin before the old pop completion runs.
-        // Release only a different outgoing owner; keep interactive cancel intact.
         if(!entry||entry.owner!=bar.topItem||!state||state.owner==entry.owner)return;
         objc_setAssociatedObject(bar,&BadgeDepartureKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);badgeDispose(bar);state=nil;
     }
     if(state&&state.owner!=bar.topItem){badgeDispose(bar);state=nil;}
     badgeEntryPrime(bar);
-    views=badgeViews(bar,views);
-    UIView *plate=leftPlate(bar,views,title),*button=leftButton(bar,plate,views,title);
-    CGRect base=plate?inBar(plate,bar):(button?inBar(button,bar):CGRectNull);
-    if(!leftFrame(base,bar))return;
-    // Freeze the original capsule anchor while the native navigation item is
-    // translating. Update only on a true bar width change (e.g. rotation).
-    if(state&&fabs(state.barWidth-CGRectGetWidth(bar.bounds))<.5&&goodRect(state.anchor))base=state.anchor;
-    // Find both standard UILabel badges and the actual badge container with a
-    // numeric accessibility value / CATextLayer, independently of arrow type.
-    UILabel *label=nil;UIView *source=nil;NSString *count=nil;
+    UIView *host=nativeBackHost(bar);
+    if(!host){badgeNativeHostMisses++;return;}
+    UIView *source=nil;NSString *count=nil;
     for(UIView *v in bar.subviews){
-        if(!exactNumberBadge(v)||v.hidden)continue;
-        NSString *t=badgeViewText(v);
-        if(t.length){source=v;count=t;break;}
+        if(!exactNumberBadge(v))continue;
+        NSString *t=nativeNumberText(v);if(t.length){source=v;count=t;break;}
     }
-    if(!count)label=findBadgeLabel(bar,title,views);
-    if(label){CGRect lr=inBar(label,bar);if(CGRectIntersectsRect(CGRectInset(base,-24,-25),lr)){count=badgeViewText(label);source=badgeSource(label,bar);}}
-    if(!count){CGFloat best=-CGFLOAT_MAX;for(UIView *v in views){if(isWithin(v,title)||isWithin(title,v))continue;NSString *t=badgeViewText(v);if(!t)continue;CGRect r=inBar(v,bar);if(!goodRect(r)||r.size.width>64||r.size.height>42||!CGRectIntersectsRect(CGRectInset(base,-24,-25),r))continue;CGFloat q=(isWithin(v,bar.topItem.leftBarButtonItem.customView)?100:0)+(named(v,@"Badge")||named(v,@"Unread")?60:0)-fabs(CGRectGetMidX(r)-CGRectGetMaxX(base));if(q>best){best=q;count=t;source=[v isKindOfClass:UILabel.class]?badgeSource((UILabel *)v,bar):v;label=[v isKindOfClass:UILabel.class]?(UILabel *)v:nil;}}}
     if(!count||!source){
         if(!state)return;
-        // A transient nil/zero label during a push is not a read-count update.
         UINavigationController *nav=navForBar(bar);
         if(nav.transitionCoordinator||nav.topViewController.transitionCoordinator)return;
-        if(!state.missingSince){state.missingSince=CACurrentMediaTime();__weak UINavigationBar *weakBar=bar;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.24*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[weakBar setNeedsLayout];});}
-        if(CACurrentMediaTime()-state.missingSince>=0.22)restoreBadge(bar);return;
+        if(!state.missingSince){state.missingSince=CACurrentMediaTime();__weak UINavigationBar *weakBar=bar;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.24*NSEC_PER_SEC)),dispatch_get_main_queue(),^{[weakBar setNeedsLayout];});}
+        if(CACurrentMediaTime()-state.missingSince>=.22)restoreBadge(bar);
+        return;
     }
-    UIView *arrow=backArrow(bar,title,source,views);
-    if(arrow&&!CGRectIntersectsRect(CGRectInset(base,-5,-5),inBar(arrow,bar)))arrow=nil;
-    if(!arrow&&!button)return;
-    // If the arrow is custom drawn, replace the visual of the known back
-    // control rather than requiring an UIImageView. Never modify its frame.
-    CGRect ar=arrow?inBar(arrow,bar):CGRectMake(0,0,12,20);
-    CGFloat h=base.size.height,ah=MIN(22,MAX(15,ar.size.height)),aw=MIN(18,MAX(11,ar.size.width));
-    UIFont *font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];CGFloat bh=17,bw=MAX(bh,ceil([count sizeWithAttributes:@{NSFontAttributeName:font}].width)+7),gap=5,pad=8;
-    CGFloat w=MAX(base.size.width,aw+gap+bw+pad*2),x=CGRectGetMinX(base),y=CGRectGetMidY(base);
-    UIView *existingTitle=objc_getAssociatedObject(bar,&GlassKey);
-    CGFloat right=CGRectGetMidX(bar.bounds)-12;
-    if(existingTitle.superview==bar)right=MIN(right,CGRectGetMinX(existingTitle.frame)-4);
-    else if(title){CGRect tr=inBar(title,bar);if(goodRect(tr)&&CGRectGetMinX(tr)>x+base.size.width)right=MIN(right,CGRectGetMinX(tr)-3);}
-    if(x+w>right){pad=4;gap=3;w=MAX(base.size.width,aw+gap+bw+2*pad);}
-    if(x<CGRectGetMinX(bar.bounds)-1||x+w>right)return;
-    CGRect f=CGRectMake(x,y-h/2,w,h);
-    if(!state){state=[WCGUnreadState new];state.sources=[NSMutableArray array];state.glass=newSharedGlass(BadgeTag,f,h/2);if(!state.glass)return;
-        state.display=[UILabel new];state.display.textAlignment=NSTextAlignmentCenter;state.display.font=font;state.display.clipsToBounds=YES;state.display.backgroundColor=UIColor.labelColor;state.display.textColor=UIColor.systemBackgroundColor;state.display.layer.cornerRadius=bh/2;state.display.userInteractionEnabled=NO;
-        state.arrow=[UIImageView new];state.arrow.contentMode=UIViewContentModeScaleAspectFit;state.arrow.userInteractionEnabled=NO;[state.glass.contentView addSubview:state.arrow];[state.glass.contentView addSubview:state.display];
-        state.owner=bar.topItem;state.anchor=base;state.barWidth=CGRectGetWidth(bar.bounds);
-        objc_setAssociatedObject(bar,&BadgeKey,state,OBJC_ASSOCIATION_RETAIN_NONATOMIC);[bar addSubview:state.glass];}
-    if(fabs(state.barWidth-CGRectGetWidth(bar.bounds))>=.5){state.anchor=base;state.barWidth=CGRectGetWidth(bar.bounds);}
-    state.glass.hidden=NO;state.hitButton.hidden=NO;
-    state.label=label;state.sourceView=source;state.missingSince=0;
-    UIImage *image=[arrow isKindOfClass:UIImageView.class]?((UIImageView *)arrow).image:nil;
-    state.arrow.image=image?:[UIImage systemImageNamed:@"chevron.left" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
-    state.arrow.tintColor=arrow.tintColor?:UIColor.labelColor;
+    UIImageView *arrow=nativeBackArrowIn(host);
+    if(!arrow){badgeNativeArrowMisses++;return;}
+    CGFloat w=host.bounds.size.width,h=host.bounds.size.height;
+    CGFloat ah=MIN(22,MAX(15,arrow.bounds.size.height)),aw=MIN(14,MAX(10,arrow.bounds.size.width));
+    UIFont *font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    CGFloat bh=MIN(17,h-8),gap=3,pad=4;
+    CGFloat available=w-aw-gap-2*pad;
+    if(available<bh){aw=MAX(9,aw-(bh-available));available=w-aw-gap-2*pad;}
+    if(available<bh)return;
+    CGFloat bw=MIN(available,MAX(bh,ceil([count sizeWithAttributes:@{NSFontAttributeName:font}].width)+6));
+    if(!state){
+        state=[WCGUnreadState new];state.sources=[NSMutableArray array];
+        // Plain, transparent foreground only. No new UIVisualEffectView,
+        // no replacement glass factory, no new hit button or native resizing.
+        state.glass=[[UIView alloc]initWithFrame:host.bounds];state.glass.tag=BadgeTag;
+        state.glass.backgroundColor=UIColor.clearColor;state.glass.opaque=NO;
+        state.glass.userInteractionEnabled=NO;state.glass.isAccessibilityElement=NO;
+        state.glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        state.arrow=[UIImageView new];state.arrow.contentMode=UIViewContentModeScaleAspectFit;state.arrow.userInteractionEnabled=NO;state.arrow.isAccessibilityElement=NO;
+        state.display=[UILabel new];state.display.textAlignment=NSTextAlignmentCenter;state.display.font=font;state.display.clipsToBounds=YES;state.display.backgroundColor=UIColor.labelColor;state.display.textColor=UIColor.systemBackgroundColor;state.display.userInteractionEnabled=NO;state.display.isAccessibilityElement=NO;
+        state.display.numberOfLines=1;state.display.adjustsFontSizeToFitWidth=YES;state.display.minimumScaleFactor=.45;
+        [state.glass addSubview:state.arrow];[state.glass addSubview:state.display];
+        state.owner=bar.topItem;objc_setAssociatedObject(bar,&BadgeKey,state,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    BOOL changed=state.nativeHost!=host;
+    if(changed&&state.nativeHost)badgeNativeHostChanges++;
+    state.nativeHost=host;state.nativeArrow=arrow;state.sourceView=source;state.missingSince=0;
+    state.anchor=inBar(host,bar);state.barWidth=CGRectGetWidth(bar.bounds);
+    if(!CGRectEqualToRect(state.glass.frame,host.bounds))state.glass.frame=host.bounds;
+    if(![state.arrow.image isEqual:arrow.image])state.arrow.image=arrow.image;
+    UIColor *tint=arrow.tintColor?:UIColor.labelColor;if(![state.arrow.tintColor isEqual:tint])state.arrow.tintColor=tint;
     if(![state.display.text isEqualToString:count])state.display.text=count;
-    if(!CGRectEqualToRect(state.glass.frame,f))state.glass.frame=f;
-    if(fabs(state.glass.appliedRadius-h/2)>.25)applyRadiusConfig(state.glass,h/2);
+    if(fabs(state.display.layer.cornerRadius-bh/2)>.1)state.display.layer.cornerRadius=bh/2;
     CGFloat gx=(w-aw-gap-bw)/2;
-    state.arrow.frame=CGRectMake(gx,(h-ah)/2,aw,ah);state.display.frame=CGRectMake(gx+aw+gap,(h-bh)/2,bw,bh);
-    NSMutableArray *desired=[NSMutableArray arrayWithObject:source];
-    if(plate)[desired addObject:plate];
-    if(arrow)[desired addObject:arrow];else if(button)[desired addObject:button];
-    // Cover other instances of the same badge, including a BadgeView wrapper.
-    for(UIView *v in views){if(v==source||isWithin(v,title)||isWithin(title,v))continue;NSString *t=badgeViewText(v);CGRect r=inBar(v,bar);if([t isEqualToString:count]&&goodRect(r)&&r.size.width<65&&r.size.height<42&&CGRectIntersectsRect(CGRectInset(base,-24,-25),r)){UIView *other=[v isKindOfClass:UILabel.class]?badgeSource((UILabel *)v,bar):v;if(![desired containsObject:other])[desired addObject:other];}}
-    // During a push the old and new native badge views can coexist. Do not
-    // unsuppress an old still-attached view merely because it lost the score.
-    for(UIView *v in [state.sources copy])if(![desired containsObject:v]&&!isWithin(v,bar)){unsuppress(v);[state.sources removeObject:v];}
-    for(UIView *v in desired){if(exactNumberBadge(v))hideExactNumber(v,state.sources);else suppress(v,state.sources);}
+    CGRect af=CGRectMake(gx,(h-ah)/2,aw,ah),bf=CGRectMake(gx+aw+gap,(h-bh)/2,bw,bh);
+    if(!CGRectEqualToRect(state.arrow.frame,af))state.arrow.frame=af;
+    if(!CGRectEqualToRect(state.display.frame,bf))state.display.frame=bf;
+    // Mount only after all content is ready. Its parent is the native button,
+    // so the original glass and foreground share the UIKit transition.
+    if(state.glass.superview!=host){[host addSubview:state.glass];badgeNativeHostMounts++;}
+    if(state.glass.hidden)state.glass.hidden=NO;
+    if(host.subviews.lastObject!=state.glass)[host bringSubviewToFront:state.glass];
+    // Never suppress the native platter or the MMBarItemCustomView itself.
+    // Restore detached arrow images, but retain the independently suppressed
+    // native number views until the owner finishes its navigation transition.
+    for(UIView *v in [state.sources copy]){
+        if(exactNumberBadge(v)){if(isWithin(v,bar))continue;}
+        else if(v==arrow)continue;
+        unsuppress(v);[state.sources removeObject:v];
+    }
+    suppress(arrow,state.sources);
     for(UIView *v in bar.subviews)if(exactNumberBadge(v))hideExactNumber(v,state.sources);
-    keepAboveOriginal(bar,state.glass);
-    // Use a real button to cover the complete expanded capsule. This only
-    // applies to the ordinary private/group chat back navigation.
-    if(!state.hitButton){state.hitButton=[UIButton buttonWithType:UIButtonTypeCustom];state.hitButton.tag=BadgeTag;state.hitButton.backgroundColor=UIColor.clearColor;state.hitButton.accessibilityLabel=@"返回";__weak UINavigationBar *weakBar=bar;
-        [state.hitButton addAction:[UIAction actionWithHandler:^(__unused UIAction *action){UINavigationBar *b=weakBar;id d=b.delegate;UINavigationController *n=[d isKindOfClass:UINavigationController.class]?d:nil;if(!n){for(UIResponder *r=b.nextResponder;r;r=r.nextResponder){if([r isKindOfClass:UINavigationController.class]){n=(id)r;break;}if([r isKindOfClass:UIViewController.class]&&((UIViewController *)r).navigationController.navigationBar==b){n=((UIViewController *)r).navigationController;break;}}}if(isChat(n.topViewController)&&n.viewControllers.count>1){badgeArmDeparture(n.topViewController);[n popViewControllerAnimated:YES];}}] forControlEvents:UIControlEventTouchUpInside];[bar addSubview:state.hitButton];}
-    state.hitButton.frame=f;state.hitButton.accessibilityValue=count;if(bar.subviews.lastObject!=state.hitButton)[bar bringSubviewToFront:state.hitButton];
     badgeEntryAdopt(bar);
 #if WCG_DEBUG
-    NSLog(@"[WCDChatGlassFix] back source=%@ plate=%@ button=%@",NSStringFromClass(source.class),NSStringFromClass(plate.class),NSStringFromClass(button.class));
+    NSLog(@"[WCDChatGlassFix] native back host=%@ bounds=%@",NSStringFromClass(host.class),NSStringFromCGRect(host.bounds));
 #endif
 }
 
@@ -1255,13 +1246,14 @@ static void diagWalk(UIView *v, UIWindow *win, CGRect area, NSMutableString *out
 }
 static NSString *diagReport(UIViewController *vc){
     UIWindow *base=vc.view.window;UINavigationBar *bar=vc.navigationController.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.18 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.4.19 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     NSArray *rows=objc_getAssociatedObject(vc,&PinnedKey)?:@[];
     [out appendFormat:@"selectedRows=%lu\n",(unsigned long)rows.count];
     WCGUnreadState *bs=objc_getAssociatedObject(bar,&BadgeKey);
     [out appendFormat:@"badgeLayoutHits=%lu badgeDepartures=%lu badgeDeferredRestores=%lu badgeTransitionEnds=%lu badgeActive=%d badgeSources=%lu badgeDeparting=%d\n",(unsigned long)badgeLayoutHits,(unsigned long)badgeDepartures,(unsigned long)badgeDeferredRestores,(unsigned long)badgeTransitionEnds,bs!=nil,(unsigned long)bs.sources.count,objc_getAssociatedObject(bar,&BadgeDepartureKey)!=nil];
     [out appendFormat:@"badgeEntryArms=%lu badgeEntrySuppressions=%lu badgeEntryMounts=%lu badgeEntryFallbacks=%lu badgeEntryWindowHits=%lu badgeEntryPushHits=%lu\n",(unsigned long)badgeEntryArms,(unsigned long)badgeEntrySuppressions,(unsigned long)badgeEntryMounts,(unsigned long)badgeEntryFallbacks,(unsigned long)badgeEntryWindowHits,(unsigned long)badgeEntryPushHits];
     [out appendFormat:@"badgeNumberHookCount=%lu badgeNumberMoveHits=%lu badgeNumberLayoutHits=%lu badgeNumberSuppressHits=%lu\n",(unsigned long)badgeNumberHookCount,(unsigned long)badgeNumberMoveHits,(unsigned long)badgeNumberLayoutHits,(unsigned long)badgeNumberSuppressHits];
+    [out appendFormat:@"badgeNativeHostMounts=%lu badgeNativeHostChanges=%lu badgeNativeHostMisses=%lu badgeNativeArrowMisses=%lu badgeNativeHost=%@ badgeNativeBounds=%@ badgeContentFrame=%@\n",(unsigned long)badgeNativeHostMounts,(unsigned long)badgeNativeHostChanges,(unsigned long)badgeNativeHostMisses,(unsigned long)badgeNativeArrowMisses,NSStringFromClass(bs.nativeHost.class)?:@"-",NSStringFromCGRect(bs.nativeHost?bs.nativeHost.bounds:CGRectZero),NSStringFromCGRect(bs.glass?bs.glass.frame:CGRectZero)];
     [out appendFormat:@"pinEventHooks=%lu cachedRows=%lu\n",(unsigned long)pinEventHooks.count,(unsigned long)[(NSArray *)objc_getAssociatedObject(vc,&PinMountedRowsKey) count]];
     [out appendFormat:@"collapseArms=%lu collapseTicks=%lu collapseActive=%d\n",(unsigned long)pinCollapseArms,(unsigned long)pinCollapseTicks,pinCollapseActive()];
     [out appendFormat:@"collapseActionHits=%lu collapseActionHooks=%lu\n",(unsigned long)pinNativeCollapseHits,(unsigned long)pinCollapseActionHooks.count];
@@ -1722,7 +1714,7 @@ static void backItemWindow(UIView *self,SEL cmd) {
     if(entry&&isWithin(self,badgeEntryLeft(entry.owner))){badgeEntryWindowHits++;badgeEntryPrime(bar);}
     badgeItemRefresh(self,bar);
 }
-// 0.4.18: native badge is a direct child of WCCustomNavigationBar.
+// 0.4.19: native badge is a direct child of WCCustomNavigationBar.
 // Suppress before attachment/layout; do not depend on final geometry or text.
 static UINavigationBar *numberBar(UIView *parent) {
     for(UIView *p=parent;p;p=p.superview)if([p isKindOfClass:UINavigationBar.class])return (id)p;
@@ -1803,7 +1795,7 @@ static void badgeFinishDeparture(UINavigationBar *bar,NSObject *token,UIViewCont
     objc_setAssociatedObject(bar,&BadgeDepartureKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);badgeTransitionEnds++;
     UINavigationController *nav=navForBar(bar);
     if(nav.topViewController==vc&&bar.topItem==vc.navigationItem){
-        WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);state.glass.hidden=NO;state.hitButton.hidden=NO;badgeRefresh(bar,vc);
+        WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);state.glass.hidden=NO;badgeRefresh(bar,vc);
     }else{badgeDispose(bar);if(isChat(nav.topViewController))badgeRefresh(bar,nav.topViewController);}
 }
 static void chatWillAppear(UIViewController *self,SEL cmd,BOOL animated) {
@@ -1831,8 +1823,7 @@ static NSObject *badgeArmDeparture(UIViewController *vc) {
     NSObject *token=objc_getAssociatedObject(bar,&BadgeDepartureKey);if(token)return token;
     token=[NSObject new];objc_setAssociatedObject(bar,&BadgeDepartureKey,token,OBJC_ASSOCIATION_RETAIN_NONATOMIC);badgeDepartures++;
     [CATransaction begin];[CATransaction setDisableActions:YES];
-    // Hide the replacement as one unit, keeping the native corner suppressed.
-    state.glass.hidden=YES;state.hitButton.hidden=YES;
+    // Native host moves with UIKit during pop. Keep its content intact until the transition ends.
     for(UIView *v in state.sources)suppress(v,state.sources);
     [CATransaction commit];
     // Failsafe if a custom navigation handler refuses to start a pop.
