@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.5.22: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.5.23: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -25,7 +25,7 @@ static void (*originalDidAppear)(UIViewController *,SEL,BOOL);
 static void (*originalBackItemLayout)(UIView *,SEL);
 static char BadgeDepartureKey, BadgeEntryKey;
 static char SideGateOpacityKey, SideGateHiddenKey;
-// 0.5.22: empty chat owns its visual pair on the page, never a private backing layer.
+// 0.5.23: empty chat owns its visual pair on the page, never a private backing layer.
 static char EmptyPageStateKey, EmptyChatLeavingKey, EmptyPageFailedKey;
 static NSUInteger emptyPageMounts,emptyPageReleases,emptyPageMisses,emptyPageBypasses,emptyPageGeometryUpdates,emptyPagePublicHides,steadyMergedYields,steadyDeferredRuns,plusReturnReady,plusReturnDeferred,plusReturnTimeouts;
 static void (*originalChatDidDisappear513)(UIViewController *,SEL,BOOL);
@@ -34,6 +34,7 @@ static char PlusReturnOwner519Key, PlusReturnYielded519Key;
 static char PlusLiveItem520Key, ChatPushEntry522Key;
 static char PlusCompactLease522Key;
 static NSUInteger plusCompactOwn522,plusCompactRelease522,plusCommitWait522,shortEntryDirect522;
+static NSUInteger shortBadgeMount523,shortBadgeRefresh523,plusCompactCommits523,plusCompactWait523;
 static BOOL emptyBackgroundAPI513(UIBarButtonItem *item);
 static BOOL emptyBackgroundGet513(UIBarButtonItem *item);
 static void emptyBackgroundSet513(UIBarButtonItem *item,BOOL value);
@@ -210,7 +211,7 @@ static NSUInteger foldReturnCaches,foldReturnPrepares,foldReturnHandoffs,foldRet
 static NSUInteger sideActiveCount(UINavigationBar *bar);
 static char TitleStableRectKey, MainTitleCacheKey;
 static __thread BOOL visualFinishing;
-// 0.5.22: layout is an observer, never a transition owner. Prevent
+// 0.5.23: layout is an observer, never a transition owner. Prevent
 // reentrant patch work if our own view changes synchronously trigger layout.
 static __thread BOOL visualBarLayout518;
 static NSUInteger visualNestedLayouts518, visualRegisterRetries518;
@@ -1956,7 +1957,7 @@ static void homePlusScheduleChecks(UIView *host,UIViewController *vc,WCGCardStat
 // Standalone only: never override a real group or a wide merged platter.
 // Use the same public per-item background API as the stable short-chat path.
 static UIBarButtonItem *plusCompactItem522(UIView *host,UIViewController *vc,UIView *plate){
-    if(!host||!vc||!plate||plate.bounds.size.width>65||!homePlusIsItem(host,vc))return nil;
+    if(!host||!vc||(plate&&plate.bounds.size.width>65)||!homePlusIsItem(host,vc))return nil;
     UINavigationItem *n=vc.navigationItem;NSArray<UIBarButtonItem *> *items=n.rightBarButtonItems;
     if(items.count>1)return nil;
     UIBarButtonItem *item=n.rightBarButtonItem?:items.firstObject;
@@ -1970,6 +1971,34 @@ static UIBarButtonItem *plusCompactItem522(UIView *host,UIViewController *vc,UIV
     }}@catch(__unused NSException *e){return nil;}
     return item;
 }
+// Acquire the one public compact-background lease outside UIKit layout.
+// Return handoff uses this same lease before removing its page proxy.
+static BOOL plusCompactAcquire523(UIView *host,UIViewController *page,WCGCardRecord *record,UIBarButtonItem *item){
+    if(!host||!page||!record||!item||!host.window||record.glass.superview!=host||!homePlusIsCurrent(host,page))return NO;
+    // A previously acquired, still-valid lease needs no UIKit mutation and
+    // can be used at the finish transaction itself. New leases wait until
+    // all animation/lifecycle stacks have unwound.
+    if(record.plusCompactToken522&&record.plusCompactItem522==item&&objc_getAssociatedObject(item,&PlusCompactLease522Key)==record.plusCompactToken522&&emptyBackgroundGet513(item))return YES;
+    if(visualFinishing||visualBarLayout518||page.transitionCoordinator||page.navigationController.transitionCoordinator)return NO;
+    if(record.plusCompactToken522){
+        if(record.plusCompactItem522!=item||objc_getAssociatedObject(item,&PlusCompactLease522Key)!=record.plusCompactToken522)return NO;
+        BOOL prior=cardBusy;cardBusy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
+        @try{emptyBackgroundSet513(item,YES);return emptyBackgroundGet513(item);}
+        @catch(__unused NSException *e){return NO;}
+        @finally{[CATransaction commit];cardBusy=prior;}
+    }
+    if(objc_getAssociatedObject(item,&PlusCompactLease522Key))return NO;
+    BOOL prior=cardBusy;cardBusy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
+    @try{
+        BOOL saved=emptyBackgroundGet513(item);NSObject *token=[NSObject new];
+        record.plusCompactItem522=item;record.plusCompactSaved522=saved;record.plusCompactToken522=token;
+        objc_setAssociatedObject(item,&PlusCompactLease522Key,token,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        emptyBackgroundSet513(item,YES);
+        if(!emptyBackgroundGet513(item)){plusCompactRestore522(record);return NO;}
+        plusCompactOwn522++;return YES;
+    }@catch(__unused NSException *e){plusCompactRestore522(record);return NO;}
+    @finally{[CATransaction commit];cardBusy=prior;}
+}
 static void plusCompactRequest522(UIView *host,UIViewController *vc,WCGCardState *s,WCGCardRecord *r){
     if(r.plusCompactPending522||r.plusCompactToken522||!host.window||vc.transitionCoordinator||vc.navigationController.transitionCoordinator)return;
     r.plusCompactPending522=YES;
@@ -1982,16 +2011,8 @@ static void plusCompactRequest522(UIView *host,UIViewController *vc,WCGCardState
         if(objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)||page.navigationController.transitionCoordinator||page.transitionCoordinator)return;
         UIBarButtonItem *item=plusCompactItem522(h,page,homeNativePlusPlate(h));
         if(!item||objc_getAssociatedObject(item,&PlusCompactLease522Key))return;
-        BOOL prior=cardBusy;cardBusy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
-        @try{
-            BOOL saved=emptyBackgroundGet513(item);NSObject *token=[NSObject new];
-            record.plusCompactItem522=item;record.plusCompactSaved522=saved;record.plusCompactToken522=token;
-            objc_setAssociatedObject(item,&PlusCompactLease522Key,token,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            emptyBackgroundSet513(item,YES);
-            if(!emptyBackgroundGet513(item)){plusCompactRestore522(record);return;}
-            record.glass.hidden=NO;plusCompactOwn522++;
-        }@catch(__unused NSException *e){plusCompactRestore522(record);}
-        @finally{[CATransaction commit];cardBusy=prior;}
+        [CATransaction begin];[CATransaction setDisableActions:YES];
+        @try{if(plusCompactAcquire523(h,page,record,item))record.glass.hidden=NO;}@finally{[CATransaction commit];}
     });
 }
 static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){
@@ -2178,7 +2199,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     UINavigationBar *bar=vc.navigationController.navigationBar;
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.5.22 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.5.23 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     [out appendFormat:@"diagWindowMode=1 mounts=%lu reattaches=%lu exports=%lu fallback=%lu\n",(unsigned long)diagMounts,(unsigned long)diagReattaches,(unsigned long)diagExports,(unsigned long)diagResolveFallbacks];
     [out appendFormat:@"diagnosticPage=%@ sideCopies=SHARED_GATE traceID=%lu samples=%lu slowGaps=%lu maxGapMs=%lu\n",isChat(vc)?@"chat":(mainPageKind(vc)>0?@"main":@"window"),(unsigned long)wcgTraceID,(unsigned long)wcgTraceSamples,(unsigned long)wcgTraceSlow,(unsigned long)wcgTraceMaxGap];
     [out appendFormat:@"homeTitleHostMounts=%lu homeScrollMounts=%lu homeTitleOpacitySyncs=%lu rightEntryStarts=%lu rightEntryHits=%lu rightEntryClamps=%lu rightEntryAnimDrops=%lu rightEntryEnds=%lu rightEntryPeak=%.2fx%.2f\n",(unsigned long)homeTitleHostMounts,(unsigned long)homeScrollMounts,(unsigned long)homeTitleOpacitySyncs,(unsigned long)rightEntryStarts,(unsigned long)rightEntryHits,(unsigned long)rightEntryClamps,(unsigned long)rightEntryAnimDrops,(unsigned long)rightEntryEnds,rightEntryPeakWidth,rightEntryPeakHeight];
@@ -2201,6 +2222,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"shortPairMounts=%lu shortBackingChecks=%lu plusOwnerYields=%lu plusBackupHeld=%lu plusModelGrace=%lu\n",(unsigned long)shortPairMounts519,(unsigned long)shortBackingChecks519,(unsigned long)plusOwnerYields519,(unsigned long)plusBackupHeld519,(unsigned long)plusModelGrace519];
     [out appendFormat:@"shortEarlyProofs=%lu shortEarlyMounts=%lu plusLivePrimes=%lu plusHostCommits=%lu plusNativeGraceKeeps=%lu\n",(unsigned long)shortEarlyProofs520,(unsigned long)shortEarlyMounts520,(unsigned long)plusLivePrimes520,(unsigned long)plusHostCommits520,(unsigned long)plusNativeGraceKeeps520];
     [out appendFormat:@"shortEntryDirect522=%lu plusCompactOwn522=%lu plusCompactRelease522=%lu plusCommitWait522=%lu\n",(unsigned long)shortEntryDirect522,(unsigned long)plusCompactOwn522,(unsigned long)plusCompactRelease522,(unsigned long)plusCommitWait522];
+    [out appendFormat:@"shortBadgeMount523=%lu shortBadgeRefresh523=%lu plusCompactCommits523=%lu plusCompactWait523=%lu\n",(unsigned long)shortBadgeMount523,(unsigned long)shortBadgeRefresh523,(unsigned long)plusCompactCommits523,(unsigned long)plusCompactWait523];
     [out appendFormat:@"emptyFinishWaits=%lu emptyFinishTimeouts=%lu emptyPushQueued=%lu emptyPushReplayed=%lu emptyPushDropped=%lu plusStableNative=%lu plusEarlyBlocked=%lu emptyFenceActive=%d\n",(unsigned long)emptyFinishWaits517,(unsigned long)emptyFinishTimeouts517,(unsigned long)emptyPushQueued517,(unsigned long)emptyPushReplayed517,(unsigned long)emptyPushDropped517,(unsigned long)plusStableNative517,(unsigned long)plusEarlyBlocked517,objc_getAssociatedObject(bar,&EmptyReturnFence517Key)!=nil];
     [out appendFormat:@"cardActive=%lu cardKind=%ld\n",(unsigned long)cards.records.count,(long)cardKind(vc)];
     if(!cards&&cardActivePage){cards=objc_getAssociatedObject(cardActivePage,&CardStateKey);[out appendFormat:@"cardOwner=%@ activeRecords=%lu\n",NSStringFromClass(cardActivePage.class),(unsigned long)cards.records.count];}
@@ -3148,6 +3170,52 @@ static void emptyPageRelease513(UIViewController *vc){
     emptyPairRelease516(p);
 }
 static BOOL sideCopyImage(WCGGlassSurface *surface,UIImageView *source,UIView *plate);
+// The badge overlay is foreground only. Copy its real artwork into the page
+// pair, and suppress the overlay rather than fighting its arrow ownership.
+static BOOL emptyBadgeReady523(WCGUnreadState *badge,UIViewController *vc,UIView *host){
+    return badge&&badge.owner==vc.navigationItem&&badge.glass.superview==host&&
+        !badge.glass.hidden&&badge.arrow.image&&badge.display.image;
+}
+static void emptyPairRefreshBadge523(WCGEmptyPagePair *p,UINavigationBar *bar,UIViewController *vc){
+    if(p.released516||p.surfaces.count!=2||p.hosts.count!=2||p.icons.count!=2)return;
+    UIView *host=p.hosts[0],*old=p.icons[0];
+    WCGUnreadState *badge=objc_getAssociatedObject(bar,&BadgeKey);
+    BOOL hasBadge=emptyBadgeReady523(badge,vc,host);
+    UIImageView *arrow=hasBadge?badge.arrow:nativeBackArrowIn(host);
+    UIView *source=hasBadge?badge.glass:arrow;
+    if(!arrow.image||!source)return;
+    // Wait for an in-progress badge update; do not steal its suppressed arrow.
+    if(!hasBadge&&badge.owner==vc.navigationItem&&badge.glass.superview==host)return;
+    if(source!=old&&objc_getAssociatedObject(source.layer,&SuppressKey))return;
+    NSArray<UIImageView *> *art=hasBadge?@[arrow,badge.display]:@[arrow];
+    WCGGlassSurface *surface=p.surfaces[0];
+    NSArray<UIView *> *existing=surface.contentView.subviews;
+    NSMutableArray<NSValue *> *frames=[NSMutableArray arrayWithCapacity:art.count];
+    BOOL changed=source!=old||existing.count!=art.count;
+    for(NSUInteger i=0;i<art.count;i++){
+        UIImageView *image=art[i];CGRect f=[image convertRect:image.bounds toView:host];
+        if(!image.image||!goodRect(f)||CGRectGetMinX(f)<-2||CGRectGetMinY(f)<-2||CGRectGetMaxX(f)>host.bounds.size.width+2||CGRectGetMaxY(f)>host.bounds.size.height+2)return;
+        [frames addObject:[NSValue valueWithCGRect:f]];
+        if(!changed){UIView *v=existing[i];if(![v isKindOfClass:UIImageView.class]||![((UIImageView *)v).image isEqual:image.image])changed=YES;}
+        if(!changed){UIImageView *v=(UIImageView *)existing[i];if(!CGRectEqualToRect(v.frame,f)||(v.tintColor!=image.tintColor&&![v.tintColor isEqual:image.tintColor]))changed=YES;}
+    }
+    if(!changed)return;
+    // Commit new foreground and suppression in the same transaction. If the
+    // badge has taken ownership of the raw arrow, leave its suppression alone.
+    if(source!=old){
+        if(!(hasBadge&&[badge.sources containsObject:old]))unsuppress(old);
+        [p.icons removeObjectAtIndex:0];
+        suppress(source,p.icons);
+        [p.icons removeObjectIdenticalTo:source];[p.icons insertObject:source atIndex:0];
+    }
+    for(UIView *v in existing)[v removeFromSuperview];
+    for(NSUInteger i=0;i<art.count;i++){
+        UIImageView *original=art[i],*copy=[[UIImageView alloc]initWithFrame:frames[i].CGRectValue];
+        copy.image=original.image;copy.contentMode=original.contentMode;copy.tintColor=original.tintColor;copy.userInteractionEnabled=NO;copy.isAccessibilityElement=NO;
+        [surface.contentView addSubview:copy];
+    }
+    shortBadgeRefresh523++;
+}
 static void emptyPageSync513(UINavigationBar *bar,UIViewController *vc){
     BOOL shortCandidate=!emptyPageMode513(vc)&&shortChat519(vc);
     if((!emptyPageMode513(vc)&&!shortCandidate)||!bar.window||!vc.view.window||bar.window!=vc.view.window||objc_getAssociatedObject(vc,&EmptyChatLeavingKey)||objc_getAssociatedObject(vc,&EmptyPageFailedKey))return;
@@ -3170,7 +3238,10 @@ static void emptyPageSync513(UINavigationBar *bar,UIViewController *vc){
     WCGEmptyPagePair *p=objc_getAssociatedObject(vc,&EmptyPageStateKey);
     // A prepared pair already follows its incoming page. Do not recompute its
     // local position against a stationary shared bar until the push settles.
-    if(p&&incoming)return;
+    if(p&&incoming){
+        if(p.hosts.count==2&&vc.navigationItem.leftBarButtonItem==p.items.firstObject&&vc.navigationItem.rightBarButtonItem==p.items.lastObject&&p.items.firstObject.customView==p.hosts.firstObject&&p.items.lastObject.customView==p.hosts.lastObject)emptyPairRefreshBadge523(p,bar,vc);
+        return;
+    }
     if(!homeAllowed()){if(p)emptyPageRelease513(vc);objc_setAssociatedObject(vc,&EmptyPageFailedKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);return;}
     NSArray<UIBarButtonItem *> *items=emptyItems513(vc);
     if(!items.count)return;
@@ -3209,6 +3280,7 @@ static void emptyPageSync513(UINavigationBar *bar,UIViewController *vc){
         [frames addObject:[NSValue valueWithCGRect:f]];
     }
     if(p){
+        emptyPairRefreshBadge523(p,bar,vc);
         // Geometry only. Never inspect, gate or swap the private backing on scroll.
         for(NSUInteger i=0;i<2;i++){
             UIView *g=p.surfaces[i];CGRect f=frames[i].CGRectValue;
@@ -3220,18 +3292,21 @@ static void emptyPageSync513(UINavigationBar *bar,UIViewController *vc){
         return;
     }
     WCGUnreadState *badge=objc_getAssociatedObject(bar,&BadgeKey);
-    if(badge.owner==vc.navigationItem&&badge.glass.superview&&!badge.glass.hidden)return; // keep the established unread-badge path
     NSMutableArray<WCGGlassSurface *> *surfaces=[NSMutableArray arrayWithCapacity:2];
     NSMutableArray<UIView *> *icons=[NSMutableArray arrayWithCapacity:2];
     NSMutableArray<NSNumber *> *saved=[NSMutableArray arrayWithCapacity:2];
     for(NSUInteger i=0;i<2;i++){
-        UIBarButtonItem *item=items[i];UIView *h=item.customView;UIImageView *icon=nativeBackArrowIn(h);
+        UIBarButtonItem *item=items[i];UIView *h=item.customView;
+        BOOL useBadge=i==0&&emptyBadgeReady523(badge,vc,h);
+        if(i==0&&!useBadge&&badge.owner==vc.navigationItem&&badge.glass.superview==h)return;
+        UIImageView *icon=useBadge?badge.arrow:nativeBackArrowIn(h);
+        UIView *source=useBadge?badge.glass:icon;
         if(!emptyBackgroundAPI513(item)){objc_setAssociatedObject(vc,&EmptyPageFailedKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);emptyPageMisses++;traceEvent(@"empty page public background API unavailable");return;}
-        if(!icon||objc_getAssociatedObject(icon.layer,&SuppressKey))return;
+        if(!icon||objc_getAssociatedObject(source.layer,&SuppressKey))return;
         WCGGlassSurface *g=sideMakeSurface(h.bounds.size);NSUInteger budget=128;
-        if(!g||!cardRealGlass(g,0,&budget)||!sideCopyImage(g,icon,h)){objc_setAssociatedObject(vc,&EmptyPageFailedKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);emptyPageMisses++;traceEvent(@"empty page native glass or icon preparation failed");return;}
+        if(!g||!cardRealGlass(g,0,&budget)||!sideCopyImage(g,icon,h)||(useBadge&&!sideCopyImage(g,badge.display,h))){objc_setAssociatedObject(vc,&EmptyPageFailedKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);emptyPageMisses++;traceEvent(@"empty page native glass or icon preparation failed");return;}
         g.frame=frames[i].CGRectValue;g.userInteractionEnabled=NO;g.accessibilityElementsHidden=YES;
-        [surfaces addObject:g];[icons addObject:icon];[saved addObject:@(emptyBackgroundGet513(item))];
+        [surfaces addObject:g];[icons addObject:source];[saved addObject:@(emptyBackgroundGet513(item))];
     }
     p=[WCGEmptyPagePair new];p.items=items;p.hosts=@[items[0].customView,items[1].customView];p.surfaces=surfaces;p.savedBackgrounds=saved;p.icons=[NSMutableArray array];
     // Publish ownership before public setters or attaching views (layout may reenter).
@@ -3242,6 +3317,7 @@ static void emptyPageSync513(UINavigationBar *bar,UIViewController *vc){
         // Suppress only the two visual UIImageViews; MMBarButton retains original action and accessibility.
         for(UIView *icon in icons)suppress(icon,p.icons);
         emptyPageMounts++;if(incoming)emptyEarlyMounts515++;
+        if(icons.firstObject==badge.glass){shortBadgeMount523++;traceEvent(@"short pair mounted with existing unread artwork");}
         if(shortCandidate){shortPairMounts519++;if(incoming)shortEarlyMounts520++;traceEvent(incoming?@"short incoming: public background pair latched without transient backing proof":@"short nonempty chat: confirmed empty shared backing; page pair latched");}
 
         NSNumber *started=objc_getAssociatedObject(vc,&EmptyEntryStart515Key);
@@ -3419,6 +3495,17 @@ static void homeReturnPlusCache(UIViewController *home,UINavigationBar *bar){
     if(!homeAllowed())return;
     UIView *host=homeReturnPlusHost(home);
     if(!host||!isWithin(host,bar)||!sideRootFor(host,bar)||!homeReturnPlusVisible(host,bar))return;
+    // A true standalone item can keep its already warmed local glass across
+    // the push/pop. Do not wait until the destination becomes visible again.
+    if(cardKind(home)){
+        WCGCardState *state=homeState(home);homePlusSync(host,home,state);
+        WCGCardRecord *record=cardFind(state,host);
+        UIBarButtonItem *item=plusCompactItem522(host,home,homeNativePlusPlate(host));
+        if(item&&record.glass.superview==host){
+            [CATransaction begin];[CATransaction setDisableActions:YES];
+            @try{if(plusCompactAcquire523(host,home,record,item))record.glass.hidden=NO;}@finally{[CATransaction commit];}
+        }
+    }
     CGSize size=host.bounds.size;if(!sideSizeOK(size)||size.width>56||size.height>50)return;
     CGRect fr=[host convertRect:host.bounds toView:home.view];
     if(!goodRect(fr)||CGRectGetMidX(fr)<CGRectGetWidth(home.view.bounds)*.65||CGRectGetMinY(fr)<0||CGRectGetMaxY(fr)>180)return;
@@ -3483,7 +3570,6 @@ static void homeReturnPlusUpdate(WCGChatVisualHold *hold){
     // If the pull-down header owns the currently visible plus, it already
     // moves with the home page and must not be duplicated.
     BOOL hide=!homeAllowed()||homeReturnScrollPlusVisible(home);
-    BOOL realIcon=NO;
     UIView *incoming=homeReturnPlusHost(home);
     if(incoming&&bar.topItem==home.navigationItem&&isWithin(incoming,bar)){
         UIView *root=sideRootFor(incoming,bar);
@@ -3491,18 +3577,15 @@ static void homeReturnPlusUpdate(WCGChatVisualHold *hold){
         // the real button if it is outside the gated platter.
         if((!root||!objc_getAssociatedObject(root.layer,&SideGateOpacityKey))&&homeReturnPlusVisible(incoming,bar)){
             if(!cardKind(home))hide=YES;
-            else{WCGCardRecord *r=cardFind(homeState(home),incoming);
-                BOOL backup=r.glass.superview==incoming&&!r.glass.hidden&&homePlusBackingCovers(r.glass.layer,incoming);
+            // A verified merged native capsule may take over as a whole.
+            // Compact items instead wait for their own public lease.
+            else{
                 UIView *plate=homeNativePlusPlate(incoming);
-                // Only yield outside the gated root when the actual icon,
-                // position and backing are all ready.
-                realIcon=plusIconReady515(incoming)&&plusAligned516(incoming,proxy);
-                // Keep the entire page unit until real coverage and alignment.
-                // A shape-settling delay after coverage would draw two materials.
                 CGRect actual=CGRectZero,model=CGRectZero;
-                if(realIcon&&plusPresentation515(incoming,&actual,&model)&&plusRectNear515(actual,model)&&(homePlusNativeDraws(plate,incoming)||backup)){
-                    r.plusNativeGrace519=CACurrentMediaTime()+.12;plusYield519(home,proxy);plusOwnerYields519++;homePlusScheduleChecks(incoming,home,homeState(home));return;
-                }}
+                if(plate.bounds.size.width>65&&plusIconReady515(incoming)&&plusAligned516(incoming,proxy)&&plusPresentation515(incoming,&actual,&model)&&plusRectNear515(actual,model)&&homePlusNativeDraws(plate,incoming)){
+                    plusYield519(home,proxy);plusOwnerYields519++;return;
+                }
+            }
         }
     }
     // The page proxy is one visual unit until it yields in full.
@@ -3532,6 +3615,19 @@ static BOOL homeReturnPlusCommit512(UIViewController *home,UINavigationBar *bar,
             if(proxy.superview==home.view){proxy.hidden=NO;for(UIView *v in proxy.contentView.subviews)v.hidden=NO;}
             return NO;
         }
+        UIBarButtonItem *compact=grouped?nil:plusCompactItem522(host,home,plate);
+        if(compact){
+            if(record.glass.superview!=host){plusCompactWait523++;return NO;}
+            // Do not hand the proxy to a transient native backing and then
+            // acquire a different compact lease on a later layout pass.
+            // Acquire before yield, then keep the warmed material on the host.
+            if(!plusCompactAcquire523(host,home,record,compact)){
+                plusCompactWait523++;return NO;
+            }
+            [UIView performWithoutAnimation:^{record.glass.hidden=NO;plusYield519(home,proxy);}];
+            plusCompactCommits523++;plusReturnReady++;plusOwnerYields519++;plusHostCommits520++;
+            traceEvent(@"plus compact commit: public lease before proxy yield");return YES;
+        }
         // This function runs after the hold is detached. The true destination
         // item is already committed; its real icon is the only icon from now
         // on. A warmed host glass bridges missing native backing in the same
@@ -3544,7 +3640,7 @@ static BOOL homeReturnPlusCommit512(UIViewController *home,UINavigationBar *bar,
             }];
             plusReturnReady++;plusOwnerYields519++;plusHostCommits520++;
             homePlusScheduleChecks(host,home,state);
-            traceEvent(native?@"plus real host committed: native backing":@"plus real host committed: warm host bridge");return YES;
+            traceEvent([NSString stringWithFormat:@"plus noncompact commit: native=%d merged=%d items=%lu plateWidth=%.1f",native,grouped,(unsigned long)home.navigationItem.rightBarButtonItems.count,plate.bounds.size.width]);return YES;
         }
         // No verified material on the real host: retain the old bounded
         // fallback only until the real host can be safely prepared.
@@ -4200,7 +4296,7 @@ static void numberProtect(UIView *v,UINavigationBar *bar,BOOL refresh) {
         if(target)hideExactNumber(v,target);
         // When count becomes available, mount/update synchronously. If the
         // replacement cannot be created, the entry watchdog restores native.
-        if(refresh&&current&&!departing&&!busy&&!badgeBusy)badgeRefresh(bar,vc);
+        if(refresh&&current&&!departing&&!busy&&!badgeBusy){badgeRefresh(bar,vc);steadySchedule512(bar);}
         else if(refresh&&!busy&&!departing&&foldPage(vc,bar,nil))apply(bar,vc);
     }@catch(NSException *e){NSLog(@"[WCDChatGlassFix] native badge exception %@",e.name);}
     @finally{[CATransaction commit];badgeNumberBusy=NO;}
