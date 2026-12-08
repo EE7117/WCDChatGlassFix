@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.5.20: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.5.21: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -25,7 +25,7 @@ static void (*originalDidAppear)(UIViewController *,SEL,BOOL);
 static void (*originalBackItemLayout)(UIView *,SEL);
 static char BadgeDepartureKey, BadgeEntryKey;
 static char SideGateOpacityKey, SideGateHiddenKey;
-// 0.5.20: empty chat owns its visual pair on the page, never a private backing layer.
+// 0.5.21: empty chat owns its visual pair on the page, never a private backing layer.
 static char EmptyPageStateKey, EmptyChatLeavingKey, EmptyPageFailedKey;
 static NSUInteger emptyPageMounts,emptyPageReleases,emptyPageMisses,emptyPageBypasses,emptyPageGeometryUpdates,emptyPagePublicHides,steadyMergedYields,steadyDeferredRuns,plusReturnReady,plusReturnDeferred,plusReturnTimeouts;
 static void (*originalChatDidDisappear513)(UIViewController *,SEL,BOOL);
@@ -205,7 +205,7 @@ static NSUInteger foldReturnCaches,foldReturnPrepares,foldReturnHandoffs,foldRet
 static NSUInteger sideActiveCount(UINavigationBar *bar);
 static char TitleStableRectKey, MainTitleCacheKey;
 static __thread BOOL visualFinishing;
-// 0.5.20: layout is an observer, never a transition owner. Prevent
+// 0.5.21: layout is an observer, never a transition owner. Prevent
 // reentrant patch work if our own view changes synchronously trigger layout.
 static __thread BOOL visualBarLayout518;
 static NSUInteger visualNestedLayouts518, visualRegisterRetries518;
@@ -2103,7 +2103,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     UINavigationBar *bar=vc.navigationController.navigationBar;
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.5.20 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.5.21 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     [out appendFormat:@"diagWindowMode=1 mounts=%lu reattaches=%lu exports=%lu fallback=%lu\n",(unsigned long)diagMounts,(unsigned long)diagReattaches,(unsigned long)diagExports,(unsigned long)diagResolveFallbacks];
     [out appendFormat:@"diagnosticPage=%@ sideCopies=SHARED_GATE traceID=%lu samples=%lu slowGaps=%lu maxGapMs=%lu\n",isChat(vc)?@"chat":(mainPageKind(vc)>0?@"main":@"window"),(unsigned long)wcgTraceID,(unsigned long)wcgTraceSamples,(unsigned long)wcgTraceSlow,(unsigned long)wcgTraceMaxGap];
     [out appendFormat:@"homeTitleHostMounts=%lu homeScrollMounts=%lu homeTitleOpacitySyncs=%lu rightEntryStarts=%lu rightEntryHits=%lu rightEntryClamps=%lu rightEntryAnimDrops=%lu rightEntryEnds=%lu rightEntryPeak=%.2fx%.2f\n",(unsigned long)homeTitleHostMounts,(unsigned long)homeScrollMounts,(unsigned long)homeTitleOpacitySyncs,(unsigned long)rightEntryStarts,(unsigned long)rightEntryHits,(unsigned long)rightEntryClamps,(unsigned long)rightEntryAnimDrops,(unsigned long)rightEntryEnds,rightEntryPeakWidth,rightEntryPeakHeight];
@@ -3365,6 +3365,9 @@ static void homeReturnPlusCache(UIViewController *home,UINavigationBar *bar){
     objc_setAssociatedObject(home,&HomeReturnPlusKey,proxy,OBJC_ASSOCIATION_RETAIN_NONATOMIC);homePlusReturnCaches++;
 }
 // Actual presentation geometry is used only for the during-pop early yield.
+static BOOL plusRectNear515(CGRect a,CGRect b){
+    return goodRect(a)&&goodRect(b)&&fabs(a.origin.x-b.origin.x)<=1.5&&fabs(a.origin.y-b.origin.y)<=1.5&&fabs(a.size.width-b.size.width)<=1.5&&fabs(a.size.height-b.size.height)<=1.5;
+}
 static BOOL plusPresentation515(UIView *v,CGRect *actual,CGRect *model){
     if(!v.window)return NO;
     CALayer *root=v.window.layer,*p=(CALayer *)v.layer.presentationLayer,*w=(CALayer *)root.presentationLayer;
