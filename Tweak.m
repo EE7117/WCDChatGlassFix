@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.5.8: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.5.9: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -1582,7 +1582,7 @@ static void diagWalk(UIView *v, UIWindow *win, CGRect area, NSMutableString *out
     if(v.hidden||v.alpha<.02)return;
     for(UIView *sub in [v.subviews copy])diagWalk(sub,win,area,out,depth+1,count,ident);
 }
-// 0.5.8: home search and plus only. Native UIGlassEffect; no session card rendering.
+// 0.5.9: home search and plus only. Native UIGlassEffect; no session card rendering.
 static const NSInteger CardTag=0x57434748;
 static char CardStateKey,CardScrollOwnerKey;
 static __weak UIViewController *cardActivePage;
@@ -1590,6 +1590,7 @@ static __weak UIViewController *cardPendingPage;
 static BOOL cardBusy,cardQueued;
 static NSUInteger homeSearchFastSkips,homeSearchHeaderChanges,homePlusNativeHandoffs,sideWideHostCopies;
 static NSUInteger homePlusCoverageMisses,homePlusFollowups,homePlusPlateChanges;
+static NSUInteger homePlusScrollMounts,homePlusNavMounts,homeAppearPrimes,homeSearchEarlyMounts;
 static BOOL homeAllowed(void);
 @interface WCGCardRecord : NSObject
 @property(nonatomic,weak) UIView *host;
@@ -1600,6 +1601,7 @@ static BOOL homeAllowed(void);
 @property(nonatomic) BOOL searchSibling;
 @property(nonatomic,weak) UIView *searchOwner;
 @property(nonatomic) NSInteger homeRole; // 1 search, 2 plus
+@property(nonatomic) BOOL plusScroll;
 @end
 @implementation WCGCardRecord
 @end
@@ -1609,6 +1611,8 @@ static BOOL homeAllowed(void);
 @property(nonatomic,weak) UIView *homeSearch;
 @property(nonatomic,weak) UIView *searchPlate;
 @property(nonatomic,weak) UIView *plusHost;
+@property(nonatomic,weak) UIView *scrollPlusHost;
+@property(nonatomic) NSUInteger appearToken;
 @property(nonatomic,weak) UIView *plusPlate;
 @property(nonatomic) BOOL plusCheckPending;
 @property(nonatomic) NSUInteger plusCheckToken;
@@ -1679,7 +1683,7 @@ static void cardRestoreRecord(WCGCardRecord *r){
 }
 static void cardClear(UIViewController *vc){
     WCGCardState *s=objc_getAssociatedObject(vc,&CardStateKey);NSInteger k=cardKind(vc);
-    if(!s.records.count)return;s.plusCheckToken++;s.plusCheckPending=NO;s.plusHost=nil;s.plusPlate=nil;BOOL prior=cardBusy;cardBusy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
+    if(!s.records.count)return;s.plusCheckToken++;s.plusCheckPending=NO;s.plusHost=nil;s.scrollPlusHost=nil;s.plusPlate=nil;s.appearToken++;BOOL prior=cardBusy;cardBusy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
     @try{for(WCGCardRecord *r in [s.records copy]){cardRestoreRecord(r);if(k)cardRestoreCount[k]++;}[s.records removeAllObjects];}
     @finally{[CATransaction commit];cardBusy=prior;}
 }
@@ -1704,7 +1708,12 @@ static void homeLocate(UIView *v,UIView *root,NSMutableArray<UIView *> *tables,N
 static UIView *homeFindSearchPlate(UIView *v,UIView *root,NSUInteger depth,NSUInteger *budget){
     if(!v||!*budget||depth>10||v.hidden||(v.alpha<.03&&!objc_getAssociatedObject(v.layer,&SuppressKey))||cardOwned(v))return nil;--*budget;
     CGSize z=v.bounds.size;
-    if(v.class==UIView.class&&v.layer.cornerRadius>=12&&z.height>=28&&z.height<=65&&z.width>=root.bounds.size.width*.70 )return v;
+    if(v.class==UIView.class&&z.height>=28&&z.height<=65&&root.bounds.size.width>=200&&z.width>=root.bounds.size.width*.70){
+        if(v.layer.cornerRadius>=12)return v;
+        // Cold layout: the known decorative first child of the search stack may
+        // receive its radius after sizing. No content/controls are suppressed.
+        if([v.superview isKindOfClass:UIStackView.class]&&v.superview.subviews.firstObject==v&&v.subviews.count==0&&v.layer.backgroundColor&&CGColorGetAlpha(v.layer.backgroundColor)>.005&&CGColorGetAlpha(v.layer.backgroundColor)<.35)return v;
+    }
     if([v isKindOfClass:UILabel.class]||[v isKindOfClass:UIImageView.class]||([v isKindOfClass:UIControl.class]&&depth>0))return nil;
     for(UIView *c in v.subviews){UIView *found=homeFindSearchPlate(c,root,depth+1,budget);if(found)return found;}
     return nil;
@@ -1779,7 +1788,7 @@ static void homeSearchUpdate(UIView *search,UIViewController *vc,WCGCardState *s
         r=[WCGCardRecord new];r.host=plate;r.searchOwner=search;r.glass=g;r.searchSibling=YES;r.homeRole=1;r.radius=frame.size.height/2;
         g.tag=CardTag;g.userInteractionEnabled=NO;g.accessibilityElementsHidden=YES;g.frame=frame;g.backgroundColor=UIColor.clearColor;
         [search insertSubview:g atIndex:0];if(g.superview!=search)return;
-        [s.records addObject:r];cardMounted[1]++;if(native)cardNative[1]++;else cardSystem[1]++;homeSearchTranslucentHits++;
+        [s.records addObject:r];cardMounted[1]++;if(native)cardNative[1]++;else cardSystem[1]++;homeSearchTranslucentHits++;if(UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||!search.window)homeSearchEarlyMounts++;
     }else if(r.glass.superview!=search){[search insertSubview:r.glass atIndex:0];}
     else homeSearchReuses++;
     if(!CGRectEqualToRect(r.glass.frame,frame))r.glass.frame=frame;
@@ -1838,15 +1847,29 @@ static BOOL homePlusNativeDraws(UIView *plate,UIView *host){
     }
     return NO;
 }
-static BOOL homePlusIsCurrent(UIView *host,UIViewController *vc){
-    UINavigationController *nav=vc.navigationController;UINavigationBar *bar=nav.navigationBar;
-    if(!host.window||!bar||nav.topViewController!=vc||bar.topItem!=vc.navigationItem||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey))return NO;
-    if(!isWithin(host,bar))return NO;
-    if(vc.navigationItem.rightBarButtonItem.customView==host)return YES;
-    for(UIBarButtonItem *item in vc.navigationItem.rightBarButtonItems)if(item.customView==host)return YES;
-    // Some builds wrap the exact named button inside the current custom view.
+// Two real WeChat plus buttons: the nav item and the page-owned pull-down header.
+// Never attach to a chat bar item or to arbitrary buttons inside conversation cells.
+static BOOL homePlusIsScroll(UIView *host,UIViewController *vc){
+    if(!host||!vc.isViewLoaded||!isWithin(host,vc.view))return NO;
+    for(UIView *p=host.superview;p&&p!=vc.view;p=p.superview){
+        if(named(p,@"WAMainFrameTaskBarCloseArea"))return YES;
+        if(cardIsCell(p))return NO;
+    }return NO;
+}
+static BOOL homePlusIsItem(UIView *host,UIViewController *vc){
+    if(!host||!vc)return NO;
+    if(isWithin(host,vc.navigationItem.rightBarButtonItem.customView))return YES;
     for(UIBarButtonItem *item in vc.navigationItem.rightBarButtonItems)if(isWithin(host,item.customView))return YES;
-    return isWithin(host,vc.navigationItem.rightBarButtonItem.customView);
+    return NO;
+}
+static BOOL homePlusIsCurrent(UIView *host,UIViewController *vc){
+    if(!host||!vc||!cardKind(vc)||!named(host,@"NewMainFrameRightTopMenuBtn"))return NO;
+    if(homePlusIsScroll(host,vc))return YES; // ancestor controls its own visibility/scroll animation
+    UINavigationController *nav=vc.navigationController;UINavigationBar *bar=nav.navigationBar;
+    if(!homePlusIsItem(host,vc))return NO;
+    // A detached, still-owned custom view is safe to prewarm before return.
+    if(!host.window&&!isWithin(host,bar))return YES;
+    return bar&&nav.topViewController==vc&&bar.topItem==vc.navigationItem&&isWithin(host,bar)&&!objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
 }
 static void homePlusSync(UIView *host,UIViewController *vc,WCGCardState *s);
 static void homePlusScheduleChecks(UIView *host,UIViewController *vc,WCGCardState *s){
@@ -1868,30 +1891,34 @@ static void homePlusScheduleChecks(UIView *host,UIViewController *vc,WCGCardStat
 }
 static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){
     if(!host||!vc||!s||!homeAllowed()||!named(host,@"NewMainFrameRightTopMenuBtn")||!homePlusIsCurrent(host,vc))return;
-    homeBind(host,vc);BOOL ownerChanged=s.plusHost!=host;
-    if(ownerChanged){s.plusCheckToken++;s.plusCheckPending=NO;s.plusHost=host;s.plusPlate=nil;}
+    homeBind(host,vc);BOOL scroll=homePlusIsScroll(host,vc);
+    BOOL ownerChanged=(scroll?s.scrollPlusHost:s.plusHost)!=host;
+    if(scroll)s.scrollPlusHost=host;
+    else if(ownerChanged){s.plusCheckToken++;s.plusCheckPending=NO;s.plusHost=host;s.plusPlate=nil;}
     CGSize z=host.bounds.size;
     if(z.width<36||z.width>64||z.height<32||z.height>60)return;
-    WCGCardRecord *r=cardFind(s,host);UIView *plate=homeNativePlusPlate(host);
-    BOOL plateChanged=s.plusPlate!=plate;s.plusPlate=plate;if(plateChanged)homePlusPlateChanges++;
-    BOOL nativeDraws=homePlusNativeDraws(plate,host);
+    WCGCardRecord *r=cardFind(s,host);UIView *plate=scroll?nil:homeNativePlusPlate(host);
+    BOOL plateChanged=!scroll&&s.plusPlate!=plate;if(!scroll)s.plusPlate=plate;if(plateChanged)homePlusPlateChanges++;
+    // The scrolling header has no UIKit platter. Its own verified glass is
+    // continuously visible whenever its native host is visible.
+    BOOL nativeDraws=!scroll&&homePlusNativeDraws(plate,host);
     // Prewarm even if UIKit is drawing now; never allocate a replacement at
     // the instant its shared platter disappears. Keep only one backup.
     BOOL mounted=NO;
     if(!r){NSUInteger budget=90;if(cardExistingGlass(host,0,&budget))return;
         BOOL native=NO;UIView *g=cardNewSurface((CGRect){CGPointZero,z},MIN(z.width,z.height)/2,&native);if(!g)return;
-        r=[WCGCardRecord new];r.host=host;r.glass=g;r.homeRole=2;r.radius=MIN(z.width,z.height)/2;
+        r=[WCGCardRecord new];r.host=host;r.glass=g;r.homeRole=2;r.plusScroll=scroll;r.radius=MIN(z.width,z.height)/2;
         g.tag=CardTag;g.userInteractionEnabled=NO;g.accessibilityElementsHidden=YES;g.backgroundColor=UIColor.clearColor;g.frame=host.bounds;
         g.hidden=nativeDraws;g.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
         [host insertSubview:g atIndex:0];if(g.superview!=host)return;
-        [s.records addObject:r];cardMounted[1]++;if(native)cardNative[1]++;else cardSystem[1]++;homePlusMounts++;mounted=YES;
+        [s.records addObject:r];cardMounted[1]++;if(native)cardNative[1]++;else cardSystem[1]++;homePlusMounts++;if(scroll)homePlusScrollMounts++;else homePlusNavMounts++;mounted=YES;
     }else if(r.glass.superview!=host)[host insertSubview:r.glass atIndex:0];
     if(!CGRectEqualToRect(r.glass.frame,host.bounds))r.glass.frame=host.bounds;
     BOOL changed=r.glass.hidden!=nativeDraws;
     if(changed){r.glass.hidden=nativeDraws;homePlusNativeHandoffs++;}
     if(nativeDraws)homePlusNativeKeeps++;else if(plate)homePlusCoverageMisses++;
-    for(WCGCardRecord *other in [s.records copy])if(other!=r&&other.homeRole==2)homeDrop(s,other);
-    if(changed||mounted||ownerChanged||plateChanged)homePlusScheduleChecks(host,vc,s);
+    for(WCGCardRecord *other in [s.records copy])if(other!=r&&other.homeRole==2&&other.plusScroll==scroll)homeDrop(s,other);
+    if(!scroll&&(changed||mounted||ownerChanged||plateChanged))homePlusScheduleChecks(host,vc,s);
 }
 static void homePlusSync(UIView *host,UIViewController *vc,WCGCardState *s){
     if(cardBusy||!NSThread.isMainThread||!homePlusIsCurrent(host,vc))return;
@@ -1905,12 +1932,13 @@ static void homePrimePlus(UIView *v,UIViewController *vc,WCGCardState *s,NSUInte
     if(cardIsCell(v)||[v isKindOfClass:UIImageView.class]||[v isKindOfClass:UILabel.class]||[v isKindOfClass:UIVisualEffectView.class])return;
     for(UIView *c in v.subviews)homePrimePlus(c,vc,s,depth+1,budget);
 }
-static void cardUpdate(UIViewController *vc){
-    if(!cardKind(vc)||cardBusy||!cardVisiblePage(vc)||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return;
+static void cardPrepare(UIViewController *vc,BOOL early){
+    if(!cardKind(vc)||cardBusy||!vc.isViewLoaded||UIApplication.sharedApplication.applicationState==UIApplicationStateBackground)return;
+    if(!early&&!cardVisiblePage(vc))return;
     if(!homeAllowed()){cardClear(vc);return;}
-    if(cardActivePage&&cardActivePage!=vc)cardClear(cardActivePage);cardActivePage=vc;
+    if(cardVisiblePage(vc)){if(cardActivePage&&cardActivePage!=vc)cardClear(cardActivePage);cardActivePage=vc;}
     WCGCardState *s=homeState(vc);if(!s)return;
-    CFTimeInterval now=CACurrentMediaTime();if(s.lastUpdate>0&&now-s.lastUpdate<.075)return;s.lastUpdate=now;
+    CFTimeInterval now=CACurrentMediaTime();if(!early&&s.lastUpdate>0&&now-s.lastUpdate<.075)return;s.lastUpdate=now;
     cardBusy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
     @try{
         UIView *root=vc.view;UITableView *table=s.homeTable;UIView *search=s.homeSearch;
@@ -1918,7 +1946,7 @@ static void cardUpdate(UIViewController *vc){
         // scan on scrolling. Re-discover only if the view identity changes.
         BOOL missingTable=!table||!isWithin(table,root);
         BOOL missingSearch=!search||!isWithin(search,root)||(table.tableHeaderView&&!isWithin(search,table.tableHeaderView));
-        if((missingTable||missingSearch)&&now-s.lastLocate>=.20){s.lastLocate=now;
+        if((missingTable||missingSearch)&&(early||now-s.lastLocate>=.20)){s.lastLocate=now;
             NSMutableArray<UIView *> *tables=[NSMutableArray array],*searches=[NSMutableArray array];NSUInteger budget=650;
             homeLocate(root,root,tables,searches,&budget,0);cardScans[1]++;homeTablesSeen+=tables.count;homeSearchBarsSeen+=searches.count;
             UITableView *foundTable=(UITableView *)tables.firstObject;if(foundTable||missingTable)table=foundTable;
@@ -1928,12 +1956,38 @@ static void cardUpdate(UIViewController *vc){
             if(table)homeBind(table,vc);
         }
         if(search)homeSearchUpdate(search,vc,s);
+        if(s.scrollPlusHost&&homePlusIsScroll(s.scrollPlusHost,vc))homePlusUpdate(s.scrollPlusHost,vc,s);
+        else if(table){
+            // The taskbar is a direct table child in the current WeChat build.
+            for(UIView *child in table.subviews)if(named(child,@"WAMainFrameTopHeaderView")){NSUInteger b=260;homePrimePlus(child,vc,s,0,&b);break;}
+        }
         UINavigationBar *bar=vc.navigationController.navigationBar;
         if(s.plusHost&&homePlusIsCurrent(s.plusHost,vc))homePlusUpdate(s.plusHost,vc,s);
-        else if(bar){NSUInteger plusBudget=240;homePrimePlus(bar,vc,s,0,&plusBudget);}
-        for(WCGCardRecord *r in [s.records copy])if(!r.host||(!isWithin(r.host,root)&&!(r.homeRole==2&&isWithin(r.host,vc.navigationController.navigationBar))))homeDrop(s,r);
+        else if(bar){
+            // Prefer the navigation item's exact custom view to scanning UIKit.
+            for(UIBarButtonItem *item in vc.navigationItem.rightBarButtonItems){NSUInteger b=40;homePrimePlus(item.customView,vc,s,0,&b);}
+            if(!s.plusHost||!homePlusIsCurrent(s.plusHost,vc)){NSUInteger plusBudget=240;homePrimePlus(bar,vc,s,0,&plusBudget);}
+        }
+        for(WCGCardRecord *r in [s.records copy])if(!r.host||(!isWithin(r.host,root)&&!(r.homeRole==2&&(isWithin(r.host,bar)||homePlusIsItem(r.host,vc)))))homeDrop(s,r);
     }@catch(__unused NSException *e){cardClear(vc);}
     @finally{[CATransaction commit];cardBusy=NO;}
+}
+static void cardUpdate(UIViewController *vc){cardPrepare(vc,NO);}
+// Finite lifecycle priming; no polling. Retry only on the first appearance
+// or return, while WeChat builds the header and UIKit swaps nav items.
+static void homeAppearPrime(UIViewController *vc){
+    if(!vc||!vc.isViewLoaded||!cardKind(vc))return;
+    WCGCardState *s=homeState(vc);if(!s)return;
+    homeAppearPrimes++;NSUInteger token=++s.appearToken;
+    cardPrepare(vc,YES);
+    if(s.homeSearch&&!s.searchPlate&&!cardBusy){[s.homeSearch layoutIfNeeded];cardPrepare(vc,YES);}
+    __weak UIViewController *weak=vc;__weak WCGCardState *weakState=s;
+    const NSTimeInterval delays[]={0,.035,.12,.28};
+    for(NSUInteger i=0;i<4;i++)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delays[i]*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        UIViewController *page=weak;WCGCardState *state=weakState;
+        if(!page||!state||state.appearToken!=token||!cardVisiblePage(page))return;
+        cardPrepare(page,YES);
+    });
 }
 static void cardSchedule(UIViewController *vc){
     if(!cardKind(vc)||cardBusy||!cardVisiblePage(vc))return;
@@ -1952,9 +2006,19 @@ static void cardPendingTick(UIViewController *vc){
 static NSMutableDictionary<NSString *,NSValue *> *cardLayoutIMPs;
 static void homeComponentLayout(UIView *v,NSString *name){
     if(cardBusy||!NSThread.isMainThread)return;
-    UIViewController *vc=homeOwner(v);if(!vc||!vc.isViewLoaded||!cardKind(vc))return;
+    UIViewController *vc=homeOwner(v);
+    if(!vc&&[name isEqualToString:@"NewMainFrameRightTopMenuBtn"]){
+        for(UIView *p=v.superview;p;p=p.superview)if([p isKindOfClass:UINavigationBar.class]){vc=navForBar((UINavigationBar *)p).topViewController;break;}
+    }
+    if(!vc||!vc.isViewLoaded||!cardKind(vc))return;
     if(!homeAllowed()){if(cardActivePage==vc)cardClear(vc);return;}
-    if([name isEqualToString:@"MainFrameTableView"]){if(cardVisiblePage(vc)){WCGCardState *s=homeState(vc);s.homeTable=(UITableView *)v;homeBind(v,vc);if(s.plusHost)homePlusSync(s.plusHost,vc,s);cardUpdate(vc);}return;}
+    if([name isEqualToString:@"MainFrameTableView"]){
+        if(isWithin(v,vc.view)){WCGCardState *s=homeState(vc);s.homeTable=(UITableView *)v;homeBind(v,vc);
+            if(s.plusHost)homePlusSync(s.plusHost,vc,s);
+            if(s.scrollPlusHost)homePlusSync(s.scrollPlusHost,vc,s);
+            if((!s.homeSearch||!s.searchPlate)&&(!s.lastUpdate||CACurrentMediaTime()-s.lastUpdate>=.05))cardPrepare(vc,YES);else cardUpdate(vc);
+        }return;
+    }
     WCGCardState *s=homeState(vc);if(!s)return;
     if(!isWithin(v,vc.view)&&!isWithin(v,vc.navigationController.navigationBar))return;
     if(cardVisiblePage(vc))cardActivePage=vc;
@@ -1968,7 +2032,7 @@ static void cardInstallHooks(void){
     if(!cardLayoutIMPs)cardLayoutIMPs=[NSMutableDictionary new];
     for(NSString *name in @[@"MainFrameTableView",@"WCSearchBar",@"NewMainFrameRightTopMenuBtn"]){
         Class cls=NSClassFromString(name);if(!cls)continue;
-        NSArray *selectors=([name isEqualToString:@"WCSearchBar"]||[name isEqualToString:@"NewMainFrameRightTopMenuBtn"])?@[@"layoutSubviews",@"didMoveToWindow"]:@[@"layoutSubviews"];
+        NSArray *selectors=([name isEqualToString:@"WCSearchBar"]||[name isEqualToString:@"NewMainFrameRightTopMenuBtn"])?@[@"layoutSubviews",@"didMoveToWindow",@"didMoveToSuperview"]:@[@"layoutSubviews",@"didMoveToWindow"];
         for(NSString *selName in selectors){NSString *key=[NSString stringWithFormat:@"%@/%@",name,selName];if(cardLayoutIMPs[key])continue;
             SEL sel=NSSelectorFromString(selName);Method m=class_getInstanceMethod(cls,sel);if(!m||method_getNumberOfArguments(m)!=2)continue;char ret[8]={0};method_getReturnType(m,ret,sizeof(ret));if(strcmp(ret,"v"))continue;
             IMP prior=method_getImplementation(m);IMP rep=imp_implementationWithBlock(^(UIView *v){((void(*)(id,SEL))prior)(v,sel);homeComponentLayout(v,name);});
@@ -1981,7 +2045,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     UINavigationBar *bar=vc.navigationController.navigationBar;
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.5.8 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.5.9 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     [out appendFormat:@"diagWindowMode=1 mounts=%lu reattaches=%lu exports=%lu fallback=%lu\n",(unsigned long)diagMounts,(unsigned long)diagReattaches,(unsigned long)diagExports,(unsigned long)diagResolveFallbacks];
     [out appendFormat:@"diagnosticPage=%@ sideCopies=SHARED_GATE traceID=%lu samples=%lu slowGaps=%lu maxGapMs=%lu\n",isChat(vc)?@"chat":(mainPageKind(vc)>0?@"main":@"window"),(unsigned long)wcgTraceID,(unsigned long)wcgTraceSamples,(unsigned long)wcgTraceSlow,(unsigned long)wcgTraceMaxGap];
     [out appendFormat:@"homeTitleHostMounts=%lu homeScrollMounts=%lu homeTitleOpacitySyncs=%lu rightEntryStarts=%lu rightEntryHits=%lu rightEntryClamps=%lu rightEntryAnimDrops=%lu rightEntryEnds=%lu rightEntryPeak=%.2fx%.2f\n",(unsigned long)homeTitleHostMounts,(unsigned long)homeScrollMounts,(unsigned long)homeTitleOpacitySyncs,(unsigned long)rightEntryStarts,(unsigned long)rightEntryHits,(unsigned long)rightEntryClamps,(unsigned long)rightEntryAnimDrops,(unsigned long)rightEntryEnds,rightEntryPeakWidth,rightEntryPeakHeight];
@@ -1994,6 +2058,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"homeTablesSeen=%lu homeSearchBarsSeen=%lu homeSearchPlatesSeen=%lu homeSearchMountFails=%lu foldNativeKeeps=%lu\n",(unsigned long)homeTablesSeen,(unsigned long)homeSearchBarsSeen,(unsigned long)homeSearchPlatesSeen,(unsigned long)homeSearchMountFails,(unsigned long)foldNativeKeeps];
     [out appendFormat:@"homeSearchTranslucentHits=%lu foldSteadyMounts=%lu foldSteadyReleases=%lu foldSteadyMisses=%lu\n",(unsigned long)homeSearchTranslucentHits,(unsigned long)foldSteadyMounts,(unsigned long)foldSteadyReleases,(unsigned long)foldSteadyMisses];
     [out appendFormat:@"homeSearchReuses=%lu homeSearchRepaints=%lu homePlusMounts=%lu homePlusNativeKeeps=%lu\n",(unsigned long)homeSearchReuses,(unsigned long)homeSearchRepaints,(unsigned long)homePlusMounts,(unsigned long)homePlusNativeKeeps];
+    [out appendFormat:@"homePlusScrollMounts=%lu homePlusNavMounts=%lu homeAppearPrimes=%lu homeSearchEarlyMounts=%lu\n",(unsigned long)homePlusScrollMounts,(unsigned long)homePlusNavMounts,(unsigned long)homeAppearPrimes,(unsigned long)homeSearchEarlyMounts];
     [out appendFormat:@"homeSearchFastSkips=%lu homeSearchHeaderChanges=%lu homePlusNativeHandoffs=%lu homePlusCoverageMisses=%lu homePlusFollowups=%lu homePlusPlateChanges=%lu sideWideHostCopies=%lu\n",(unsigned long)homeSearchFastSkips,(unsigned long)homeSearchHeaderChanges,(unsigned long)homePlusNativeHandoffs,(unsigned long)homePlusCoverageMisses,(unsigned long)homePlusFollowups,(unsigned long)homePlusPlateChanges,(unsigned long)sideWideHostCopies];
     [out appendFormat:@"cardActive=%lu cardKind=%ld\n",(unsigned long)cards.records.count,(long)cardKind(vc)];
     if(!cards&&cardActivePage){cards=objc_getAssociatedObject(cardActivePage,&CardStateKey);[out appendFormat:@"cardOwner=%@ activeRecords=%lu\n",NSStringFromClass(cardActivePage.class),(unsigned long)cards.records.count];}
@@ -3021,6 +3086,7 @@ static void visualHoldFinish(WCGChatVisualHold *hold,BOOL cancelled){
                 if(dest&&b&&navForBar(b).topViewController==dest&&b.topItem==dest.navigationItem&&!objc_getAssociatedObject(b,&ChatVisualHoldBarKey))apply(b,dest);
             });
         }
+        if(!stayed&&cardKind(top))homeAppearPrime(top);
         [bar setNeedsLayout];
     }];}@finally{[CATransaction commit];visualFinishing=NO;traceSlow(@"holdFinish",finishStart);traceFinish(stayed);dispatch_async(dispatch_get_main_queue(),^{diagTick();});}
 }
@@ -3151,6 +3217,7 @@ static void barLayout(UINavigationBar *self, SEL cmd) {
     if(nav&&cardKind(nav.topViewController)){
         UIViewController *page=nav.topViewController;WCGCardState *state=homeState(page);
         if(state.plusHost)homePlusSync(state.plusHost,page,state);
+        if(state.scrollPlusHost)homePlusSync(state.scrollPlusHost,page,state);
         cardSchedule(page);
     }
 }
@@ -3170,7 +3237,7 @@ static BOOL install(Class cls, SEL sel, IMP replacement, IMP *original) {
 }
 static void mainLayoutAfter(UIViewController *self) {
     if(mainPageKind(self)>0)pinInstallDiagnostic(self);
-    if(cardKind(self))cardUpdate(self);
+    if(cardKind(self)){WCGCardState *state=homeState(self);if((!state.homeSearch||!state.searchPlate)&&(!state.lastUpdate||CACurrentMediaTime()-state.lastUpdate>=.05))cardPrepare(self,YES);else cardUpdate(self);}
     if(named(self,@"ChatBoxSessionListViewController")){if(self.navigationController.topViewController==self)apply(self.navigationController.navigationBar,self);return;}
     if(cardKind(self)==5)return;
     if (!isMainPage(self)) {clearMainRootGlass(self);if(mainPageKind(self)==4&&self.navigationController.topViewController==self)apply(self.navigationController.navigationBar,self);return;}
@@ -3509,6 +3576,13 @@ static void foldDidAppear55(UIViewController *vc,SEL cmd,BOOL animated){
     refresh();dispatch_async(dispatch_get_main_queue(),refresh);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.25*NSEC_PER_SEC)),dispatch_get_main_queue(),refresh);
 }
+static void (*originalHomeWillAppear59)(UIViewController *,SEL,BOOL),(*originalHomeDidAppear59)(UIViewController *,SEL,BOOL);
+static void homeWillAppear59(UIViewController *vc,SEL cmd,BOOL animated){
+    originalHomeWillAppear59(vc,cmd,animated);homeAppearPrime(vc);
+}
+static void homeDidAppear59(UIViewController *vc,SEL cmd,BOOL animated){
+    originalHomeDidAppear59(vc,cmd,animated);homeAppearPrime(vc);
+}
 static void installSpecialHooks(void) {
     if(!originalOpacity){Method m=class_getInstanceMethod(CALayer.class,@selector(setOpacity:));if(m){originalOpacity=(void (*)(CALayer *,SEL,float))method_getImplementation(m);method_setImplementation(m,(IMP)layerOpacity);}}
     if(!originalAnimation){Method m=class_getInstanceMethod(CALayer.class,@selector(addAnimation:forKey:));if(m){originalAnimation=(void (*)(CALayer *,SEL,CAAnimation *,NSString *))method_getImplementation(m);method_setImplementation(m,(IMP)layerAnimation);}}
@@ -3534,6 +3608,9 @@ static void setup(void) {
     installSpecialHooks();
     installNumberHooks();
     cardInstallHooks();
+    Class homeClass=NSClassFromString(@"NewMainFrameViewController")?:NSClassFromString(@"MainFrameViewController");
+    badgeInstallLife(homeClass,@selector(viewWillAppear:),(IMP)homeWillAppear59,(IMP *)&originalHomeWillAppear59);
+    badgeInstallLife(homeClass,@selector(viewDidAppear:),(IMP)homeDidAppear59,(IMP *)&originalHomeDidAppear59);
     Class mf=NSClassFromString(@"MFTitleView");
     install(mf,@selector(layoutSubviews),(IMP)mfTitleLayout,(IMP *)&originalMFTitleLayout);
     install(mf,@selector(didMoveToWindow),(IMP)mfTitleWindow,(IMP *)&originalMFTitleWindow);
