@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.5.15: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.5.16: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -25,13 +25,14 @@ static void (*originalDidAppear)(UIViewController *,SEL,BOOL);
 static void (*originalBackItemLayout)(UIView *,SEL);
 static char BadgeDepartureKey, BadgeEntryKey;
 static char SideGateOpacityKey, SideGateHiddenKey;
-// 0.5.15: empty chat owns its visual pair on the page, never a private backing layer.
+// 0.5.16: empty chat owns its visual pair on the page, never a private backing layer.
 static char EmptyPageStateKey, EmptyChatLeavingKey, EmptyPageFailedKey;
 static NSUInteger emptyPageMounts,emptyPageReleases,emptyPageMisses,emptyPageBypasses,emptyPageGeometryUpdates,emptyPagePublicHides,steadyMergedYields,steadyDeferredRuns,plusReturnReady,plusReturnDeferred,plusReturnTimeouts;
 static void (*originalChatDidDisappear513)(UIViewController *,SEL,BOOL);
 static char EmptyEntryStart515Key, PlusReturnSample515Key;
 static NSUInteger emptyEarlyMounts515,emptyEntryPrimes515,plusUnsettled515,plusReuse515;
 static CFTimeInterval emptyLastMountMs515;
+static NSUInteger emptyHoldStarts516,emptyHoldTitleMoves516,emptyHoldCancels516,emptyHoldFinishes516,plusPromotions516,plusAlignedWaits516;
 
 // 0.4.28: home title follows its actual native title host; right entry guard is
 // independent of the existing outgoing shared-platter gate.
@@ -2057,7 +2058,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     UINavigationBar *bar=vc.navigationController.navigationBar;
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.5.15 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.5.16 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     [out appendFormat:@"diagWindowMode=1 mounts=%lu reattaches=%lu exports=%lu fallback=%lu\n",(unsigned long)diagMounts,(unsigned long)diagReattaches,(unsigned long)diagExports,(unsigned long)diagResolveFallbacks];
     [out appendFormat:@"diagnosticPage=%@ sideCopies=SHARED_GATE traceID=%lu samples=%lu slowGaps=%lu maxGapMs=%lu\n",isChat(vc)?@"chat":(mainPageKind(vc)>0?@"main":@"window"),(unsigned long)wcgTraceID,(unsigned long)wcgTraceSamples,(unsigned long)wcgTraceSlow,(unsigned long)wcgTraceMaxGap];
     [out appendFormat:@"homeTitleHostMounts=%lu homeScrollMounts=%lu homeTitleOpacitySyncs=%lu rightEntryStarts=%lu rightEntryHits=%lu rightEntryClamps=%lu rightEntryAnimDrops=%lu rightEntryEnds=%lu rightEntryPeak=%.2fx%.2f\n",(unsigned long)homeTitleHostMounts,(unsigned long)homeScrollMounts,(unsigned long)homeTitleOpacitySyncs,(unsigned long)rightEntryStarts,(unsigned long)rightEntryHits,(unsigned long)rightEntryClamps,(unsigned long)rightEntryAnimDrops,(unsigned long)rightEntryEnds,rightEntryPeakWidth,rightEntryPeakHeight];
@@ -2076,6 +2077,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"homePlusReturnCaches=%lu homePlusReturnMounts=%lu homePlusReturnHandoffs=%lu homePlusReturnCancels=%lu homePlusReturnMisses=%lu\n",(unsigned long)homePlusReturnCaches,(unsigned long)homePlusReturnMounts,(unsigned long)homePlusReturnHandoffs,(unsigned long)homePlusReturnCancels,(unsigned long)homePlusReturnMisses];
     [out appendFormat:@"emptyPageMounts=%lu emptyPageReleases=%lu emptyPageMisses=%lu emptyPageBypasses=%lu emptyPageGeometryUpdates=%lu emptyPagePublicHides=%lu emptyPageActive=%d steadyMergedYields=%lu steadyDeferredRuns=%lu plusReturnReady=%lu plusReturnDeferred=%lu plusReturnTimeouts=%lu\n",(unsigned long)emptyPageMounts,(unsigned long)emptyPageReleases,(unsigned long)emptyPageMisses,(unsigned long)emptyPageBypasses,(unsigned long)emptyPageGeometryUpdates,(unsigned long)emptyPagePublicHides,objc_getAssociatedObject(vc,&EmptyPageStateKey)!=nil,(unsigned long)steadyMergedYields,(unsigned long)steadyDeferredRuns,(unsigned long)plusReturnReady,(unsigned long)plusReturnDeferred,(unsigned long)plusReturnTimeouts];
     [out appendFormat:@"emptyEarlyMounts=%lu emptyEntryPrimes=%lu emptyLastMountMs=%.1f plusUnsettled=%lu plusReused=%lu\n",(unsigned long)emptyEarlyMounts515,(unsigned long)emptyEntryPrimes515,emptyLastMountMs515,(unsigned long)plusUnsettled515,(unsigned long)plusReuse515];
+    [out appendFormat:@"emptyHoldStarts=%lu emptyHoldTitleMoves=%lu emptyHoldCancels=%lu emptyHoldFinishes=%lu plusPromotions=%lu plusAlignedWaits=%lu\n",(unsigned long)emptyHoldStarts516,(unsigned long)emptyHoldTitleMoves516,(unsigned long)emptyHoldCancels516,(unsigned long)emptyHoldFinishes516,(unsigned long)plusPromotions516,(unsigned long)plusAlignedWaits516];
     [out appendFormat:@"cardActive=%lu cardKind=%ld\n",(unsigned long)cards.records.count,(long)cardKind(vc)];
     if(!cards&&cardActivePage){cards=objc_getAssociatedObject(cardActivePage,&CardStateKey);[out appendFormat:@"cardOwner=%@ activeRecords=%lu\n",NSStringFromClass(cardActivePage.class),(unsigned long)cards.records.count];}
     for(WCGCardRecord *record in cards.records)[out appendFormat:@"cardHost=%@ role=%ld frame=%@ backend=%@ parent=%@ window=%d hidden=%d sourceOpacity=%.2f\n",NSStringFromClass(record.host.class)?:@"-",(long)record.homeRole,NSStringFromCGRect(record.glass.frame),NSStringFromClass(record.glass.class)?:@"-",NSStringFromClass(record.glass.superview.class)?:@"-",record.glass.window!=nil,record.glass.hidden,record.host.layer.opacity];
@@ -2722,6 +2724,7 @@ static void apply(UINavigationBar *bar,UIViewController *vc) {
         if(chat){fixBadge(bar,title,views);if(vc.isViewLoaded&&vc.view.window&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive)pinActivate(vc);}if(main&&objc_getAssociatedObject(bar,&GlassKey))clearMainRootGlass(vc);
     }];}@finally{[CATransaction commit];busy=NO;}
 }
+@class WCGEmptyPagePair;
 @interface WCGChatVisualHold : NSObject
 @property(nonatomic,weak) UIViewController *chat;
 @property(nonatomic,weak) UINavigationController *nav;
@@ -2744,6 +2747,10 @@ static void apply(UINavigationBar *bar,UIViewController *vc) {
 @property(nonatomic,strong) UIView *foldIncomingHost;
 @property(nonatomic,strong) WCGGlassSurface *homePlusProxy;
 @property(nonatomic) BOOL homePlusConsidered;
+// Empty chat already has its own two surfaces; never acquire a shared gate.
+@property(nonatomic) BOOL emptyPairMode516;
+@property(nonatomic,strong) WCGEmptyPagePair *emptyPair516;
+@property(nonatomic) CFTimeInterval emptyReturnedSince516;
 @end
 @implementation WCGChatVisualHold
 @end
@@ -2907,6 +2914,7 @@ static BOOL steadyMerged512(UIView *host,UINavigationBar *bar){
 @property(nonatomic,copy) NSArray<NSNumber *> *savedBackgrounds;
 @property(nonatomic,copy) NSArray<WCGGlassSurface *> *surfaces;
 @property(nonatomic,strong) NSMutableArray<UIView *> *icons;
+@property(nonatomic) BOOL released516;
 @end
 @implementation WCGEmptyPagePair
 @end
@@ -2948,10 +2956,9 @@ static BOOL emptyBackgroundGet513(UIBarButtonItem *item){return ((BOOL(*)(id,SEL
 static void emptyBackgroundSet513(UIBarButtonItem *item,BOOL value){
     if(emptyBackgroundAPI513(item)&&emptyBackgroundGet513(item)!=value)((void(*)(id,SEL,BOOL))objc_msgSend)(item,NSSelectorFromString(@"setHidesSharedBackground:"),value);
 }
-static void emptyPageRelease513(UIViewController *vc){
-    WCGEmptyPagePair *p=objc_getAssociatedObject(vc,&EmptyPageStateKey);if(!p)return;
-    // Remove association before public setters request another layout.
-    objc_setAssociatedObject(vc,&EmptyPageStateKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+static void emptyPairRelease516(WCGEmptyPagePair *p){
+    if(!p||p.released516)return;
+    p.released516=YES;
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{
         for(UIView *g in p.surfaces)[g removeFromSuperview];
@@ -2961,6 +2968,13 @@ static void emptyPageRelease513(UIViewController *vc){
         }
         emptyPageReleases++;traceEvent(@"empty page visual pair released");traceCheckpoint();
     }@finally{[CATransaction commit];}
+}
+static void emptyPageRelease513(UIViewController *vc){
+    if(!vc)return;
+    WCGEmptyPagePair *p=objc_getAssociatedObject(vc,&EmptyPageStateKey);if(!p)return;
+    // Remove association before public setters request another layout.
+    objc_setAssociatedObject(vc,&EmptyPageStateKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    emptyPairRelease516(p);
 }
 static BOOL sideCopyImage(WCGGlassSurface *surface,UIImageView *source,UIView *plate);
 static void emptyPageSync513(UINavigationBar *bar,UIViewController *vc){
@@ -2997,6 +3011,7 @@ static void emptyPageSync513(UINavigationBar *bar,UIViewController *vc){
             // Match position, but keep the prepared capsule/icon size stable.
             CGPoint center=CGPointMake(CGRectGetMidX(f),CGRectGetMidY(f));
             if(fabs(g.center.x-center.x)>.5||fabs(g.center.y-center.y)>.5){g.center=center;emptyPageGeometryUpdates++;}
+            if(g.superview==vc.view)keepAboveOriginal(vc.view,g);
         }
         return;
     }
@@ -3250,6 +3265,20 @@ static BOOL plusIconReady515(UIView *host){
     CGRect clipped=CGRectIntersection(a,icon.window.bounds);
     return !CGRectIsNull(clipped)&&clipped.size.width>=a.size.width*.90&&clipped.size.height>=a.size.height*.90;
 }
+// The cached plus moves with the destination page; a real nav item can
+// appear at a different screen position during parallax. Do not split icon
+// and glass across these two coordinate systems before the handoff.
+static BOOL plusAligned516(UIView *host,WCGGlassSurface *proxy){
+    CGRect a=CGRectZero,m=CGRectZero,b=CGRectZero;
+    if(!host.window||host.window!=proxy.window||!plusPresentation515(host,&a,&m))return NO;
+    // Alignment is geometry only for the proxy: it may already be hidden
+    // after a valid yield, and hidden must not force it to flash back on.
+    CALayer *p=(CALayer *)proxy.layer.presentationLayer,*w=(CALayer *)host.window.layer.presentationLayer;
+    if(!p||!w)return NO;
+    @try{b=[p convertRect:p.bounds toLayer:w];}@catch(__unused NSException *e){return NO;}
+    return goodRect(b)&&fabs(CGRectGetMidX(a)-CGRectGetMidX(b))<=3&&fabs(CGRectGetMidY(a)-CGRectGetMidY(b))<=3&&
+        fabs(a.size.width-b.size.width)<=3&&fabs(a.size.height-b.size.height)<=3;
+}
 static void homeReturnPlusUpdate(WCGChatVisualHold *hold){
     UIViewController *home=hold.home;UINavigationBar *bar=hold.bar;
     if(!returnPlusPage511(home)||!home.isViewLoaded||hold.sideSurfaces.count!=2)return;
@@ -3271,11 +3300,15 @@ static void homeReturnPlusUpdate(WCGChatVisualHold *hold){
             if(!cardKind(home))hide=YES;
             else{WCGCardRecord *r=cardFind(homeState(home),incoming);
                 BOOL backup=r.glass.superview==incoming&&!r.glass.hidden&&homePlusBackingCovers(r.glass.layer,incoming);
-                realIcon=plusIconReady515(incoming);
-                hide=hide||(realIcon&&(homePlusNativeDraws(homeNativePlusPlate(incoming),incoming)||backup));}
+                UIView *plate=homeNativePlusPlate(incoming);
+                // Only yield outside the gated root when the actual icon,
+                // position and backing are all ready, not on a single sample.
+                realIcon=plusIconReady515(incoming)&&plusAligned516(incoming,proxy);
+                hide=hide||(realIcon&&(homePlusNativeDraws(plate,incoming)||backup)&&plusSettled515(incoming,plate,proxy));}
         }
     }
-    if(cardKind(home))for(UIView *v in proxy.contentView.subviews)if(v.hidden!=realIcon)v.hidden=realIcon;
+    // The page proxy is one visual unit until it yields in full.
+    if(cardKind(home))for(UIView *v in proxy.contentView.subviews)if(v.hidden)v.hidden=NO;
     if(proxy.hidden!=hide)proxy.hidden=hide;
     if(!hide&&proxy.superview!=home.view){[home.view addSubview:proxy];homePlusReturnMounts++;traceEvent([NSString stringWithFormat:@"home plus destination mounted frame=%@",NSStringFromCGRect(proxy.frame)]);}
     if(!hide&&proxy.superview==home.view)keepAboveOriginal(home.view,proxy);
@@ -3299,26 +3332,32 @@ static BOOL homeReturnPlusCommit512(UIViewController *home,UINavigationBar *bar,
         // Preserve the original merged-platter exclusion during handoff.
         if(merged&&record.glass.superview==host)record.glass.hidden=YES;
         BOOL backup=record.glass.superview==host&&!record.glass.hidden&&homePlusBackingCovers(record.glass.layer,host);
-        // Reuse the same glass once the compact real button is in place.
-        // Do not require the newly allocated backup to have drawn first.
-        if(!native&&!merged&&iconReady&&settled&&record&&record.glass.superview==host&&CGSizeEqualToSize(host.bounds.size,proxy.bounds.size)){
+        BOOL aligned=plusAligned516(host,proxy);
+        // Promote the SAME prepared material to the real compact host in a
+        // single transaction, even when native glass is already drawing.
+        // The native icon becomes the only foreground; normal homePlusSync
+        // continues to own the native/backup decision after this transfer.
+        if(!merged&&iconReady&&aligned&&record&&record.glass.superview==host&&CGSizeEqualToSize(host.bounds.size,proxy.bounds.size)){
             UIView *previous=record.glass;
             [UIView performWithoutAnimation:^{
                 for(UIView *v in [proxy.contentView.subviews copy])[v removeFromSuperview];
                 proxy.tag=CardTag;proxy.frame=host.bounds;proxy.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-                proxy.hidden=NO;record.glass=proxy;[host insertSubview:proxy atIndex:0];
+                proxy.hidden=native;record.glass=proxy;[host insertSubview:proxy atIndex:0];
                 if(previous!=proxy)[previous removeFromSuperview];
             }];
             objc_setAssociatedObject(proxy,&PlusReturnSample515Key,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            plusReturnReady++;plusReuse515++;return YES;
+            plusReturnReady++;plusReuse515++;plusPromotions516++;
+            traceEvent([NSString stringWithFormat:@"plus compact atomic promotion native=%d settled=%d",native,settled]);return YES;
         }
-        // The real icon owns interaction. Hide the cached icon when the real
-        // one is visibly ready, and hide the entire proxy when real glass draws.
-        // Keep it available until presentation settles; do not double-draw.
-        for(UIView *v in proxy.contentView.subviews)if(v.hidden!=iconReady)v.hidden=iconReady;
+        // Wide merged native platter must keep its own shape. Do not hand off
+        // on a single positive coverage sample or separate icon from glass.
         BOOL covered=iconReady&&(native||backup);
-        if(proxy.hidden!=covered)proxy.hidden=covered;
-        if(covered&&settled){[proxy removeFromSuperview];plusReturnReady++;return YES;}
+        if(covered&&settled&&aligned){[proxy removeFromSuperview];plusReturnReady++;traceEvent(@"plus stable whole-unit handoff");return YES;}
+        if(!aligned)plusAlignedWaits516++;
+        // If the real item is visible and aligned, let it own the foreground.
+        // Keep the page material until its replacement is actually ready.
+        for(UIView *v in proxy.contentView.subviews)if(v.hidden!=(iconReady&&aligned))v.hidden=iconReady&&aligned;
+        if(proxy.hidden&&!covered)proxy.hidden=NO;
         plusUnsettled515++;return NO;
     }else if(contactsPage511(home)){
         steadySync511(bar,home);
@@ -3339,9 +3378,9 @@ static void homeReturnPlusFinish(WCGChatVisualHold *hold,BOOL stayed){
     // page-owned proxy only during a bounded, identity-checked handoff window.
     plusReturnDeferred++;objc_setAssociatedObject(home,&PlusReturnPendingKey,proxy,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UIViewController *weakHome=home;__weak UINavigationBar *weakBar=bar;__weak WCGGlassSurface *weakProxy=proxy;
-    const double homeDelays[]={0,.016,.05,.10,.17,.26,.40,.60};
+    const double homeDelays[]={0,.016,.035,.065,.10,.17,.26,.40,.60};
     const double contactsDelays[]={0,.016,.05,.12,.25};
-    BOOL main=cardKind(home)!=0;const double *delays=main?homeDelays:contactsDelays;NSUInteger count=main?8:5;
+    BOOL main=cardKind(home)!=0;const double *delays=main?homeDelays:contactsDelays;NSUInteger count=main?sizeof(homeDelays)/sizeof(homeDelays[0]):sizeof(contactsDelays)/sizeof(contactsDelays[0]);
     for(NSUInteger i=0;i<count;i++){BOOL last=i+1==count;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delays[i]*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         UIViewController *page=weakHome;UINavigationBar *b=weakBar;WCGGlassSurface *p=weakProxy;
         if(!page||!p||objc_getAssociatedObject(page,&PlusReturnPendingKey)!=p)return;
@@ -3349,7 +3388,7 @@ static void homeReturnPlusFinish(WCGChatVisualHold *hold,BOOL stayed){
         @try{
             BOOL abandon=!b||navForBar(b).topViewController!=page||objc_getAssociatedObject(b,&ChatVisualHoldBarKey)||!p.window;
             BOOL done=!abandon&&homeReturnPlusCommit512(page,b,p);
-            if(done||abandon||last){if(!done){[p removeFromSuperview];plusReturnTimeouts++;}else homePlusReturnHandoffs++;
+            if(done||abandon||last){if(!done){[p removeFromSuperview];plusReturnTimeouts++;traceEvent(abandon?@"plus handoff abandoned":@"plus handoff bounded timeout");}else homePlusReturnHandoffs++;
                 objc_setAssociatedObject(page,&PlusReturnPendingKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
         }@catch(__unused NSException *e){[p removeFromSuperview];objc_setAssociatedObject(page,&PlusReturnPendingKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);plusReturnTimeouts++;}
         @finally{[CATransaction commit];}
@@ -3389,6 +3428,7 @@ static void sideUpdate(WCGChatVisualHold *hold){
     }@finally{[CATransaction commit];updating=NO;}
 }
 static void sideMount(WCGChatVisualHold *hold){
+    if(hold.emptyPairMode516)return; // absolutely no shared platter gate for zero chat
     if(!hold||hold.sideAttempted||!hold.movedTitle||!visualDestination(hold.home))return;
     hold.sideAttempted=YES;CFTimeInterval start=CACurrentMediaTime();
     UINavigationBar *bar=hold.bar;UIViewController *vc=hold.chat;
@@ -3460,6 +3500,11 @@ static NSUInteger sideActiveCount(UINavigationBar *bar){
 }
 static void traceSideState(UINavigationBar *bar,UIWindow *win){
     WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
+    if(hold.emptyPairMode516){
+        WCGEmptyPagePair *pair=hold.emptyPair516;
+        if(pair.surfaces.count==2)traceEvent([NSString stringWithFormat:@"empty hold L={%@} R={%@} title={%@}",traceView(pair.surfaces[0],win),traceView(pair.surfaces[1],win),traceView(hold.title,win)]);
+        return;
+    }
     if(hold.sideSurfaces.count!=2)return;
     UIView *root=hold.sideRoots.firstObject;
     traceEvent([NSString stringWithFormat:@"side shared={%@} copyL={%@} copyR={%@}",traceView(root,win),traceView(hold.sideSurfaces[0],win),traceView(hold.sideSurfaces[1],win)]);
@@ -3537,7 +3582,12 @@ static void visualHoldUpdate(UINavigationBar *bar){
     updating=YES;CFTimeInterval start=CACurrentMediaTime();
     @try{if(hold.movedTitle&&hold.title.superview==hold.chat.view)keepAboveOriginal(hold.chat.view,hold.title);
         if(hold.home)visualHoldPrepareHome(hold,hold.home);
-        sideUpdate(hold);
+        if(hold.emptyPairMode516){
+            WCGEmptyPagePair *pair=hold.emptyPair516;
+            // Already mounted before the gesture. Never call public item
+            // setters, move UIKit views, or change private layer visibility here.
+            for(WCGGlassSurface *g in pair.surfaces)if(g.superview==hold.chat.view)keepAboveOriginal(hold.chat.view,g);
+        }else sideUpdate(hold);
     }@finally{updating=NO;traceSlow(@"holdUpdate",start);}
 }
 static void visualHoldFinish(WCGChatVisualHold *hold,BOOL cancelled){
@@ -3549,11 +3599,16 @@ static void visualHoldFinish(WCGChatVisualHold *hold,BOOL cancelled){
     id<UIViewControllerTransitionCoordinator> completed=hold.coordinator;
     if(completed)objc_setAssociatedObject(bar,&VisualCompletedCoordinatorKey,[NSValue valueWithNonretainedObject:completed],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     BOOL stayed=cancelled||(vc&&nav.topViewController==vc);
+    if(hold.emptyPairMode516&&!vc)stayed=NO;
     visualFinishing=YES;
     CFTimeInterval finishStart=CACurrentMediaTime();
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{[UIView performWithoutAnimation:^{
         sideFinish(hold,stayed);
+        if(hold.emptyPairMode516){
+            if(stayed){emptyHoldCancels516++;traceEvent(@"empty hold cancelled; pair retained");}
+            else{emptyHoldFinishes516++;emptyPageRelease513(vc);emptyPairRelease516(hold.emptyPair516);traceEvent(@"empty hold completed; pair released");}
+        }
         NSObject *badgeToken=objc_getAssociatedObject(bar,&BadgeDepartureKey);
         if(badgeToken){
             if(stayed){objc_setAssociatedObject(bar,&BadgeDepartureKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);badgeTransitionEnds++;WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);if(vc&&state.owner==vc.navigationItem)state.glass.hidden=NO;}
@@ -3626,12 +3681,22 @@ static BOOL visualHoldOffscreen(WCGChatVisualHold *hold){
     // Require the entire page beyond the visible horizontal edge, allowing only 1pt rounding.
     return CGRectGetMinX(r)>=CGRectGetMaxX(b)-1||CGRectGetMaxX(r)<=CGRectGetMinX(b)+1;
 }
+static BOOL emptyHoldReturned516(WCGChatVisualHold *hold){
+    UIViewController *vc=hold.chat;UINavigationController *nav=hold.nav;UINavigationBar *bar=hold.bar;
+    if(!hold.emptyPairMode516||!vc||!nav||!bar.window||nav.topViewController!=vc||bar.topItem!=vc.navigationItem||visualGestureActive(nav)||vc.transitionCoordinator.isInteractive||nav.transitionCoordinator.isInteractive||!vc.viewIfLoaded.window)return NO;
+    UIView *page=vc.view;CGRect a=CGRectZero,m=CGRectZero;
+    if(!plusPresentation515(page,&a,&m)||!plusRectNear515(a,m))return NO;
+    CGRect w=page.window.bounds;
+    return fabs(CGRectGetMinX(a)-CGRectGetMinX(w))<=2&&fabs(a.size.width-w.size.width)<=2;
+}
 static void visualHoldWatch(WCGChatVisualHold *hold){
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.25*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         UINavigationBar *bar=hold.bar;UINavigationController *nav=hold.nav;UIViewController *vc=hold.chat;
         if(!bar||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)!=hold)return;
+        if(hold.emptyPairMode516&&!vc){visualHoldFinish(hold,NO);return;}
         if(visualGestureActive(nav)||nav.transitionCoordinator||vc.transitionCoordinator){
             if(visualHoldOffscreen(hold)){
+                hold.emptyReturnedSince516=0;
                 CFTimeInterval now=CACurrentMediaTime();
                 if(!hold.offscreenSince){hold.offscreenSince=now;traceEvent(@"watch: outgoing page offscreen; checking stable end");}
                 else if(now-hold.offscreenSince>=.65){
@@ -3639,7 +3704,12 @@ static void visualHoldWatch(WCGChatVisualHold *hold){
                     traceEvent(@"watch: stale coordinator, release plugin hold only");
                     visualHoldFinish(hold,NO);return;
                 }
-            }else hold.offscreenSince=0;
+            }else if(emptyHoldReturned516(hold)){
+                CFTimeInterval now=CACurrentMediaTime();
+                hold.offscreenSince=0;
+                if(!hold.emptyReturnedSince516)hold.emptyReturnedSince516=now;
+                else if(now-hold.emptyReturnedSince516>=.65){traceEvent(@"empty hold watch: returned page stable; release plugin hold only");visualHoldFinish(hold,YES);return;}
+            }else{hold.offscreenSince=0;hold.emptyReturnedSince516=0;}
             visualHoldWatch(hold);return;
         }
         visualHoldFinish(hold,nav.topViewController==vc);
@@ -3660,14 +3730,19 @@ static void visualHoldRegister(WCGChatVisualHold *hold,id<UIViewControllerTransi
 }
 static WCGChatVisualHold *visualHoldBegin(UIViewController *vc,UINavigationController *nav){
     UINavigationBar *bar=nav.navigationBar;
-    if(visualFinishing||!isChat(vc)||emptyPageMode513(vc)||!bar||!bar.window||!vc.isViewLoaded||!vc.view.window)return nil;
+    if(visualFinishing||!isChat(vc)||!bar||!bar.window||!vc.isViewLoaded||!vc.view.window)return nil;
+    BOOL empty=emptyPageMode513(vc);
+    WCGEmptyPagePair *pair=objc_getAssociatedObject(vc,&EmptyPageStateKey);
+    if(empty&&pair.surfaces.count!=2)return nil; // fail closed if not prepared
     WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
     if(hold)return hold.chat==vc?hold:nil;
-    hold=[WCGChatVisualHold new];hold.chat=vc;hold.nav=nav;hold.bar=bar;
+    hold=[WCGChatVisualHold new];hold.chat=vc;hold.nav=nav;hold.bar=bar;hold.emptyPairMode516=empty;hold.emptyPair516=empty?pair:nil;
+    if(empty){emptyHoldStarts516++;objc_setAssociatedObject(vc,&EmptyChatLeavingKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
     objc_setAssociatedObject(bar,&ChatVisualHoldBarKey,hold,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(vc,&ChatVisualHoldVCKey,hold,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     visualHoldStarts++;
     traceBegin(vc,bar);
+    if(empty)traceEvent(@"empty hold begin (page-owned pair, no shared gate)");
     if(objc_getAssociatedObject(bar,&TitleOwnerKey)==vc.navigationItem){
         WCGGlassSurface *g=objc_getAssociatedObject(bar,&GlassKey);
         if(g&&g.superview==bar){
@@ -3677,8 +3752,9 @@ static WCGChatVisualHold *visualHoldBegin(UIViewController *vc,UINavigationContr
             if(goodRect(page)){
                 hold.titlePageFrame=page;
                 [CATransaction begin];[CATransaction setDisableActions:YES];
-                [UIView performWithoutAnimation:^{g.transform=CGAffineTransformIdentity;g.frame=page;[vc.view addSubview:g];}];
+                [UIView performWithoutAnimation:^{if(empty)homeResetParkedGlass(g);g.transform=CGAffineTransformIdentity;g.frame=page;[vc.view addSubview:g];}];
                 [CATransaction commit];hold.movedTitle=YES;visualPageTitleMoves++;
+                if(empty){emptyHoldTitleMoves516++;traceEvent(@"empty hold title and copied text moved to page");}
             }
         }
     }
@@ -3687,7 +3763,10 @@ static WCGChatVisualHold *visualHoldBegin(UIViewController *vc,UINavigationContr
     NSArray *stack=nav.viewControllers;NSUInteger idx=[stack indexOfObjectIdenticalTo:vc];
     if(visualDestination(nav.topViewController))visualHoldPrepareHome(hold,nav.topViewController);
     else if((vc.isMovingFromParentViewController||visualGestureActive(nav))&&idx!=NSNotFound&&idx>0&&visualDestination(stack[idx-1]))visualHoldPrepareHome(hold,stack[idx-1]);
-    sideMount(hold);
+    if(empty){
+        for(WCGGlassSurface *g in pair.surfaces)if(g.superview==vc.view)keepAboveOriginal(vc.view,g);
+        if(!hold.movedTitle)traceEvent(@"empty hold title unavailable; keep pair only");
+    }else sideMount(hold);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.70*NSEC_PER_SEC)),dispatch_get_main_queue(),^{visualHoldWatch(hold);});
     return hold;
 }
@@ -3701,7 +3780,9 @@ static BOOL visualHoldForBar(UINavigationBar *bar){
     if(!hold&&coordinator&&completed.nonretainedObjectValue!=coordinator){
         UIViewController *from=[coordinator viewControllerForKey:UITransitionContextFromViewControllerKey];
         UIViewController *to=[coordinator viewControllerForKey:UITransitionContextToViewControllerKey];
-        if(isChat(from)&&(visualDestination(to)||coordinator.initiallyInteractive))hold=visualHoldBegin(from,nav);
+        BOOL emptyPop=from&&objc_getAssociatedObject(from,&EmptyPageStateKey)!=nil&&to&&to!=from&&
+            (coordinator.initiallyInteractive||from.isMovingFromParentViewController||![nav.viewControllers containsObject:from]);
+        if(isChat(from)&&(visualDestination(to)||coordinator.initiallyInteractive||emptyPop))hold=visualHoldBegin(from,nav);
     }
     if(hold&&!hold.registered)visualHoldRegister(hold,hold.chat.transitionCoordinator?:coordinator);
     return hold!=nil;
@@ -4041,16 +4122,22 @@ static void chatWillDisappear(UIViewController *self,SEL cmd,BOOL animated) {
     UINavigationController *nav=self.navigationController;UINavigationBar *bar=nav.navigationBar;
     objc_setAssociatedObject(self,&EmptyChatLeavingKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     BOOL emptyMode=emptyPageMode513(self);
-    // Do not release/rebuild during willDisappear or interactive cancellation.
-    // The page-owned pair travels with the page. No shared-platter side gate.
-    if(emptyMode){emptyPageBypasses++;traceEvent(@"empty page native departure (no visual hold)");traceCheckpoint();}
+    // The prepared empty pair stays on the page. Its title now participates
+    // in the visual hold, but the shared-platter side gate stays disabled.
     WCGRightEntry *entry=objc_getAssociatedObject(bar,&RightEntryKey);if(entry&&entry.item==self.navigationItem)rightEntryEnd(bar,entry);
     id<UIViewControllerTransitionCoordinator> before=self.transitionCoordinator?:nav.transitionCoordinator;
     // Arm before WeChat takes transition snapshots. A missing coordinator at
     // this point is common; register again immediately after the native call.
     WCGChatVisualHold *visual=nil;
     UIViewController *to=[before viewControllerForKey:UITransitionContextToViewControllerKey];
-    if(!emptyMode&&animated&&(!before||before.initiallyInteractive||visualDestination(to)||visualGestureActive(nav)))visual=visualHoldBegin(self,nav);
+    if(emptyMode){
+        BOOL pop=self.isMovingFromParentViewController||visualGestureActive(nav)||![nav.viewControllers containsObject:self]||
+            (before.initiallyInteractive&&[before viewControllerForKey:UITransitionContextFromViewControllerKey]==self);
+        WCGChatVisualHold *existing=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
+        if(existing.chat==self)visual=existing;
+        else if(animated&&pop)visual=visualHoldBegin(self,nav);
+        if(!visual){emptyPageBypasses++;traceEvent(@"empty departure fallback (no prepared hold)");traceCheckpoint();}
+    }else if(animated&&(!before||before.initiallyInteractive||visualDestination(to)||visualGestureActive(nav)))visual=visualHoldBegin(self,nav);
     NSObject *token=badgeArmDeparture(self);
     CFTimeInterval disappearStart=visual?CACurrentMediaTime():0;
     originalWillDisappear(self,cmd,animated);
@@ -4089,6 +4176,9 @@ static void chatDidDisappear513(UIViewController *self,SEL cmd,BOOL animated){
     dispatch_async(dispatch_get_main_queue(),^{
         if(!objc_getAssociatedObject(page,&EmptyChatLeavingKey))return;
         if(page.navigationController.topViewController==page&&page.viewIfLoaded.window)return;
+        // A completed pop owns cleanup; do not remove a still-visible pair
+        // from a custom interactive transition before its completion.
+        if(objc_getAssociatedObject(page,&ChatVisualHoldVCKey))return;
         emptyPageRelease513(page);
         objc_setAssociatedObject(page,&EmptyPageFailedKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     });
