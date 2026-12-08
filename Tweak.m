@@ -6,7 +6,7 @@
 #import <string.h>
 #import <stdlib.h>
 
-// WCDChatGlassFix 0.5.6: independent, visual-only companion to WCDuoStyle.
+// WCDChatGlassFix 0.5.7: independent, visual-only companion to WCDuoStyle.
 // No messages, accounts, network calls or storage are modified.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
@@ -1571,7 +1571,7 @@ static void diagWalk(UIView *v, UIWindow *win, CGRect area, NSMutableString *out
     NSUInteger ident=++(*count);
     CGFloat bg=v.backgroundColor?CGColorGetAlpha(v.backgroundColor.CGColor):0;
     CGFloat border=v.layer.borderColor?CGColorGetAlpha(v.layer.borderColor):0;
-    [out appendFormat:@"%lu parent=%lu depth=%lu %@ rect=%@ bounds=%@ hidden=%d alpha=%.2f layerOpacity=%.2f bg=%.2f opaque=%d clips=%d corner=%.1f border=%.1f/%.2f shadow=%.2f mask=%@ tagOwned=%d\n",(unsigned long)ident,(unsigned long)parentID,(unsigned long)depth,NSStringFromClass(v.class),NSStringFromCGRect(r),NSStringFromCGRect(v.bounds),v.hidden,v.alpha,v.layer.opacity,bg,v.opaque,v.clipsToBounds,v.layer.cornerRadius,v.layer.borderWidth,border,v.layer.shadowOpacity,NSStringFromClass(v.layer.mask.class)?:@"-",pinOwn(v)];
+    [out appendFormat:@"%lu parent=%lu depth=%lu %@ rect=%@ bounds=%@ hidden=%d alpha=%.2f layerOpacity=%.2f bg=%.2f opaque=%d clips=%d corner=%.1f border=%.1f/%.2f shadow=%.2f mask=%@ tagOwned=%d\n",(unsigned long)ident,(unsigned long)parentID,(unsigned long)depth,NSStringFromClass(v.class),NSStringFromCGRect(r),NSStringFromCGRect(v.bounds),v.hidden,v.alpha,v.layer.opacity,bg,v.opaque,v.clipsToBounds,v.layer.cornerRadius,v.layer.borderWidth,border,v.layer.shadowOpacity,NSStringFromClass(v.layer.mask.class)?:@"-",(pinOwn(v)||v.tag==0x57434748)];
     if([v isKindOfClass:UIVisualEffectView.class]) {
         UIVisualEffect *effect=((UIVisualEffectView *)v).effect;
         [out appendFormat:@"  effect=%@\n",NSStringFromClass(effect.class)?:@"-" ];
@@ -1585,13 +1585,16 @@ static void diagWalk(UIView *v, UIWindow *win, CGRect area, NSMutableString *out
     if(v.hidden||v.alpha<.02)return;
     for(UIView *sub in [v.subviews copy])diagWalk(sub,win,area,out,depth+1,count,ident);
 }
-// 0.5.6: bounded card rendering. Native UIGlassEffect only; never blur simulation.
+// 0.5.7: bounded card rendering. Native UIGlassEffect only; never blur simulation.
 static const NSInteger CardTag=0x57434748;
 static char CardStateKey,CardScrollOwnerKey,CardCellRecordsKey;
 static NSMutableSet<NSString *> *cardReuseClasses;
 static __weak UIViewController *cardActivePage;
 static __weak UIViewController *cardPendingPage;
 static BOOL cardBusy,cardQueued;
+static NSUInteger homeSearchFastSkips,homeSearchHeaderChanges,homeRowPaintGates,homeRowLayerRepairs,homePlusNativeHandoffs,sideWideHostCopies;
+static void (*originalHomeCellBackground)(UIView *,SEL,UIColor *);
+static BOOL homeAllowed(void);
 @interface WCGCardRecord : NSObject
 @property(nonatomic,weak) UIView *host;
 @property(nonatomic,strong) CALayer *sourceLayer;
@@ -1604,6 +1607,7 @@ static BOOL cardBusy,cardQueued;
 @property(nonatomic) CGFloat radius;
 @property(nonatomic) BOOL homeGroup;
 @property(nonatomic) BOOL searchSibling;
+@property(nonatomic,weak) UIView *searchOwner;
 @property(nonatomic,strong) NSArray<NSLayoutConstraint *> *searchConstraints;
 @property(nonatomic) NSInteger homeRole; // 1 search, 2 plus, 3 pinned, 4 ordinary chunk
 @property(nonatomic,copy) NSString *groupID;
@@ -1618,6 +1622,11 @@ static BOOL cardBusy,cardQueued;
 @property(nonatomic) CFTimeInterval last;
 @property(nonatomic,weak) UITableView *homeTable;
 @property(nonatomic,weak) UIView *homeSearch;
+@property(nonatomic,weak) UIView *searchPlate;
+@property(nonatomic,weak) UIView *plusHost;
+@property(nonatomic) CFTimeInterval lastLocate;
+@property(nonatomic) CFTimeInterval lastSearchProbe;
+@property(nonatomic) CFTimeInterval lastUpdate;
 @property(nonatomic) NSInteger pinnedCount;
 @property(nonatomic) NSInteger ordinaryCount;
 @property(nonatomic) BOOL sectionConfirmed;
@@ -1685,6 +1694,14 @@ static BOOL cardNeutral(UIColor *c,UIView *v){
     if([c getWhite:&w alpha:&a])return a>=.65;
     return [c getRed:&r green:&g blue:&b alpha:&a]&&a>=.65&&MAX(r,MAX(g,b))-MIN(r,MIN(g,b))<.12;
 }
+static void cardRestoreRow(WCGCardRecord *r,UIView *v){
+    NSDictionary *d=[r.cleared objectForKey:v];if(!d||!v)return;
+    [r.cleared removeObjectForKey:v];
+    UIColor *c=v.backgroundColor;CGColorRef layerColor=v.layer.backgroundColor;
+    if(!c||CGColorGetAlpha(c.CGColor)<.01||!layerColor||CGColorGetAlpha(layerColor)<.01){
+        v.backgroundColor=d[@"color"];v.opaque=[d[@"opaque"] boolValue];
+    }
+}
 static void cardRestoreRecord(WCGCardRecord *r){
     if(r.searchConstraints.count)[NSLayoutConstraint deactivateConstraints:r.searchConstraints];r.searchConstraints=nil;
     [r.glass removeFromSuperview];UIView *h=r.host;
@@ -1692,7 +1709,7 @@ static void cardRestoreRecord(WCGCardRecord *r){
     if(r.sourceLayer&&r.sourceLayer.opacity==0)r.sourceLayer.opacity=r.layerOpacity;
     if(r.searchDecor&&r.searchDecor.opacity==0)r.searchDecor.opacity=r.searchDecorOpacity;r.searchDecor=nil;
     if(!r.searchSibling&&!r.sourceLayer&&!r.homeGroup&&h&&(!h.backgroundColor||CGColorGetAlpha(h.backgroundColor.CGColor)<.01)){h.backgroundColor=r.color;h.opaque=r.opaque;}
-    for(UIView *v in r.cleared){NSDictionary *d=[r.cleared objectForKey:v];if(v&&(!v.backgroundColor||CGColorGetAlpha(v.backgroundColor.CGColor)<.01)){v.backgroundColor=d[@"color"];v.opaque=[d[@"opaque"] boolValue];}}
+    for(UIView *v in [[r.cleared keyEnumerator] allObjects])cardRestoreRow(r,v);
     [r.cleared removeAllObjects];
 }
 static void cardClear(UIViewController *vc){
@@ -1707,17 +1724,20 @@ static BOOL cardIsCell(UIView *v){return [v isKindOfClass:UITableViewCell.class]
 static WCGCardRecord *cardFind(WCGCardState *s,UIView *h,CALayer *l){for(WCGCardRecord *r in s.records)if(r.host==h&&r.sourceLayer==l)return r;return nil;}
 static BOOL cardLayerValid(UIView *canvas,CALayer *l){return l.superlayer==canvas.layer&&![l.delegate isKindOfClass:UIView.class]&&[NSStringFromClass(l.class) isEqualToString:@"CALayer"]&&cardMask(l);}
 static void cardClearRow(WCGCardRecord *r,UIView *v){
-    if(!v||cardOwned(v)||!cardNeutral(v.backgroundColor,v))return;
-    if(![r.cleared objectForKey:v])[r.cleared setObject:@{@"color":v.backgroundColor,@"opaque":@(v.opaque)} forKey:v];
-    v.backgroundColor=UIColor.clearColor;v.opaque=NO;
+    if(!v||cardOwned(v))return;
+    UIColor *c=v.backgroundColor;
+    if(!cardNeutral(c,v))return;
+    if([r.cleared objectForKey:v]&&(!v.layer.backgroundColor||CGColorGetAlpha(v.layer.backgroundColor)<.01)&&!v.opaque)return;
+    if(![r.cleared objectForKey:v])[r.cleared setObject:@{@"color":c,@"opaque":@(v.opaque)} forKey:v];
+    v.backgroundColor=UIColor.clearColor;if(v.opaque)v.opaque=NO;
+    // Some cell implementations restore their layer color inside the setter.
+    if(v.layer.backgroundColor&&CGColorGetAlpha(v.layer.backgroundColor)>.01){v.layer.backgroundColor=UIColor.clearColor.CGColor;homeRowLayerRepairs++;}
 }
 static void cardRestoreCell(WCGCardRecord *r,UIView *cell){
     if(!r||!cell)return;
     if(r.host==cell&&!r.sourceLayer){cardRestoreRecord(r);r.host=nil;return;}
     for(UIView *v in [[r.cleared keyEnumerator] allObjects])if(v==cell||isWithin(v,cell)){
-        NSDictionary *d=[r.cleared objectForKey:v];
-        if(!v.backgroundColor||CGColorGetAlpha(v.backgroundColor.CGColor)<.01){v.backgroundColor=d[@"color"];v.opaque=[d[@"opaque"] boolValue];}
-        [r.cleared removeObjectForKey:v];
+        cardRestoreRow(r,v);
     }
 }
 static void cardWatchReuse(UIView *cell,WCGCardRecord *record){
@@ -1744,6 +1764,7 @@ static void cardWatchReuse(UIView *cell,WCGCardRecord *record){
     [records addObject:record];
 }
 static void cardClearRowBackgrounds(WCGCardRecord *r,UIView *cell){
+    if([cell isKindOfClass:UITableViewCell.class]&&(((UITableViewCell *)cell).highlighted||((UITableViewCell *)cell).selected))return;
     cardWatchReuse(cell,r);cardClearRow(r,cell);
     // Only full-row plain background views, never labels, images, controls or content.
     for(UIView *v in cell.subviews)if(v.class==UIView.class||named(v,@"UITableViewCellContentView")){
@@ -1796,7 +1817,7 @@ static NSArray<UIView *> *homeRows(UIView *table){
     for(UIView *v in table.subviews)if(named(v,@"NewMainFrameCell")&&!v.hidden&&v.bounds.size.height>=44)[rows addObject:v];
     return rows;
 }
-// 0.5.6: retain home surfaces across navigation; actual section indices from
+// 0.5.7: retain home surfaces across navigation; actual section indices from
 // device evidence (1=pinned, 2=ordinary).  Only bounded visible chunks of long
 // lists are rendered. Native row content and actions remain untouched.
 static BOOL homeAllowed(void){
@@ -1835,6 +1856,30 @@ static CGFloat homeColorDistance(UIColor *a,UIColor *b,UIView *v){
     CGFloat x[4],y[4];if(!homeColorComponents(a,v,x)||!homeColorComponents(b,v,y))return -1;
     return MAX(fabs(x[0]-y[0]),MAX(fabs(x[1]-y[1]),fabs(x[2]-y[2])));
 }
+static void homeCellBackground(UIView *cell,SEL cmd,UIColor *color){
+    NSHashTable *records=objc_getAssociatedObject(cell,&CardCellRecordsKey);
+    if(records.count&&NSThread.isMainThread&&homeAllowed()&&color&&cardNeutral(color,cell)){
+        for(WCGCardRecord *r in records){
+            NSDictionary *d=[r.cleared objectForKey:cell];UITableView *table=(UITableView *)r.host;
+            if(!d||!r.homeGroup||!table||r.glass.superview!=table||cell.superview!=table)continue;
+            NSIndexPath *ip=[table indexPathForCell:(UITableViewCell *)cell];
+            CGFloat diff=homeColorDistance(color,d[@"color"],cell);
+            if(!ip||ip.section!=r.section||!NSLocationInRange((NSUInteger)ip.row,r.rowRange)||diff<0||diff>.018||((UITableViewCell *)cell).highlighted||((UITableViewCell *)cell).selected)continue;
+            originalHomeCellBackground(cell,cmd,UIColor.clearColor);
+            if(cell.layer.backgroundColor&&CGColorGetAlpha(cell.layer.backgroundColor)>.01)cell.layer.backgroundColor=UIColor.clearColor.CGColor;
+            if(cell.opaque)cell.opaque=NO;homeRowPaintGates++;return;
+        }
+    }
+    originalHomeCellBackground(cell,cmd,color);
+}
+static void homeInstallCellBackground(void){
+    if(originalHomeCellBackground)return;
+    Class cls=NSClassFromString(@"NewMainFrameCell");SEL sel=@selector(setBackgroundColor:);
+    Method m=cls?class_getInstanceMethod(cls,sel):NULL;if(!m||method_getNumberOfArguments(m)!=3)return;
+    char ret[16]={0},arg[16]={0};method_getReturnType(m,ret,sizeof(ret));method_getArgumentType(m,2,arg,sizeof(arg));if(strcmp(ret,"v")||arg[0]!='@')return;
+    originalHomeCellBackground=(void(*)(UIView *,SEL,UIColor *))method_getImplementation(m);
+    if(!class_addMethod(cls,sel,(IMP)homeCellBackground,method_getTypeEncoding(m)))method_setImplementation(m,(IMP)homeCellBackground);
+}
 static void homeDrop(WCGCardState *s,WCGCardRecord *r){
     if(!r)return;cardRestoreRecord(r);[s.records removeObject:r];cardRestoreCount[1]++;
 }
@@ -1847,76 +1892,108 @@ static BOOL homeSearchDecorativeOnly(UIView *v,NSUInteger depth,NSUInteger *budg
 }
 static void homeSearchUpdate(UIView *search,UIViewController *vc,WCGCardState *s){
     if(!search||!vc||!s||!homeAllowed()||!vc.isViewLoaded||!isWithin(search,vc.view))return;
-    homeBind(search,vc);s.homeSearch=search;
-    NSUInteger b=160;UIView *plate=homeFindSearchPlate(search,vc.view,0,&b);
-    if(!plate)return;homeSearchPlatesSeen++;
-    WCGCardRecord *old=cardFind(s,plate,nil);CALayer *decor=homeSearchDecor(plate);
-    UIView *parent=plate.superview;NSUInteger safetyBudget=80;
-    // The diagnosed WCSearchBar plate is a purely decorative view; its label
-    // and button are siblings. Keep the original geometry in the UIStackView,
-    // but render a sibling glass above that one backing and suppress the source
-    // layer using the existing scoped opacity hook. This stops repaint flashes
-    // even when UIKit writes a new 5% tint outside layoutSubviews.
-    BOOL sibling=originalOpacity&&[parent isKindOfClass:UIStackView.class]&&homeSearchDecorativeOnly(plate,0,&safetyBudget);
-    if(old&&(old.searchSibling!=sibling||(old.searchSibling&&old.glass.superview!=parent))){homeDrop(s,old);old=nil;}
-    if(!old){NSUInteger check=128;if(cardExistingGlass(plate,0,&check))return;}
-    WCGCardRecord *r=old;
-    if(sibling){
-        if(!r){
-            BOOL native=NO;UIView *g=cardNewSurface((CGRect){CGPointZero,plate.bounds.size},plate.bounds.size.height/2,&native);if(!g){homeSearchMountFails++;return;}
-            r=[WCGCardRecord new];r.host=plate;r.glass=g;r.searchSibling=YES;r.homeRole=1;r.radius=plate.bounds.size.height/2;r.cleared=[NSMapTable weakToStrongObjectsMapTable];
-            g.tag=CardTag;g.userInteractionEnabled=NO;g.accessibilityElementsHidden=YES;g.frame=plate.frame;g.backgroundColor=UIColor.clearColor;
-            [parent insertSubview:g aboveSubview:plate];if(g.superview!=parent)return;
-            g.translatesAutoresizingMaskIntoConstraints=NO;
-            r.searchConstraints=@[[g.leadingAnchor constraintEqualToAnchor:plate.leadingAnchor],[g.trailingAnchor constraintEqualToAnchor:plate.trailingAnchor],[g.topAnchor constraintEqualToAnchor:plate.topAnchor],[g.bottomAnchor constraintEqualToAnchor:plate.bottomAnchor]];
-            [NSLayoutConstraint activateConstraints:r.searchConstraints];
-            [s.records addObject:r];cardMounted[1]++;if(native)cardNative[1]++;else cardSystem[1]++;
-        }
-        NSNumber *saved=objc_getAssociatedObject(plate.layer,&SuppressKey);
-        if(!saved){NSMutableArray *source=[NSMutableArray array];suppress(plate,source);homeSearchRepaints++;}
-        else if(plate.layer.opacity!=0){originalOpacity(plate.layer,@selector(setOpacity:),0);homeSearchRepaints++;}
-        NSNumber *nativeOpacity=objc_getAssociatedObject(plate.layer,&SuppressKey);
-        CGFloat alpha=nativeOpacity?nativeOpacity.floatValue:1;
-        if(fabs(r.glass.alpha-alpha)>.001)r.glass.alpha=alpha;
-        // If UIStackView reorders the decorative plate, keep its glass above
-        // it but below the original search labels and controls.
-        NSArray *sub=parent.subviews;NSUInteger gi=[sub indexOfObjectIdenticalTo:r.glass],pi=[sub indexOfObjectIdenticalTo:plate];
-        if(gi==NSNotFound||gi!=pi+1)[parent insertSubview:r.glass aboveSubview:plate];
-    }else{
-        // Other UI variants: keep the stable child backing; never suppress a
-        // plate that contains foreground text or hit targets.
-        r=cardMount(s,plate,nil,plate.bounds,plate.bounds.size.height/2,1);
-        if(!r){homeSearchMountFails++;return;}
-        r.homeRole=1;r.glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-        if(plate.backgroundColor&&CGColorGetAlpha(plate.backgroundColor.CGColor)>.001){r.color=plate.backgroundColor;r.opaque=plate.opaque;plate.backgroundColor=UIColor.clearColor;plate.opaque=NO;homeSearchRepaints++;}
+    UITableView *table=s.homeTable;UIView *header=table.tableHeaderView;
+    if(table&&!isWithin(search,table))return;
+    if(header&&!isWithin(search,header))return;
+    if(s.homeSearch!=search){s.homeSearch=search;s.searchPlate=nil;s.lastSearchProbe=0;homeSearchHeaderChanges++;}
+    homeBind(search,vc);
+    UIView *plate=s.searchPlate;CFTimeInterval now=CACurrentMediaTime();
+    BOOL cached=plate&&isWithin(plate,search)&&!plate.hidden&&plate.bounds.size.width>=search.bounds.size.width*.70&&plate.bounds.size.height>=28&&plate.bounds.size.height<=65;
+    BOOL probe=!cached||now-s.lastSearchProbe>=.20;
+    if(probe){
+        NSUInteger b=160;UIView *found=homeFindSearchPlate(search,search,0,&b);s.lastSearchProbe=now;
+        if(found)plate=found;else if(!cached)return;
+        s.searchPlate=plate;
     }
-    if(old==r)homeSearchReuses++;else homeSearchTranslucentHits++;
+    if(!plate||!plate.superview)return;
+    WCGCardRecord *r=cardFind(s,plate,nil);
+    CGRect frame=inRoot(plate,search);
+    if(!goodRect(frame)||frame.size.width<search.bounds.size.width*.70)return;
+    if(!probe&&r&&r.glass.superview==search&&CGRectEqualToRect(r.glass.frame,frame)&&!r.glass.hidden&&plate.layer.opacity==0&&objc_getAssociatedObject(plate.layer,&SuppressKey)&&(!r.searchDecor||r.searchDecor.opacity==0)){
+        homeSearchFastSkips++;homeSearchReuses++;return;
+    }
+    // The actual background is a decorative UIView in the stack. Keep all
+    // stack layout/constraints untouched: one noninteractive sibling at the
+    // search-bar level, never an arrangedSubview and no Auto Layout writes.
+    if(!r){
+        NSUInteger safetyBudget=80,check=128;
+        if(!originalOpacity||![plate.superview isKindOfClass:UIStackView.class]||!homeSearchDecorativeOnly(plate,0,&safetyBudget)||cardExistingGlass(plate,0,&check))return;
+        BOOL native=NO;UIView *g=cardNewSurface((CGRect){CGPointZero,frame.size},frame.size.height/2,&native);
+        if(!g){homeSearchMountFails++;return;}
+        r=[WCGCardRecord new];r.host=plate;r.searchOwner=search;r.glass=g;r.searchSibling=YES;r.homeRole=1;r.radius=frame.size.height/2;r.cleared=[NSMapTable weakToStrongObjectsMapTable];
+        g.tag=CardTag;g.userInteractionEnabled=NO;g.accessibilityElementsHidden=YES;g.frame=frame;g.backgroundColor=UIColor.clearColor;
+        [search insertSubview:g atIndex:0];if(g.superview!=search)return;
+        [s.records addObject:r];cardMounted[1]++;if(native)cardNative[1]++;else cardSystem[1]++;homeSearchTranslucentHits++;
+    }else if(r.glass.superview!=search){[search insertSubview:r.glass atIndex:0];}
+    else homeSearchReuses++;
+    if(!CGRectEqualToRect(r.glass.frame,frame))r.glass.frame=frame;
+    if(!objc_getAssociatedObject(plate.layer,&SuppressKey)){
+        NSMutableArray *source=[NSMutableArray array];suppress(plate,source);homeSearchRepaints++;
+    }else if(plate.layer.opacity!=0){originalOpacity(plate.layer,@selector(setOpacity:),0);homeSearchRepaints++;}
+    // The stack may recreate its decorative layer. Inspect only when needed;
+    // the stable source view is protected by the existing scoped opacity hook.
+    CALayer *decor=homeSearchDecor(plate);
     if(r.searchDecor!=decor){if(r.searchDecor&&r.searchDecor.opacity==0)r.searchDecor.opacity=r.searchDecorOpacity;r.searchDecor=decor;r.searchDecorOpacity=decor.opacity;}
     if(decor&&decor.opacity!=0){r.searchDecorOpacity=decor.opacity;decor.opacity=0;}
-    for(WCGCardRecord *other in [s.records copy])if(other!=r&&other.homeRole==1&&(!other.host||!isWithin(other.host,search)))homeDrop(s,other);
-    homeSearchHits++;
+    if(r.glass.hidden)r.glass.hidden=NO;
+    for(WCGCardRecord *other in [s.records copy])if(other!=r&&other.homeRole==1)homeDrop(s,other);
+    homeSearchPlatesSeen++;homeSearchHits++;
 }
-static BOOL homeNativePlusPlate(UIView *host){
+
+static UIView *homeNativePlusPlate(UIView *host){
     for(UIView *v=host.superview;v;v=v.superview){
-        if(named(v,@"UIPlatformGlassInteractionView")||originalGlass(v))return YES;
+        if(named(v,@"UIPlatformGlassInteractionView")||originalGlass(v))return v;
         if([v isKindOfClass:UINavigationBar.class]||named(v,@"MainFrameTableView"))break;
-    }return NO;
+    }return nil;
+}
+// In the idle state UIKit exposes the 48x44 interaction view but its actual
+// shared backing layer is 0x0. A 104x44 merged platter is real and must win.
+static BOOL homePlusNativeDraws(UIView *plate,UIView *host){
+    if(!plate)return NO;
+    if(originalGlass(plate))return YES;
+    if(plate.bounds.size.width>host.bounds.size.width+8)return YES;
+    for(UIView *p=plate.superview;p&&![p isKindOfClass:UINavigationBar.class];p=p.superview){
+        if(named(p,@"SwiftUI._UIInheritedView"))for(CALayer *l in p.layer.sublayers){
+            if(l.class!=CALayer.class||[l.delegate isKindOfClass:UIView.class]||l.hidden||l.opacity<.03)continue;
+            if(l.bounds.size.width>=30&&l.bounds.size.height>=26)return YES;
+        }
+        if(named(p,@"NavigationBarPlatterContainer"))break;
+    }
+    return NO;
+}
+static BOOL homePlusIsCurrent(UIView *host,UIViewController *vc){
+    UINavigationController *nav=vc.navigationController;UINavigationBar *bar=nav.navigationBar;
+    if(!host.window||!bar||nav.topViewController!=vc||bar.topItem!=vc.navigationItem||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey))return NO;
+    if(!isWithin(host,bar))return NO;
+    if(vc.navigationItem.rightBarButtonItem.customView==host)return YES;
+    for(UIBarButtonItem *item in vc.navigationItem.rightBarButtonItems)if(item.customView==host)return YES;
+    // Some builds wrap the exact named button inside the current custom view.
+    for(UIBarButtonItem *item in vc.navigationItem.rightBarButtonItems)if(isWithin(host,item.customView))return YES;
+    return isWithin(host,vc.navigationItem.rightBarButtonItem.customView);
 }
 static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){
-    if(!host||!vc||!s||!homeAllowed()||!named(host,@"NewMainFrameRightTopMenuBtn"))return;
-    homeBind(host,vc);CGSize z=host.bounds.size;
+    if(!host||!vc||!s||!homeAllowed()||!named(host,@"NewMainFrameRightTopMenuBtn")||!homePlusIsCurrent(host,vc))return;
+    homeBind(host,vc);s.plusHost=host;CGSize z=host.bounds.size;
     if(z.width<36||z.width>64||z.height<32||z.height>60)return;
-    WCGCardRecord *old=cardFind(s,host,nil);
-    // Preserve UIKit's own shared button platter when present. The confirmed
-    // scrolling header button has no platter; add only a non-interactive backing.
-    if(homeNativePlusPlate(host)){if(old)homeDrop(s,old);homePlusNativeKeeps++;return;}
-    NSUInteger budget=90;if(!old&&cardExistingGlass(host,0,&budget)){homePlusNativeKeeps++;return;}
-    WCGCardRecord *r=cardMount(s,host,nil,host.bounds,MIN(z.width,z.height)/2,1);
-    if(!r)return;r.homeRole=2;r.glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-    if(!old)homePlusMounts++;
-    // No replacement button, target/action, gesture, transform or menu animation.
-    // Original MMBarButton and its sibling tap target remain in front.
+    WCGCardRecord *r=cardFind(s,host,nil);UIView *plate=homeNativePlusPlate(host);
+    BOOL nativeDraws=homePlusNativeDraws(plate,host);
+    if(nativeDraws){
+        for(WCGCardRecord *other in [s.records copy])if(other!=r&&other.homeRole==2)homeDrop(s,other);
+        if(r&&!r.glass.hidden){r.glass.hidden=YES;homePlusNativeHandoffs++;}homePlusNativeKeeps++;return;
+    }
+    if(!r){NSUInteger budget=90;if(cardExistingGlass(host,0,&budget))return;
+        BOOL native=NO;UIView *g=cardNewSurface((CGRect){CGPointZero,z},MIN(z.width,z.height)/2,&native);if(!g)return;
+        r=[WCGCardRecord new];r.host=host;r.glass=g;r.homeRole=2;r.radius=MIN(z.width,z.height)/2;r.color=host.backgroundColor;r.opaque=host.opaque;r.cleared=[NSMapTable weakToStrongObjectsMapTable];
+        g.tag=CardTag;g.userInteractionEnabled=NO;g.accessibilityElementsHidden=YES;g.backgroundColor=UIColor.clearColor;g.frame=host.bounds;
+        g.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        [host insertSubview:g atIndex:0];if(g.superview!=host)return;
+        [s.records addObject:r];cardMounted[1]++;if(native)cardNative[1]++;else cardSystem[1]++;homePlusMounts++;
+    }else if(r.glass.superview!=host)[host insertSubview:r.glass atIndex:0];
+    if(!CGRectEqualToRect(r.glass.frame,host.bounds))r.glass.frame=host.bounds;
+    if(r.glass.hidden){r.glass.hidden=NO;homePlusNativeHandoffs++;}
+    for(WCGCardRecord *other in [s.records copy])if(other!=r&&other.homeRole==2)homeDrop(s,other);
 }
+
 static void homePrimePlus(UIView *v,UIViewController *vc,WCGCardState *s,NSUInteger depth,NSUInteger *budget){
     if(!v||!*budget||depth>24||cardOwned(v))return;--*budget;
     if(named(v,@"NewMainFrameRightTopMenuBtn")){homePlusUpdate(v,vc,s);return;}
@@ -1931,10 +2008,11 @@ static WCGCardRecord *homeMountGroup(WCGCardState *s,UITableView *table,NSString
     for(UIView *v in table.subviews)if(cardIsCell(v)){firstCell=v;break;}
     if(!firstCell)return nil;
     // Recreate only on actual group geometry change, never for content offset.
-    if(r&&(fabs(r.glass.bounds.size.width-frame.size.width)>.5||fabs(r.glass.bounds.size.height-frame.size.height)>.5||r.glass.superview!=table)){homeDrop(s,r);r=nil;}
+    if(r&&r.glass.superview!=table){homeDrop(s,r);r=nil;}
     if(!r){BOOL native=NO;UIView *glass=cardNewSurface((CGRect){CGPointZero,frame.size},16,&native);if(!glass)return nil;
         r=[WCGCardRecord new];r.host=table;r.homeGroup=YES;r.homeRole=role;r.groupID=key;r.glass=glass;r.radius=16;r.cleared=[NSMapTable weakToStrongObjectsMapTable];
         glass.tag=CardTag;glass.userInteractionEnabled=NO;glass.accessibilityElementsHidden=YES;glass.backgroundColor=UIColor.clearColor;glass.frame=frame;
+        glass.autoresizingMask=UIViewAutoresizingNone;
         [table insertSubview:glass belowSubview:firstCell];if(glass.superview!=table)return nil;
         [s.records addObject:r];cardMounted[1]++;if(native)cardNative[1]++;else cardSystem[1]++;
         if(role==4)homeNormalMounts++;
@@ -1950,14 +2028,14 @@ static void homeRestoreUnusedRows(WCGCardRecord *r,UITableView *table){
     for(UIView *v in [[r.cleared keyEnumerator] allObjects]){
         UIView *cell=v;while(cell&&cell!=table&&!cardIsCell(cell))cell=cell.superview;
         if(cell&&cell.superview==table&&homeRangeContains(r,[table indexPathForCell:(UITableViewCell *)cell]))continue;
-        NSDictionary *d=[r.cleared objectForKey:v];if(!v.backgroundColor||CGColorGetAlpha(v.backgroundColor.CGColor)<.01){v.backgroundColor=d[@"color"];v.opaque=[d[@"opaque"] boolValue];}[r.cleared removeObjectForKey:v];
+        cardRestoreRow(r,v);
     }
 }
 static CGRect homeSectionFrame(UITableView *table,NSInteger section,NSRange range){
     if(!range.length||section>=table.numberOfSections||NSMaxRange(range)>(NSUInteger)[table numberOfRowsInSection:section])return CGRectNull;
     CGRect a=[table rectForRowAtIndexPath:[NSIndexPath indexPathForRow:range.location inSection:section]],b=[table rectForRowAtIndexPath:[NSIndexPath indexPathForRow:NSMaxRange(range)-1 inSection:section]];
     if(!goodRect(a)||!goodRect(b)||CGRectGetMinY(b)<CGRectGetMinY(a))return CGRectNull;
-    return CGRectInset(CGRectUnion(a,b),11,0);
+    return CGRectInset(CGRectUnion(a,b),11,3);
 }
 static BOOL homeConfirmSections(WCGCardState *s,UITableView *table,NSArray<UIView *> *rows){
     // Real logs: section 1 is gray pinned, section 2 is white ordinary.
@@ -1968,6 +2046,7 @@ static BOOL homeConfirmSections(WCGCardState *s,UITableView *table,NSArray<UIVie
     for(UIView *cell in rows){NSIndexPath *ip=[table indexPathForCell:(UITableViewCell *)cell];if(!ip)continue;
         UIColor *c=homeOriginalRowColor(s,cell);CGFloat rgba[4]={0};homeColorComponents(c,cell,rgba);
         if(e.count<16)[e addObject:[NSString stringWithFormat:@"%ld:%ld y=%.1f rgba=%.3f,%.3f,%.3f,%.3f",(long)ip.section,(long)ip.row,CGRectGetMinY(inRoot(cell,table)),rgba[0],rgba[1],rgba[2],rgba[3]]];
+        if(((UITableViewCell *)cell).highlighted||((UITableViewCell *)cell).selected)continue;
         if(ip.section==1||ip.section==2){if(!cardNeutral(c,cell)){bad=YES;continue;}UIColor *prior=ip.section==1?p:o;if(prior&&homeColorDistance(prior,c,cell)>.018)bad=YES;if(ip.section==1)p=c;else o=c;}
     }
     homeRowEvidence=e;if(bad)return NO;
@@ -2016,27 +2095,38 @@ static void cardUpdate(UIViewController *vc){
     if(!homeAllowed()){cardClear(vc);return;}
     if(cardActivePage&&cardActivePage!=vc)cardClear(cardActivePage);cardActivePage=vc;
     WCGCardState *s=homeState(vc);if(!s)return;
+    CFTimeInterval now=CACurrentMediaTime();if(s.lastUpdate>0&&now-s.lastUpdate<.075)return;s.lastUpdate=now;
     cardBusy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
     @try{
         UIView *root=vc.view;UITableView *table=s.homeTable;UIView *search=s.homeSearch;
         // Cache the actual table and header. No offscreen teardown and no full
         // scan on scrolling. Re-discover only if the view identity changes.
-        if(!table||!isWithin(table,root)||!search||!isWithin(search,root)){
+        BOOL missingTable=!table||!isWithin(table,root);
+        BOOL missingSearch=!search||!isWithin(search,root)||(table.tableHeaderView&&!isWithin(search,table.tableHeaderView));
+        if((missingTable||missingSearch)&&now-s.lastLocate>=.20){s.lastLocate=now;
             NSMutableArray<UIView *> *tables=[NSMutableArray array],*searches=[NSMutableArray array],*canvases=[NSMutableArray array];NSUInteger budget=650;
             homeLocate(root,root,tables,searches,canvases,&budget,0);homeTablesSeen+=tables.count;homeSearchBarsSeen+=searches.count;homeCanvasSeen+=canvases.count;
-            table=(UITableView *)tables.firstObject;search=searches.firstObject;if(s.homeTable!=table){s.sectionConfirmed=NO;s.pinnedColor=nil;s.ordinaryColor=nil;}s.homeTable=table;s.homeSearch=search;
-            if(table)homeBind(table,vc);NSUInteger plusBudget=400;homePrimePlus(root,vc,s,0,&plusBudget);
+            UITableView *foundTable=(UITableView *)tables.firstObject;if(foundTable||missingTable)table=foundTable;
+            UIView *header=table.tableHeaderView;search=nil;
+            for(UIView *candidate in searches)if((!table||isWithin(candidate,table))&&(!header||isWithin(candidate,header))){search=candidate;break;}
+            if(s.homeTable!=table){s.sectionConfirmed=NO;s.pinnedColor=nil;s.ordinaryColor=nil;}s.homeTable=table;
+            if(table)homeBind(table,vc);
         }
         if(search)homeSearchUpdate(search,vc,s);
+        UINavigationBar *bar=vc.navigationController.navigationBar;
+        if(s.plusHost&&homePlusIsCurrent(s.plusHost,vc))homePlusUpdate(s.plusHost,vc,s);
+        else if(bar){NSUInteger plusBudget=240;homePrimePlus(bar,vc,s,0,&plusBudget);}
         // Table layouts can be frequent. Keep group geometry fixed; do not
         // repeatedly enumerate all rows. Only inspect currently attached cells.
-        if(table&&CACurrentMediaTime()-s.last>=.045){s.last=CACurrentMediaTime();cardScans[1]++;homeGroupsUpdate(vc,s,table);}
+        if(table&&CACurrentMediaTime()-s.last>=.075){s.last=CACurrentMediaTime();cardScans[1]++;homeGroupsUpdate(vc,s,table);}
         for(WCGCardRecord *r in [s.records copy])if(!r.host||(r.homeGroup&&r.host!=table)||(!r.homeGroup&&!isWithin(r.host,root)&&!(r.homeRole==2&&isWithin(r.host,vc.navigationController.navigationBar))))homeDrop(s,r);
     }@catch(__unused NSException *e){cardClear(vc);}
     @finally{[CATransaction commit];cardBusy=NO;}
 }
 static void cardSchedule(UIViewController *vc){
     if(!cardKind(vc)||cardBusy||!cardVisiblePage(vc))return;
+    WCGCardState *state=objc_getAssociatedObject(vc,&CardStateKey);
+    if(state.lastUpdate>0&&CACurrentMediaTime()-state.lastUpdate<.075)return;
     cardPendingPage=vc;if(cardQueued)return;cardQueued=YES;
     dispatch_async(dispatch_get_main_queue(),^{cardQueued=NO;UIViewController *page=cardPendingPage;cardPendingPage=nil;cardUpdate(page);});
 }
@@ -2064,6 +2154,7 @@ static void homeComponentLayout(UIView *v,NSString *name){
     }@catch(__unused NSException *e){}@finally{[CATransaction commit];cardBusy=NO;}
 }
 static void cardInstallHooks(void){
+    homeInstallCellBackground();
     if(!cardLayoutIMPs)cardLayoutIMPs=[NSMutableDictionary new];
     for(NSString *name in @[@"MainFrameTableView",@"WCSearchBar",@"NewMainFrameRightTopMenuBtn",@"NewMainFrameCell"]){
         Class cls=NSClassFromString(name);if(!cls)continue;
@@ -2080,7 +2171,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     UINavigationBar *bar=vc.navigationController.navigationBar;
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.5.6 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDChatGlassFix 0.5.7 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\n",NSProcessInfo.processInfo.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class)];
     [out appendFormat:@"diagWindowMode=1 mounts=%lu reattaches=%lu exports=%lu fallback=%lu\n",(unsigned long)diagMounts,(unsigned long)diagReattaches,(unsigned long)diagExports,(unsigned long)diagResolveFallbacks];
     [out appendFormat:@"diagnosticPage=%@ sideCopies=SHARED_GATE traceID=%lu samples=%lu slowGaps=%lu maxGapMs=%lu\n",isChat(vc)?@"chat":(mainPageKind(vc)>0?@"main":@"window"),(unsigned long)wcgTraceID,(unsigned long)wcgTraceSamples,(unsigned long)wcgTraceSlow,(unsigned long)wcgTraceMaxGap];
     [out appendFormat:@"homeTitleHostMounts=%lu homeScrollMounts=%lu homeTitleOpacitySyncs=%lu rightEntryStarts=%lu rightEntryHits=%lu rightEntryClamps=%lu rightEntryAnimDrops=%lu rightEntryEnds=%lu rightEntryPeak=%.2fx%.2f\n",(unsigned long)homeTitleHostMounts,(unsigned long)homeScrollMounts,(unsigned long)homeTitleOpacitySyncs,(unsigned long)rightEntryStarts,(unsigned long)rightEntryHits,(unsigned long)rightEntryClamps,(unsigned long)rightEntryAnimDrops,(unsigned long)rightEntryEnds,rightEntryPeakWidth,rightEntryPeakHeight];
@@ -2093,10 +2184,11 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"homeTablesSeen=%lu homeSearchBarsSeen=%lu homeSearchPlatesSeen=%lu homeSearchMountFails=%lu homeCanvasSeen=%lu homePinnedLayerCandidates=%lu homePinnedRowMatches=%lu homePinnedMountFails=%lu foldNativeKeeps=%lu\n",(unsigned long)homeTablesSeen,(unsigned long)homeSearchBarsSeen,(unsigned long)homeSearchPlatesSeen,(unsigned long)homeSearchMountFails,(unsigned long)homeCanvasSeen,(unsigned long)homePinnedLayerCandidates,(unsigned long)homePinnedRowMatches,(unsigned long)homePinnedMountFails,(unsigned long)foldNativeKeeps];
     [out appendFormat:@"homeSearchTranslucentHits=%lu homePinnedFallbackHits=%lu homePinnedColorMisses=%lu foldSteadyMounts=%lu foldSteadyReleases=%lu foldSteadyMisses=%lu\n",(unsigned long)homeSearchTranslucentHits,(unsigned long)homePinnedFallbackHits,(unsigned long)homePinnedColorMisses,(unsigned long)foldSteadyMounts,(unsigned long)foldSteadyReleases,(unsigned long)foldSteadyMisses];
     [out appendFormat:@"homeSearchReuses=%lu homeSearchRepaints=%lu homePlusMounts=%lu homePlusNativeKeeps=%lu homeNormalMounts=%lu homeNormalHits=%lu homeSectionMisses=%lu\n",(unsigned long)homeSearchReuses,(unsigned long)homeSearchRepaints,(unsigned long)homePlusMounts,(unsigned long)homePlusNativeKeeps,(unsigned long)homeNormalMounts,(unsigned long)homeNormalHits,(unsigned long)homeSectionMisses];
+    [out appendFormat:@"homeSearchFastSkips=%lu homeSearchHeaderChanges=%lu homeRowPaintGates=%lu homeRowLayerRepairs=%lu homePlusNativeHandoffs=%lu sideWideHostCopies=%lu\n",(unsigned long)homeSearchFastSkips,(unsigned long)homeSearchHeaderChanges,(unsigned long)homeRowPaintGates,(unsigned long)homeRowLayerRepairs,(unsigned long)homePlusNativeHandoffs,(unsigned long)sideWideHostCopies];
     for(NSString *line in homeRowEvidence)[out appendFormat:@"homeRow %@\n",line];
     [out appendFormat:@"cardActive=%lu cardKind=%ld reuseClasses=%lu\n",(unsigned long)cards.records.count,(long)cardKind(vc),(unsigned long)cardReuseClasses.count];
     if(!cards&&cardActivePage){cards=objc_getAssociatedObject(cardActivePage,&CardStateKey);[out appendFormat:@"cardOwner=%@ activeRecords=%lu\n",NSStringFromClass(cardActivePage.class),(unsigned long)cards.records.count];}
-    for(WCGCardRecord *record in cards.records)[out appendFormat:@"cardHost=%@ canvas=%d frame=%@ backend=%@\n",NSStringFromClass(record.host.class)?:@"-",record.sourceLayer!=nil,NSStringFromCGRect(record.glass.frame),NSStringFromClass(record.glass.class)?:@"-"];
+    for(WCGCardRecord *record in cards.records)[out appendFormat:@"cardHost=%@ role=%ld canvas=%d frame=%@ backend=%@ parent=%@ window=%d hidden=%d sourceOpacity=%.2f cleared=%lu\n",NSStringFromClass(record.host.class)?:@"-",(long)record.homeRole,record.sourceLayer!=nil,NSStringFromCGRect(record.glass.frame),NSStringFromClass(record.glass.class)?:@"-",NSStringFromClass(record.glass.superview.class)?:@"-",record.glass.window!=nil,record.glass.hidden,record.host.layer.opacity,(unsigned long)record.cleared.count];
     traceLoadPrevious();
     [out appendFormat:@"\nTRANSITION TRACE (current process)\n%@\nEND TRACE\n",[wcgTrace componentsJoinedByString:@"\n"]?:@"-"];
     if(wcgPreviousTrace.length)[out appendFormat:@"\nPREVIOUS PROCESS CHECKPOINT\n%@\nEND PREVIOUS\n",wcgPreviousTrace];
@@ -2919,7 +3011,7 @@ static void sideMount(WCGChatVisualHold *hold){
     NSMutableArray<WCGGlassSurface *> *surfaces=[NSMutableArray array];NSMutableArray<UIView *> *nodes=[NSMutableArray array];
     NSMutableArray<UIView *> *roots=[NSMutableArray array];
     NSArray<WCGGlassSurface *> *warm=objc_getAssociatedObject(vc.navigationItem,&SideWarmKey);
-    BOOL committed=NO;
+    BOOL committed=NO,usedWideHost=NO;
     BOOL folded=foldController(hold.home);
     WCGGlassSurface *destinationBack=folded?objc_getAssociatedObject(hold.home,&FoldReturnBackKey):nil;
     // All-or-nothing for folded destination: without a ready incoming back
@@ -2928,10 +3020,17 @@ static void sideMount(WCGChatVisualHold *hold){
     @try{
         for(NSUInteger i=0;i<2;i++){
             UIView *host=traceSideItem(vc.navigationItem,i==1),*plate=tracePlate(host,bar),*root=sideRootFor(plate,bar);
-            if(!root||!sideCanGate(root)||!sideCanGate(host)||!sideCanGate(plate)||!sideSizeOK(plate.bounds.size))return;
+            if(!root||!sideCanGate(root)||!sideCanGate(host)||!sideCanGate(plate))return;
+            UIView *reference=plate;
+            // A home search+plus platter can briefly remain merged when the
+            // outgoing chat item is already 48x44. Copy only that actual item,
+            // not the wide shared glass; gate the same original root atomically.
+            BOOL wide=i==1&&vc.navigationItem.rightBarButtonItems.count<=1&&plate.bounds.size.width>80&&plate.bounds.size.width<=120&&sideSizeOK(host.bounds.size)&&host.bounds.size.width<=56&&isWithin(host,plate);
+            if(wide)reference=host;
+            if(!sideSizeOK(reference.bounds.size))return;
             if(![roots containsObject:root])[roots addObject:root];
-            CGRect r=inBar(plate,bar);if(!goodRect(r))return;
-            CGSize size=plate.bounds.size;
+            CGRect r=inBar(reference,bar);if(!goodRect(r))return;
+            CGSize size=reference.bounds.size;
             // Stable page offset comes from the title, not the already animated page model.
             CGFloat dx=hold.titlePageFrame.origin.x-hold.titleBarFrame.origin.x,dy=hold.titlePageFrame.origin.y-hold.titleBarFrame.origin.y;
             CGRect frame=CGRectMake(CGRectGetMidX(r)-size.width/2+dx,CGRectGetMidY(r)-size.height/2+dy,size.width,size.height);
@@ -2943,7 +3042,8 @@ static void sideMount(WCGChatVisualHold *hold){
             WCGUnreadState *badge=objc_getAssociatedObject(bar,&BadgeKey);
             BOOL useBadge=i==0&&badge.owner==vc.navigationItem&&badge.glass.superview&&isWithin(badge.glass,host)&&!badge.glass.hidden&&badge.arrow.image&&badge.display.image;
             UIImageView *icon=useBadge?badge.arrow:nativeBackArrowIn(host);
-            if(!sideCopyImage(s,icon,plate)||(useBadge&&!sideCopyImage(s,badge.display,plate)))return;
+            if(!sideCopyImage(s,icon,reference)||(useBadge&&!sideCopyImage(s,badge.display,reference)))return;
+            if(wide)usedWideHost=YES;
             s.frame=frame;[surfaces addObject:s];[nodes addObject:host];[nodes addObject:plate];
         }
         // Atomic, all-or-nothing: never add a copy unless both originals and their shared root are known.
@@ -2954,7 +3054,7 @@ static void sideMount(WCGChatVisualHold *hold){
             for(UIView *node in nodes)sideGate(node,NO);
             for(WCGGlassSurface *s in surfaces)[vc.view addSubview:s];
             if(destinationBack){hold.foldBackProxy=destinationBack;[hold.home.view addSubview:destinationBack];foldReturnBackMounts++;}
-            sideUpdate(hold);committed=YES;sideMounts++;
+            sideUpdate(hold);committed=YES;sideMounts++;if(usedWideHost)sideWideHostCopies++;
         }@finally{[CATransaction commit];}
         traceEvent([NSString stringWithFormat:@"side atomic mount roots=%lu L=%@ R=%@ elapsed=%.1fms",(unsigned long)roots.count,NSStringFromCGRect(surfaces[0].frame),NSStringFromCGRect(surfaces[1].frame),(CACurrentMediaTime()-start)*1000]);
     }@catch(__unused NSException *e){traceEvent(@"side mount exception");}
@@ -3239,7 +3339,14 @@ static void barLayout(UINavigationBar *self, SEL cmd) {
     CFTimeInterval traceApplyStart=wcgTraceTimer&&self==wcgTraceBar?CACurrentMediaTime():0;
     if (nav) {@try{if(!wcgDiagnosticButton)pinInstallDiagnostic(nav.topViewController);apply(self,nav.topViewController);}@catch(NSException *e){NSLog(@"[WCDChatGlassFix] nav exception %@",e.name);}}
     traceSlow(@"patch bar apply",traceApplyStart);
-    if(nav&&cardKind(nav.topViewController))cardSchedule(nav.topViewController);
+    if(nav&&cardKind(nav.topViewController)){
+        UIViewController *page=nav.topViewController;WCGCardState *state=homeState(page);
+        if(!cardBusy&&state.plusHost&&homePlusIsCurrent(state.plusHost,page)){
+            cardBusy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
+            @try{homePlusUpdate(state.plusHost,page,state);}@finally{[CATransaction commit];cardBusy=NO;}
+        }
+        cardSchedule(page);
+    }
 }
 static void chatLayout(UIViewController *self, SEL cmd) {
     originalChatLayout(self,cmd);
