@@ -1,15 +1,17 @@
-# WCDChatGlassFix 开发交接（2026-12-08）
+# WCDChatGlassFix 技术交接（2026-12-08，0.5.23）
 
-## 1. 项目入口
-仓库：https://github.com/EE7117/WCDChatGlassFix
-编译：https://github.com/EE7117/WCDChatGlassFix/actions/workflows/build.yml
-当前交接源码：0.5.6，3644 行 Tweak.m。以仓库当前 commit 对比附件源码，勿覆盖更晚的用户修改。交接包提供原样源码及 0.5.5、0.4.28 回退 ZIP；回退包不必上传到仓库。
-目标：在已有 WCDuoStyle 1.3.0 基础上逐步实现全微信原生液态玻璃 UI，原生、通透、流畅、低功耗。保留圆角布局、字号、颜色、图标、交互。用户偏好一次一个页面，确认后再扩展。
+## 1. 入口、基线和状态
+- 仓库：https://github.com/EE7117/WCDChatGlassFix
+- 编译：https://github.com/EE7117/WCDChatGlassFix/actions/workflows/build.yml
+- 交接源码：0.5.23，4707行，341123字节，SHA-256 `9bdfde40f961c71834ef653297f297a4eafc2143e2a6bd31070a2ea97ef20266`。
+- 用户在本轮0.5.23交付后表示“好了，先这样吧，接下来让codex接手”。这表示接受暂停迭代并交接，不代表所有测试项都已逐项确认。不得声称加号防闪等已完整验证。先核对仓库实际 HEAD 与交接文件；若不一致，报告差异，不覆盖用户更新。
+- iOS 27.0.1（日志 24A446）、LCSign 注入、WCDuoStyle 1.3.0；微信版本以用户实际环境为准。目标原生、通透、流畅、低功耗；不改业务逻辑、点击、手势、字体、原有尺寸及主题。
+- 当前首页联系人卡片美化已明确删除；以后无用户授权不恢复。聊天内部置顶消息是另一功能，必须保留。
 
-## 2. 构建
-当前 workflow_dispatch，macos-15，Xcode iPhoneOS SDK，clang -arch arm64 -dynamiclib -fobjc-arc -O2，链接 Foundation/UIKit/QuartzCore；最低部署目标 iOS 15.0（实际玻璃调用有版本限制）。产物 dist/WCDChatGlassFix.dylib，artifact WCDChatGlassFix-dylib。GitHub 排队不等于编译报错。不要擅改 runner。CI 只负责构建；实际 LCSign 注入、触控、渲染、功耗由用户真机验收。
+## 2. 构建与交付
+原 workflow_dispatch / macos-15；clang -arch arm64 -dynamiclib -fobjc-arc -O2 -Wall -Wextra，iPhoneOS SDK，最低部署15.0，链接 Foundation/UIKit/QuartzCore。现有工作流不变。产物 dist/WCDChatGlassFix.dylib，artifact WCDChatGlassFix-dylib，保留14天。历史构建曾使用 Xcode16.4 / SDK18.5；不是强制要求最新 SDK。新系统 API 动态探测。上传文件名必须为 Tweak.m。Codex 环境如无 macOS/iPhoneOS SDK，做静态检查并依赖现有 Actions；不得把静态检查称为编译或真机验证。独立分支/PR，维护者审核合并；可在分支上手动运行 workflow（权限允许时）。
 
-## 3. 历史稳定边界与教训
+## 3. 早期历史经验（按当时反馈，不是当前全面验收）
 - 0.4.11 左右：群聊置顶消息玻璃的真实折射依赖处理原有背景遮挡，例如 MMMsgTipsTopBackdropView；折叠、展开每条分别玻璃化。不要重新盖一层不透明背景。
 - 0.4.17–0.4.20：原生未读控件 MMNavigationNumberBadgeView 挂在 WCCustomNavigationBar，不在返回按钮内部；提前抑制外部数字、使用原生返回底座 48×44pt，黑底白字角标。动态色/系统前景着色曾使角标变白，故采用独立黑白绘制。禁止改变返回胶囊尺寸。
 - 0.4.21–0.4.22：标题/置顶保留到转场结束，标题跟随页面；首页标题缓存复用，解决返回时闪框。不能手动平移固定屏宽假设滑动方向。
@@ -19,28 +21,44 @@
 - 0.4.28：右侧聊天按钮进入时尺寸保护；首页两套 MFTitleView 与对应玻璃绑定，随原生文字滚动。用户认可该阶段，保留为聊天功能回退。
 - 0.5.1–0.5.4：折叠聊天实际控制器 ChatBoxSessionListViewController，标题“折叠的聊天”（含“的”）；双玻璃曾相差5pt；返回聊天列表时提前缓存目标标题和返回玻璃。0.5.4 用户确认标题返回已好，但静止时返回背景不显。
 - 0.5.5：折叠页使用互斥的常驻原生玻璃，用户确认基本完成，现冻结。首页搜索终于挂载成功；原背景约5%不透明度，不能以65%阈值过滤。置顶尚未实现；当前布局无 WXMCCardCanvas，不可依赖该类存在。
-- 0.5.6：最近一次交付，未获编译/真机反馈。不要重新设计此前已修好的功能。
+- 0.5.6–0.5.7：首页搜索移出 UIStackView 的新增约束，直接绑定 WCSearchBar 并缓存；用户在0.5.7后认可搜索框效果。联系人卡片渲染遮挡、滚动开销等问题未达标。
 
-## 4. 当前任务：先验收和完善 0.5.6 首页
-上一轮用户提出：① 重启微信搜索框不要加载才出现；② 滑动不闪原底色；③ 从聊天返回不闪原底色；④ 右上角加号原生玻璃常显、尺寸合适、点击菜单动画丝滑；⑤ 实现首页置顶与普通会话卡片。
-0.5.5 两份真机日志 F7F69A46… 与 C9D64B16… 的有效摘要：搜索命中42/49次，挂载6/8，恢复5/8；原生创建6/8，置顶挂载0；MainFrameTableView section 1 连续5条每行约80.67pt，背景 RGB 243/243/243；section 2 普通会话背景 RGB255/255/255。第0区并非置顶。尺寸和颜色仅针对当前设备布局，需支持主题/无置顶/数量变化，不得硬编码5条置顶。搜索背景位于 WCSearchBar 的装饰视图，约404×42.33pt（旧布局也见418pt）。加号类 NewMainFrameRightTopMenuBtn，典型48×44pt；必须判断原生容器是否真正渲染，不能只凭类名断言已经常显。
-0.5.6 已写入：搜索玻璃随首页控制器缓存，在原生 layout/window 回调挂载；装饰层独立抑制，保持原生前景；加号背景仅在无原生玻璃时添加，不改点击；置顶按分区全部行 rect 计算；普通会话每5行一块，近可视区、有限总面积（正常1.12个视口、低电量0.65），不改行高。可能存在相邻接缝或预算不足时保持原底色。这些是实现设计，非已验证结果。
-下一步先收集用户实际 0.5.6 编译和真机结果，再根据日志修复未达标点；如果暂时没有结果，先只读审查、提出风险和验证项，不盲目升版或开始其他页面。
-验收：冷启动、上下滑动含快速滚动、进入搜索/退出、点击返回及左右侧滑返回、加号打开关闭、增加/取消全部置顶、列表复用和切换主题/低电量；检查原有折叠/私群聊/置顶及转场；比较实际卡顿、耗电、内存，不宣称无测试的性能改善。
 
-## 5. 源码导航（0.5.6，行号仅供定位）
-- 约340–430：wcgNativeSurface / wcgOriginalSurface / WCGGlassSurface，动态调用 attachCapsuleGlassBackgroundToEntryView:、glassEffectViewWithContentView:style:cornerRadius:tintColor:interactive:；旧模块兼容 WCDFauxGlassView。
-- 约500–600：首页 MFTitleView 绑定与复用。
-- 约1161 起：置顶消息系统原生 UIGlassEffect clear 路径。
-- 约1588–2084：WCGCardRecord / WCGCardState、cardNewSurface（新增模块真实玻璃检查）、homeSearchUpdate、homePlusUpdate、homeConfirmSections、homeGroupsUpdate、cardUpdate / cardInstallHooks。下一阶段重点；注意 homeNativePlusPlate 只判容器的潜在局限、冷启动挂载时序、复用/背景恢复。
-- 约2085 起：diagReport，首页与聊天页导出。新增计数 homeSearchReuses/Repaints、homePlusMounts/NativeKeeps、homeNormalMounts/Hits、homeSectionMisses（查看实际拼写）。
-- 约2555–2678：foldController、foldBackWithNodes、foldApply；冻结。
-- 约2772–3220：sideGate/Ungate、sideMount/Update/Finish、foldCacheBeforePush、visualHoldPrepareHome/Finish/Watch 等共享导航转场；冻结。
-- 约3282 起：badge 与右上角进入保护、生命周期和 Hook 安装。修改前确认调用链，保持原有行为。
+## 4. 0.5.8–0.5.23 重要历史与回归边界
+- 0.5.8：用户明确要求删除首页置顶和普通联系人卡片代码，恢复原列表。移除分组、Cell 背景拦截及复用 Hook。保留搜索框和聊天内部置顶。
+- 0.5.9–0.5.10：正常首页与下拉首页有不同的 NewMainFrameRightTopMenuBtn，后者位于 WAMainFrameTaskBarCloseArea；分别缓存。聊天退出时共享导航栏被旧转场机制隐藏，目标首页加号必须提前准备。加号典型48×44pt，合并搜索时约104×44pt。
+- 0.5.11–0.5.12：通讯录添加联系人按钮复用相关机制；长胶囊内小圆重复玻璃曾出现，合并时应让位给原生长胶囊。零聊天私有共享背板0×0，滚动可恢复至400×44；反复切换备用背景出现异常、卡死/闪退。不能把视图存在等同实际材质显示。
+- 0.5.13–0.5.14：改为页面独立左右视觉层（原生玻璃+图标），原按钮负责点击；通过公开 hidesSharedBackground 控制背景，删除短会话私有背板接管。0.5.13 因动态对象 count 类型冲突编译失败，0.5.14 使用明确 NSArray 类型修复，用户反馈基本可以。
+- 0.5.15–0.5.16：提前挂载，左右胶囊随真实页面移动，中间标题复用 visual hold；取消侧滑恢复，不接管短会话共享背板。快速退出后再次点击同一好友曾闪退。
+- 0.5.17–0.5.18：快速重入 fence 等导航项提交再清理，合并重复 push；LoadControl 崩溃日志记录 SIGSEGV，visualHoldForBar +276、barLayout +56（日志未嵌版本，无法确定确切机器指令）。移除 NSValue 非持有协调器引用；查询只读，生命周期注册，布局防重入，清理先标记 finishing。用户明确反馈0.5.18快速重入卡死已解决。不要回退此保护。
+- 0.5.19：空聊天发一条消息后列表高度59pt，但原生背板仍0×0，旧高度0规则漏判。短会话按真实可用视口识别，不按联系人或消息数；已挂载保持到退出。0.5.19 日志一次挂载延迟4599.4ms。
+- 0.5.20–0.5.21：尝试短会话提前挂载但诊断 shortEarlyProofs/shortEarlyMounts 仍为0；0.5.20 删除了仍被调用的 plusRectNear515，0.5.21恢复原函数修复编译。禁止未经调用链检查删除函数。
+- 0.5.22：短会话明确进入时不再强制重复检测瞬态背板；独立加号新增基于真实导航项的 compact lease，合并时恢复系统长胶囊。用户仍反馈加号闪动；有未读消息时短会话左右玻璃缺失。0.5.22 日志累计115次首页玻璃交接、1161次覆盖未通过、430次追加检查（非单次）。
+- 0.5.23：移除角标存在时跳过短会话 pair 的条件，复用既有黑底白字图像和箭头，角标变化只刷新前景；首页独立加号在交接前先取得真实按钮的 compact lease，再移除 proxy，合并仍让位原生；保留有限重试和超时回退。用户接受在本版暂停。详见原 README.md。仍需保留复现时诊断，不宣称最终无闪动。
 
-## 6. 后续路线（首页通过后）
-0.6.x 通讯录搜索、功能入口、字母分组（保留索引）；0.7.x 发现和我页面圆角分组（不新增“我”顶部标题）；0.8.x 朋友圈独立动态卡片及原生菜单；0.9.x 聊天菜单/面板及设置开关；1.0.0 冗余清理、性能和兼容验收。逐步抽象统一玻璃工厂/生命周期/布局/转场/预算，先小步验证，保持 Tweak.m 可编译。
-参考（需再次核查许可证和当前源码）：https://github.com/Ssiswent/WCLiquidGlass （HomeCorners.m 分组几何与复用思路）、https://github.com/HamizDev/WeaveGlass 、https://github.com/PIE-xu/WCDuoGlass 、https://github.com/5hux1n/WCDuoStyle 、https://developer.apple.com/documentation/uikit/uiglasscontainereffect 。不假设第三方功能已真机验证，不直接引入其他 dylib。
+## 5. 当前源码导航（行号仅参考本版，未来以符号搜索为准）
+| 位置 | 关键符号与用途 |
+|---|---|
+| 340–430 附近 | wcgNativeSurface / wcgOriginalSurface / WCGGlassSurface；原生工厂与兼容材质 |
+| 657–1000 附近 | badgeDispose / badgeEntryPrime / badgeEntryBegin / badgeOriginalArtwork / fixBadge；角标身份、前景、抑制 |
+| 1090 起 | 聊天内部置顶消息处理 |
+| 1715、1855–2083 | plusCompactRestore522 / homeNativePlusPlate / homePlusNativeDraws / plusCompactItem522 / plusCompactAcquire523 / homePlusUpdate / homePlusSync；首页加号 |
+| 2686–2800 | foldController / foldBackWithNodes / foldApply；折叠聊天 |
+| 3001 起 | contactsPlusHost511 / steadySync511；通讯录导航 |
+| 3083–3300+ | emptyChat512 / shortChat519 / emptyItems513 / shortMissingBacking519 / emptyBackgroundAPI513 / emptyPairRefreshBadge523 / emptyPageSync513；短会话与角标协同 |
+| 3489–3670 | homeReturnPlusCache / plusRectNear515 / plusPresentation515 / plusIconReady515 / homeReturnPlusUpdate / homeReturnPlusCommit512 / homeReturnPlusFinish；加号交接 |
+| 3822–4186 | visualHoldPrepareHome / visualHoldFinishNow517 / emptyFinishAttempt517 / visualHoldRegister / visualHoldBegin / visualHoldForBar / barLayout；转场和崩溃保护 |
+| 4420–4640 | emptyFenceReady517 / emptyReplayPush517 / pushChat / chatWillAppear / chatWillDisappear / chatDidAppear / chatDidDisappear513；快速重入、生命周期 |
 
-## 7. 隐私与交付状态
-本交接文档仅包含 UI 技术摘要，未打包私人录屏、原始日志、签名材料、IPA 或第三方 dylib。用户可在 Codex 任务中单独提供脱敏日志。交接包制作时只核对本地 0.5.6 文件及原始构建配置，未运行 iOS 编译、未验证用户 GitHub main 当前版本、未替用户连接账号或提交仓库。
+## 6. 诊断与验收
+原蓝色诊断按钮保留，首页与聊天页均可导出。先核对每份日志的版本；同一进程多份导出为累计计数，不能相加当独立样本。关注 shortEntryDirect522 / shortEarlyMounts / emptyLastMountMs / shortBadgeMount523 / shortBadgeRefresh523 / plusCompactCommits523 / plusCompactWait523 / plusHostCommits520 / plusReturnTimeouts，实际字段以代码为准。若出现崩溃，要求 LoadControl 或系统 .ips、版本、动作及复现入口。诊断仅在必要时导出，不提交私人录屏、聊天内容、签名或第三方二进制。
+必测：冷启动；首页搜索框及加号静止、上下滑动、合并/分离、点击菜单；普通聊天、零聊天、发一条消息后短会话、短会话有未读角标、长会话；搜索/通讯录/首页各入口；左右侧滑、取消侧滑、点击返回、快速进出；折叠聊天及群聊置顶；无双层玻璃、残影、闪底、卡死。对功耗、帧率、内存的改善需要实际测量。
+
+## 7. 下一步（先只读接管，不自动开发）
+1. 读取 AGENTS.md、HANDOFF.md、README.md、Tweak.m、build.yml，核实 commit、版本、已有 Hook、构建能力及风险。
+2. 保留0.5.23基线，先提交接管报告，不盲目升级或开始美化。等待维护者指定下一项需求。
+3. 建议路线：通讯录搜索与功能分组（保留索引）；发现与我页面圆角分组（不加“我”标题）；朋友圈；其他控件/设置开关；最后逐步抽象玻璃生命周期和布局、性能验证。每页单独验收。首页联系人卡片默认维持删除，只有用户再次提出才恢复开发。
+4. 参考链接（历史调研入口，重新检查许可证与实际源码，不表示已获复用授权）：https://github.com/Ssiswent/WCLiquidGlass 、https://github.com/HamizDev/WeaveGlass 、https://github.com/PIE-xu/WCDuoGlass 、https://developer.apple.com/documentation/uikit/uiglasscontainereffect 。尤其 https://github.com/Ssiswent/WCLiquidGlass/blob/main/docs/solutions/integration-issues/wcglass-3.0.1-home-plus-menu-and-ios27-return.md 。借鉴原生交互、真实宿主及状态复用，不照搬不明授权源码。若加号仍复现，先隔离现有三路视觉源做对照测试，再决定修复，避免反复叠加延时。
+
+## 8. 交接限制
+交接时只核对本地0.5.23源码与 ZIP 原文件完全一致、现有编译配置及静态符号。未运行 iOS 编译、未检查远程 main 的 HEAD，未连接 Codex 或代为上传。用户的暂停认可不是完整真机测试报告。回退包保留本地，不必上传 GitHub。
