@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - fix/profile-269-verified
+      - fix/profile-271-media
 
 permissions:
   contents: read
@@ -32,19 +32,19 @@ jobs:
             -framework CoreText \
             -framework UniformTypeIdentifiers \
             -Wl,-install_name,@rpath/WCDChatGlassFix.dylib \
-            Tweak.m -o dist/WCDGlass117-0.5.269.dylib
-          file dist/WCDGlass117-0.5.269.dylib
+            Tweak.m -o dist/WCDGlass117-0.5.271.dylib
+          file dist/WCDGlass117-0.5.271.dylib
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          strings dist/WCDGlass117-0.5.269.dylib > dist/strings.txt
-          grep -F 'WCDGlass117 0.5.269 diagnostic' dist/strings.txt
+          strings dist/WCDGlass117-0.5.271.dylib > dist/strings.txt
+          grep -F 'WCDGlass117 0.5.271 diagnostic' dist/strings.txt
           grep -F 'profileGlyph269' dist/strings.txt
           ! grep -F 'WCDGlass117 0.5.198 diagnostic' dist/strings.txt
           rm dist/strings.txt
-          shasum -a 256 dist/WCDGlass117-0.5.269.dylib
+          shasum -a 256 dist/WCDGlass117-0.5.271.dylib
       - name: Upload dylib
         uses: actions/upload-artifact@v4
         with:
-          name: WCDGlass117-0.5.269-${{ github.run_id }}-${{ github.run_attempt }}
-          path: dist/WCDGlass117-0.5.269.dylib
+          name: WCDGlass117-0.5.271-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/WCDGlass117-0.5.271.dylib
           if-no-files-found: error
           retention-days: 14
