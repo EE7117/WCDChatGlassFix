@@ -109,6 +109,14 @@ static NSString *profileRoute268(WCDGlobalGlassBar544 *state,UIViewController *p
         glyphRetained269++;
         return @"profile-split-268";
     }
+    // A declared pair can temporarily be regrouped by UIKit during completion.
+    // Keep its claim pending rather than restore flags and trigger another rebuild.
+    if(split&&On176(G_contacts_profile)&&sides176()&&items.count==2&&
+       [items containsObject:button]&&!external&&!proof.foreign&&!proof.legacy&&!proof.other&&!proof.owned&&
+       sharingAPI239(button)&&emptyBackgroundAPI513(button)&&
+       (!host||!host.window||button.buttonGroup.barButtonItems.count>1||proof.exhausted)){
+        return @"profile-pending-272";
+    }
     if(!On176(G_contacts_profile)||!profileAPIs268(button)||![items containsObject:button]||
        external||blocked265(proof,page,host,NO)||(entry&&!split&&!ownsNative265(entry,button,page.navigationItem))){
         if(entry)globalDiscard544(state,entry);
