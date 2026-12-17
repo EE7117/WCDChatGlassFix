@@ -1,4 +1,4 @@
-name: Build WCDChatGlassFix
+name: Build WCDGlass117
 
 on:
   workflow_dispatch:
@@ -29,12 +29,12 @@ jobs:
             -framework CoreText \
             -framework UniformTypeIdentifiers \
             -Wl,-install_name,@rpath/WCDChatGlassFix.dylib \
-            Tweak.m -o dist/WCDChatGlassFix.dylib
-          file dist/WCDChatGlassFix.dylib
+            Tweak.m -o dist/WCDGlass117.dylib
+          file dist/WCDGlass117.dylib
       - name: Upload dylib
         uses: actions/upload-artifact@v4
         with:
-          name: WCDChatGlassFix-dylib
-          path: dist/WCDChatGlassFix.dylib
+          name: WCDGlass117-dylib
+          path: dist/WCDGlass117.dylib
           if-no-files-found: error
           retention-days: 14
