@@ -7,6 +7,11 @@ on:
         description: '请输入需要Codex完成的任务'
         required: true
         type: string
+      source_branch:
+        description: '开发源码分支（工作流仍选择 main）'
+        required: true
+        default: codex-api-50054833159-1
+        type: string
       model:
         description: '模型（留空使用默认模型）'
         required: false
@@ -33,13 +38,33 @@ jobs:
   codex:
     if: github.actor == 'EE7117' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      base_sha: ${{ steps.base.outputs.sha }}
     timeout-minutes: 20
 
     steps:
+      - name: Validate task
+        env:
+          TASK: ${{ inputs.task }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          task = os.environ["TASK"].strip()
+          branch = os.environ["SOURCE_BRANCH"]
+          if not task or re.fullmatch(r'https?://\S+', task):
+              sys.exit("请输入具体开发需求，不要只粘贴网页链接")
+          if not re.fullmatch(r'(main|codex-api-[0-9]+-[0-9]+)', branch):
+              sys.exit("请选择 main 或已有 Codex 开发分支")
+          PY
       - name: Checkout
         uses: actions/checkout@v5
         with:
+          ref: refs/heads/${{ inputs.source_branch }}
           persist-credentials: false
+      - name: Record source revision
+        id: base
+        run: git rev-parse HEAD | sed 's/^/sha=/' >> "$GITHUB_OUTPUT"
 
       - name: Run Codex
         id: codex
@@ -69,6 +94,10 @@ jobs:
         run: |
           git add -A
           git diff --cached --binary > /tmp/codex.patch
+          if [ ! -s /tmp/codex.patch ]; then
+            echo '::error::No source changes; build cancelled.'
+            exit 1
+          fi
 
       - name: Upload changes
         uses: actions/upload-artifact@v4
@@ -87,6 +116,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.codex.outputs.base_sha }}
 
       - uses: actions/download-artifact@v4
         with:
