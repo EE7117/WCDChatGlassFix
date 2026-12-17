@@ -36,6 +36,8 @@ static BOOL profileNativeSlot262(UIViewController *page,UINavigationBar *bar,UIB
                                 plate.bounds.size.width,plate.bounds.size.height);
 }
 
+static void profileMaterial266(WCDGlobalGlassBar544 *state,UIViewController *page,
+    UIBarButtonItem *button,UIControl *control,UIView *plate);
 static NSString *profileRoute262(WCDGlobalGlassBar544 *state,UIViewController *page,
     UIBarButtonItem *button,BOOL right,UIControl *control,WCDGlobalGlassItem544 *entry,
     UIView *plate,WCDGlobalBacking544 proof,BOOL external){
@@ -57,8 +59,10 @@ static NSString *profileRoute262(WCDGlobalGlassBar544 *state,UIViewController *p
        objc_getAssociatedObject(sideRootFor(plate,bar).layer,&SideGateOpacityKey))return @"profile-wait-host";
     // The verified platter itself is the interaction host. A momentarily
     // empty SwiftUI layer during a push must not create a second surface.
-    if(nativeRoute242(state,page,button,right,control,entry,proof,external,YES,YES,YES))
+    if(nativeRoute242(state,page,button,right,control,entry,proof,external,YES,YES,YES)){
+        if(right&&profilePage525(page))profileMaterial266(state,page,button,control,plate);
         return @"profile-native-262";
+    }
     // A host that rejects a public flag gets the existing fallback once,
     // instead of retrying a setter on every pass through layout.
     if(host==button.customView&&emptyBackgroundGet513(button)){

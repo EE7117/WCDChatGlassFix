@@ -147,6 +147,7 @@ static BOOL entryCandidate264(WCDGlobalGlassBar544 *state,UIViewController *page
     *plan=wcdFirst265(current,staged,attached,live,owned,hidden,conflict,tracking);
     return !conflict&&!tracking&&(!hidden||*plan==WCDPrepare265||*plan==WCDRepair265);
 }
+#import "WCDProfilePair266.inc"
 static void undoStage265(UINavigationBar *bar,NSArray<WCDGlobalGlassItem544 *> *prepared){
     WCDGlobalGlassBar544 *state=objc_getAssociatedObject(bar,&GlobalNavBarStateKey544);
     BOOL was=state.priming666;state.priming666=YES;
@@ -159,7 +160,7 @@ static void undoStage265(UINavigationBar *bar,NSArray<WCDGlobalGlassItem544 *> *
 // Only the guarded outer boundaries may prepare live items. A child
 // arriving inside UIKit layout sets a marker, never a background flag.
 static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar,UINavigationController *nav,
-    UIViewController *page,BOOL pushing,BOOL boundary){
+    UIViewController *page,BOOL pushing,BOOL boundary,BOOL pairOnly){
     if(!NSThread.isMainThread||visualFinishing||(visualBarLayout518&&!boundary)||!page||!nav||
        !sides176()||!bar.window||bar.hidden||nav.navigationBar!=bar||nav.navigationBarHidden||
        visualHoldForBar(bar)||!groupRoomAllowed545()||!topPage176(page)||pluginPage176(page)||
@@ -183,7 +184,7 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
     state.priming666=YES;
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{
-        for(unsigned side=0;side<2;side++){
+        for(unsigned side=pairOnly?1:0;side<2;side++){
             if(!pushing&&(nav.topViewController!=page||(current&&bar.topItem!=item)))break;
             BOOL right=side!=0,tab=right&&plusPage;
             NSArray<UIBarButtonItem *> *items=right?item.rightBarButtonItems:item.leftBarButtonItems;
@@ -195,6 +196,8 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
                (current&&!nativeDeclaredPair264(items,items.firstObject,bar,right))))continue;
             if(!current&&(!right&&item.leftItemsSupplementBackButton))continue;
             if(!pendingButtonSide265(items))continue;
+            BOOL pair=right&&profilePair266(page,items);
+            if(pairOnly&&!pair)continue;
             unsigned plans[2]={0,0};
             UIView *hosts[2]={nil,nil};
             BOOL ready=YES;
@@ -210,6 +213,10 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
                 NSUInteger additions=0;
                 for(NSUInteger i=0;i<items.count;i++)additions+=plans[i]==WCDPrepare265;
                 if(state.items.count+additions>16)continue;
+            }
+            if(pair){
+                profileCommit266(state,page,items,hosts,plans,current,pushing,boundary,prepared);
+                continue;
             }
             for(NSUInteger i=0;i<items.count;i++){
                 UIBarButtonItem *button=items[i];
@@ -241,8 +248,17 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
 }
 static NSArray<WCDGlobalGlassItem544 *> *nativeStage265(UINavigationBar *bar,UINavigationController *nav,
     UIViewController *page,BOOL pushing,BOOL boundary){
-    @try{return prepareDeclared265(bar,nav,page,pushing,boundary);}
+    @try{return prepareDeclared265(bar,nav,page,pushing,boundary,NO);}
     @catch(__unused NSException *exception){return nil;}
+}
+static void profileArrival266(UIViewController *page,BOOL boundary){
+    @try{
+        UINavigationController *nav=page.navigationController;
+        if(!nav.isViewLoaded||nav.topViewController!=page||!sides176()||!On176(G_contacts_profile))return;
+        NSArray<UIBarButtonItem *> *items=page.navigationItem.rightBarButtonItems;
+        if(items.count==2&&pendingButtonSide265(items))
+            prepareDeclared265(nav.navigationBar,nav,page,NO,boundary,YES);
+    }@catch(__unused NSException *exception){}
 }
 static void nativeEntry264(UINavigationBar *bar,UINavigationController *nav,UIViewController *page){
     if(!bar||!page||bar.topItem!=page.navigationItem)return;
@@ -264,6 +280,14 @@ static NSString *retainedRoute265(WCDGlobalGlassBar544 *state,UIViewController *
        button.buttonGroup.barButtonItems.count>1||!emptyBackgroundAPI513(button))return nil;
     BOOL tab=right&&returnPlusPage511(page)&&tabControl265(page,button,host);
     BOOL timeline=addressBookKind558(page)==WCGAddressBookMoments587&&On176(G_moments_cover);
+    // A rejected or incomplete pair must not fall through to two independent
+    // setters. Keep valid existing claims during UIKit's host exchange.
+    if(right&&profilePage525(page)&&(!entry||owned)&&!blocked265(proof,page,host,NO)&&
+       (!host.window||(host.window==bar.window&&isWithin(host,bar)))){
+        NSArray<UIBarButtonItem *> *pair=page.navigationItem.rightBarButtonItems;
+        if(pair.count==2&&[pair containsObject:button]&&(emptyBackgroundGet513(button)||pendingButtonSide265(pair))&&
+           profilePair266(page,pair)&&[pair isEqualToArray:globalSideItems544(bar,YES)])return @"profile-pair-wait-266";
+    }
     if(!owned&&!tab&&!timeline)return nil;
     if(host.window&&(host.window!=bar.window||!isWithin(host,bar)))return nil;
     if(blocked265(proof,page,host,tab))return nil;
