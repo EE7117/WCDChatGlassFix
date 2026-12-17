@@ -73,7 +73,7 @@ jobs:
       - name: Upload changes
         uses: actions/upload-artifact@v4
         with:
-          name: codex-changes
+          name: WCDGlass117-changes
           path: /tmp/codex.patch
 
   publish:
@@ -90,7 +90,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: codex-changes
+          name: WCDGlass117-changes
           path: /tmp/codex
 
       - name: Create branch and PR
@@ -152,21 +152,21 @@ jobs:
             -framework CoreText \
             -framework UniformTypeIdentifiers \
             -Wl,-install_name,@rpath/WCDChatGlassFix.dylib \
-            Tweak.m -o dist/WCDChatGlassFix.dylib
-          file dist/WCDChatGlassFix.dylib
+            Tweak.m -o dist/WCDGlass117.dylib
+          file dist/WCDGlass117.dylib
       - name: Upload dylib
         uses: actions/upload-artifact@v4
         with:
-          name: WCDChatGlassFix-dylib
-          path: dist/WCDChatGlassFix.dylib
+          name: WCDGlass117-dylib
+          path: dist/WCDGlass117.dylib
           if-no-files-found: error
           retention-days: 14
 
       - name: Package source
-        run: git archive --format=zip --output=/tmp/WCDChatGlassFix-Source.zip HEAD -- . ':!*.zip'
+        run: git archive --format=zip --output=/tmp/WCDGlass117-Source.zip HEAD -- . ':!*.zip'
       - name: Upload source
         uses: actions/upload-artifact@v4
         with:
-          name: WCDChatGlassFix-Source
-          path: /tmp/WCDChatGlassFix-Source.zip
+          name: WCDGlass117-Source
+          path: /tmp/WCDGlass117-Source.zip
           if-no-files-found: error
