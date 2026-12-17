@@ -1,6 +1,6 @@
 // Contact pages previously reserved both sides for a passive local surface.
 // Hand verified items to the existing UIKit owner, including the second
-// right item. Do not change sharesBackground, actions, artwork or hit tests.
+// right item. Only 268 configures the profile pair's grouping flags.
 static char ProfileRejectedKey262;
 static BOOL profileNativeSlot262(UIViewController *page,UINavigationBar *bar,UIBarButtonItem *button,BOOL right){
     if(!button||!contactNavigationPage529(page)||bar.topItem!=page.navigationItem||
@@ -24,8 +24,8 @@ static BOOL profileNativeSlot262(UIViewController *page,UINavigationBar *bar,UIB
         UIView *neighbor=tracePlate(other.customView,bar);
         if(!neighbor||!named(neighbor,@"UIPlatformGlassInteractionView"))return NO;
         if(neighbor==plate){
-            // UIKit can coalesce two 48x44 items into one 104x44 platter.
-            // Retain that result without splitting it or claiming a new group.
+            if(profilePage525(page))return NO;
+            // Preserve other contact pages' existing native grouping.
             if(emptyBackgroundGet513(button)||!isWithin(other.customView,plate))return NO;
             CGRect a=[host convertRect:host.bounds toView:plate],b=[other.customView convertRect:other.customView.bounds toView:plate];
             return wcdJoined264(plate.bounds.size.width,plate.bounds.size.height,
@@ -36,8 +36,6 @@ static BOOL profileNativeSlot262(UIViewController *page,UINavigationBar *bar,UIB
                                 plate.bounds.size.width,plate.bounds.size.height);
 }
 
-static void profileMaterial266(WCDGlobalGlassBar544 *state,UIViewController *page,
-    UIBarButtonItem *button,UIControl *control,UIView *plate);
 static NSString *profileRoute262(WCDGlobalGlassBar544 *state,UIViewController *page,
     UIBarButtonItem *button,BOOL right,UIControl *control,WCDGlobalGlassItem544 *entry,
     UIView *plate,WCDGlobalBacking544 proof,BOOL external){
@@ -59,10 +57,8 @@ static NSString *profileRoute262(WCDGlobalGlassBar544 *state,UIViewController *p
        objc_getAssociatedObject(sideRootFor(plate,bar).layer,&SideGateOpacityKey))return @"profile-wait-host";
     // The verified platter itself is the interaction host. A momentarily
     // empty SwiftUI layer during a push must not create a second surface.
-    if(nativeRoute242(state,page,button,right,control,entry,proof,external,YES,YES,YES)){
-        if(right&&profilePage525(page))profileMaterial266(state,page,button,control,plate);
+    if(nativeRoute242(state,page,button,right,control,entry,proof,external,YES,YES,YES))
         return @"profile-native-262";
-    }
     // A host that rejects a public flag gets the existing fallback once,
     // instead of retrying a setter on every pass through layout.
     if(host==button.customView&&emptyBackgroundGet513(button)){
@@ -90,7 +86,8 @@ static void profileNativeReport262(UIViewController *page,UINavigationBar *bar,N
         }
     }
     NSArray<UIBarButtonItem *> *pair=page.navigationItem.rightBarButtonItems;
-    BOOL joined=slots[1]==2&&pair.count==2&&tracePlate(pair.firstObject.customView,bar)==tracePlate(pair.lastObject.customView,bar);
+    UIView *first=pair.count==2?tracePlate(pair.firstObject.customView,bar):nil;
+    BOOL joined=first&&first==tracePlate(pair.lastObject.customView,bar);
     [out appendFormat:@"profileNative262 left=%lu right=%lu unhidden=%lu interactive=%lu backing=%lu local=%lu joined264=%d\n",
         (unsigned long)slots[0],(unsigned long)slots[1],(unsigned long)shown,
         (unsigned long)interactive,(unsigned long)rendered,(unsigned long)local,joined];

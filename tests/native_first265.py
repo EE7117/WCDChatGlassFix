@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parents[1]
 main = (root/'Tweak.m').read_text()
 early = (root/'WCDNativeEntry264.inc').read_text()
 timeline = (root/'WCDNativeGlass239.inc').read_text()
-assert 'WCDGlass117 0.5.266 diagnostic' in main
+assert 'WCDGlass117 0.5.268 diagnostic' in main
 push = main.split('static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,BOOL animated) {')[1].split('\n}')[0]
 assert push.count('originalPushChat(') == 1
 assert push.index('nativeStage265(self.navigationBar,self,vc,YES,NO)') < push.index('originalPushChat(') < push.index('undoStage265(')
@@ -34,7 +34,7 @@ for token in ('!stackClaim265(entry,bar)', 'nativeBind246(r.glass,tabControl)', 
 for token in ('bar.topItem==item','(!pushing&&!top)', 'host.window==bar.window','!isWithin(host,bar)',
               'if(attached&&!live)return NO','state.reconciling596||state.priming666','visualBarLayout518&&!boundary',
               'nativeReveal264(', 'globalDiscard544(state,entry)', 'state.repairs265++','current&&![items isEqualToArray:',
-              'state.items.count+additions>16','!pendingButtonSide265(items)','if(!emptyBackgroundGet513(button))continue;',
+              'state.items.count+additions>16','!pendingButtonSide265(items)','if(!split&&!emptyBackgroundGet513(button))continue;',
               'control.tracking||control.highlighted','globalExternalBadge544','proof.foreign','proof.legacy!=1',
               'button.buttonGroup.barButtonItems.count>1','PlusCompactLease522Key','if(!repair)[prepared addObject:entry]',
               'NewContactsViewController','NewMainFrameViewController','NewMainFrameRightTopMenuBtn','MMBarButton',

@@ -17,6 +17,18 @@
 
 定位底色和灰顶时先看 `listGlassSampling582`、`homeScrollEdge585`、`homeSearchBackground585`。涉及转场和诊断宿主时对照 `glassContinuity575`、`diagWindowMode`。保留对应真机截图和必要的技术日志，记录实际覆盖过的页面和交互。
 
+## 0.5.268 好友资料右上角两枚独立原生玻璃
+
+实际回退点为浅克隆分支 `codex-api-50054833159-1` 的 `6efa4c4`，源码、版本显示和文档均为 0.5.266。仓库只有 0.5.265 源码包和 0.5.266 补丁，远端查询受限。未取得指定的 0.5.267，无法确认该版其余变化。后续如取得 0.5.267，请先核对其独有差异，排除该页额外布局、合并写入和转场补偿，再保留其他改动。
+
+- 撤除 `WCDProfilePair266.inc`、旧策略及旧测试，移除整组提交、共用胶囊的填色修改、右侧合并等待及转场收尾重写。资料页不再接受两项指向同一容器的结果。其他页面的已有分组判断保留。
+- 入栈、资料页加载后、出现回调和导航栏原布局前，复用 `prepareDeclared265` 检查两个独立声明的 `MMBarButtonItem`、宿主、直接前景、所属栏、分组及已有材质。加载回调仅检查右侧。允许尚未定尺寸的已声明控件，在栈的两项随各自的导航项保留。按压、接口缺失、签名不符、多项同属一个原生按钮组或归属冲突时不强行接管。
+- `nativeReveal264` 逐项复用全局记录。即使背景已经显示，仍单独检查 `sharesBackground`。先按需置为 NO，再按需将 `hidesSharedBackground` 置为 NO，回读并验证按钮和令牌。仅记录本项改过的属性，退出、拒绝入栈或禁用时按归属恢复。未增加任何玻璃对象、强制布局、动画、定时器或逐帧扫描。
+- `profileSplit268` 在首页、聊天和资料页的全局导航诊断中导出。只有 `current=1` 才读取本页当前值。目标为 `containers=2 joined=0 sharesBackground=0,0 hidesSharedBackground=0,0`。独立数按两条真实宿主链和容器尺寸计算，共用同一实例即标记 joined。属性值 -1 表示未读到。逐项查看 `profileItem268` 的类型、尺寸、Regular 效果和背板探测，未识别到效果时输出短横线。
+- `firstLayouts` 为进程累计次数。其余 first 字段取最近一次出现的首次匹配布局。首次原布局前两项已声明、属性就绪且布局后身份不变时记录 `firstItems=2 firstReady=1`。在晚到控件处理前记录 `firstContainers`、`firstJoined`、`firstShares`、`firstHides`。控件晚到时不能用后续结果代替首次样本。稳定使用时 `repeatWrites` 应无增量。它计同一令牌上同一属性被重新置回 YES 后再次请求 NO 的次数。另看累计 `writes`、`restores`、`failures`。既有协调器回调只统计参与资料页的完成或取消，`transitionMs` 和 `peakMs` 为观察开始至回调的最近和峰值墙钟毫秒，包含用户拖动时间，不能推算掉帧或首帧延迟。
+- 本地执行 51 个脚本及 EE7 几何检查。新增 `python3 -IB tests/profile_split268.py` 可选追加新版资料页诊断路径。临时声明下的 Clang ARC 检查覆盖导航模块，Linux 模拟控件执行 4,000 次配置及 7 个失败、归属和重置场景。此环境没有 xcrun、UIKit 头文件或 iPhoneOS SDK，未完成 iOS 链接或真机验证。Mac 上可用 `bash build-ios.sh` 构建并核对 arm64，目标 `dist/WCDGlass117.dylib`。现有工作流仍输出 `WCDChatGlassFix.dylib`。
+- 待真机复测冷启动、私聊或群聊点头像、通讯录进入、快速反复进出，两按钮分别按住滑出、进入子页完成或取消，点击返回、左右滑动及中途取消。逐帧核对进入、返回首帧和结束时的间距、图标与玻璃同步、折射和光缘。对照首页搜索胶囊，复测左上返回、底部卡片、首页加号合并、聊天角标和朋友圈。检查深浅色、后台切回、降低透明度、低电量和开关恢复。没有真机结果前不判断闪动或卡顿是否消失。
+
 ## 0.5.266 好友资料右上角双按钮共用玻璃
 
 基线为本次 checkout 的 `main` 和 `origin/main` 所指的 `61f08ba`，源码 0.5.265。独立开发分支为 `fix/profile-capsule-266`。历史记录的两枚按钮分别为 48 × 44 点，共用 104 × 44 点的 UIKit 容器。本次没有 0.5.265 的真机录屏或新日志，不能据旧版时间差判断新版时延。
@@ -1792,9 +1804,9 @@ SessionSelectController 的 SessionSelectPageSheetTableView 使用 SessionSelect
 
 ## 2. 构建与交付
 
-在 GitHub Actions 中手动运行 `Build WCDGlass117`。工作流使用 macOS 15、iPhoneOS SDK 和 Clang 编译 arm64 动态库，最低部署版本为 iOS 15。编译入口固定为 `Tweak.m`，同目录的 `.inc` 和 `.h` 文件须一起提交。具体链接参数以 [build.yml](.github/workflows/build.yml) 为准。
+在 GitHub Actions 中手动运行 `Build WCDChatGlassFix`。工作流使用 macOS 15、iPhoneOS SDK 和 Clang 编译 arm64 动态库，最低部署版本为 iOS 15。编译入口固定为 `Tweak.m`，同目录的 `.inc` 和 `.h` 文件须一起提交。具体链接参数以 [build.yml](.github/workflows/build.yml) 为准。
 
-构建输出为 `dist/WCDGlass117.dylib`，对应的下载项为 `WCDGlass117-dylib`，保留 14 天。项目更名后，原有设置键保留旧前缀，以便已安装的用户继续读取偏好设置。使用独立分支和 PR，由维护者审核合并。静态检查、编译和真机验证的结果应分开记录。
+现有工作流输出 `dist/WCDChatGlassFix.dylib`，对应的下载项为 `WCDChatGlassFix-dylib`，保留 14 天。需要 `WCDGlass117.dylib` 文件名及对应的安装名称时，在 Mac 上运行 `bash build-ios.sh`。项目更名后，原有设置键保留旧前缀，以便已安装的用户继续读取偏好设置。使用独立分支和 PR，由维护者审核合并。静态检查、编译和真机验证的结果应分开记录。
 
 ## 3. 早期历史经验（按当时反馈，不是当前全面验收）
 - 0.4.11 左右：群聊置顶消息玻璃的真实折射依赖处理原有背景遮挡，例如 MMMsgTipsTopBackdropView；折叠、展开每条分别玻璃化。不要重新盖一层不透明背景。

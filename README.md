@@ -1,4 +1,12 @@
-# WCDGlass117 0.5.266 测试版 · 好友资料页右上角双按钮
+# WCDGlass117 0.5.268 测试版 · 好友资料页右上角独立玻璃
+
+仅对 `ContactInfoViewController` 右上角两枚已识别的微信按钮，分别请求 UIKit 独立背景。沿用原图标、按压反馈、点击区和转场。左侧返回键、资料卡片、首页搜索合并及朋友圈分组继续走原有路径。
+
+在资料页导出诊断，检查 `profileSplit268` 的 `current=1 containers=2 joined=0`、`sharesBackground=0,0`、`hidesSharedBackground=0,0`。再核对 `firstReady=1 firstContainers=2 firstJoined=0` 和两个 `profileItem268` 的实际背板。首帧、折射与滑动流畅度需结合真机录屏复核。
+
+本次实际检出为 0.5.266（`6efa4c4`），未取得 0.5.267，无法核对该版独有差异。当前仅完成本地源码与策略检查，尚无 iOS 构建或真机结果。
+
+## 0.5.266 好友资料页右上角双按钮（历史方案，已撤销）
 
 - 点击好友头像进入资料页时，提前核对右上角的两项原生按钮，在一次无额外动画的更新中请求 UIKit 共用背景。沿用 104 × 44 点的一体式胶囊，两枚按钮的位置、点击区和操作由微信保留。
 - 仅在确认共用背景覆盖两个按钮、且插件持有对应显示请求时，清除按钮外层遮挡玻璃的中性实色。折射、光缘和按压效果由系统绘制。没有新增玻璃、图标副本或定时器。
@@ -56,7 +64,7 @@
 
 下载完整仓库。[Tweak.m](Tweak.m) 是编译入口，需要同目录的 `.inc` 和 `.h` 文件。请保留文件名及目录结构。
 
-在 GitHub 的 **Actions** 中选择 **Build WCDGlass117**，点击 **Run workflow** 并指定包含本版源码的分支。构建完成后下载 **WCDGlass117-dylib**，解压即可得到 `WCDGlass117.dylib`。构建配置见 [build.yml](.github/workflows/build.yml)。
+在装有 Xcode 和 iPhoneOS SDK 的 Mac 上运行 `bash build-ios.sh`，输出 `dist/WCDGlass117.dylib` 并核验 arm64 架构。当前仓库的 [GitHub 工作流](.github/workflows/build.yml) 名称为 **Build WCDChatGlassFix**，手动触发后输出旧名称 `WCDChatGlassFix.dylib`。本次未修改工作流。
 
 | 模块 | 入口 |
 | --- | --- |
@@ -71,7 +79,7 @@
 
 ---
 
-以下为旧版变更记录。安装方式和功能范围以文首 0.5.260 的说明为准。
+以下为旧版变更记录。当前版本与验证范围见文首。
 
 # WCDGlass117 0.5.220 · 链接菜单点空白取消
 

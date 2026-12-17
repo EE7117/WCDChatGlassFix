@@ -34,24 +34,29 @@ static BOOL nativePair246(NSArray *items,UIBarButtonItem *button,UINavigationBar
     UIBarButtonItem *other=items.firstObject==button?items.lastObject:items.firstObject;
     return nativeControl246(other,globalForeground544(other.customView),bar);
 }
+static BOOL profileConfigure268(WCDGlobalGlassItem544 *entry,UIBarButtonItem *button,UIView *host);
 // One restore token for the early request and subsequent reconciliation.
 static WCDGlobalGlassItem544 *nativeReveal264(WCDGlobalGlassBar544 *state,UIViewController *page,
-    UIBarButtonItem *button,UIView *host,WCDGlobalGlassItem544 *entry,BOOL owned){
+    UIBarButtonItem *button,UIView *host,WCDGlobalGlassItem544 *entry,BOOL owned,BOOL split){
     if(!entry){
         entry=[WCDGlobalGlassItem544 new];
         entry.button=button;
         entry.owner=page.navigationItem;
         [state.items addObject:entry];
     }
-    if(!owned){
+    if(!owned&&!split){
         entry.backgroundClaim=[WCDVisibleClaim242 new];
         objc_setAssociatedObject(button,&GlobalNavBackgroundClaim546,entry.backgroundClaim,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     entry.host=host;
     entry.settingsOwned597=NO;
     @try{
-        emptyBackgroundSet513(button,NO);
-        if(!emptyBackgroundGet513(button))return entry;
+        if(split){
+            if(profileConfigure268(entry,button,host))return entry;
+        }else{
+            emptyBackgroundSet513(button,NO);
+            if(!emptyBackgroundGet513(button))return entry;
+        }
     }@catch(__unused NSException *exception){}
     globalDiscard544(state,entry);
     return nil;
@@ -106,7 +111,7 @@ static BOOL nativeRoute242(WCDGlobalGlassBar544 *state,UIViewController *page,
         }
         return YES;
     }
-    entry=nativeReveal264(state,page,button,host,entry,owned);
+    entry=nativeReveal264(state,page,button,host,entry,owned,NO);
     if(!entry)return NO;
     // A flag change can cause a synchronous host exchange. Re-evaluate
     // on the next UIKit layout, without attaching anything to the old host.
