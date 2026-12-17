@@ -14,7 +14,7 @@ on:
       effort:
         description: '推理强度'
         required: true
-        default: medium
+        default: high
         type: choice
         options:
           - low
@@ -78,6 +78,8 @@ jobs:
 
   publish:
     needs: codex
+    outputs:
+      branch: ${{ steps.save.outputs.branch }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -92,6 +94,7 @@ jobs:
           path: /tmp/codex
 
       - name: Create branch and PR
+        id: save
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -114,8 +117,56 @@ jobs:
           git commit -m "Codex API development"
           git push origin "$BRANCH"
 
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+
           gh pr create \
             --base main \
             --head "$BRANCH" \
             --title "Codex API development" \
-            --body "API生成的代码修改，请审核并进行真机测试。"
+            --body "API生成的代码修改，请审核并进行真机测试。" || echo "::warning::PR creation unavailable; branch saved."
+
+  build:
+    needs: publish
+    if: needs.publish.outputs.branch != ''
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.publish.outputs.branch }}
+          persist-credentials: false
+      - name: Compile iOS arm64 dylib
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          mkdir -p dist
+          xcrun --sdk iphoneos clang \
+            -arch arm64 -isysroot "$SDK" \
+            -miphoneos-version-min=15.0 \
+            -dynamiclib -fobjc-arc -O2 \
+            -framework Foundation \
+            -framework UIKit \
+            -framework QuartzCore \
+            -framework CoreGraphics \
+            -framework CoreText \
+            -framework UniformTypeIdentifiers \
+            -Wl,-install_name,@rpath/WCDChatGlassFix.dylib \
+            Tweak.m -o dist/WCDChatGlassFix.dylib
+          file dist/WCDChatGlassFix.dylib
+      - name: Upload dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: WCDChatGlassFix-dylib
+          path: dist/WCDChatGlassFix.dylib
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Package source
+        run: git archive --format=zip --output=/tmp/WCDChatGlassFix-Source.zip HEAD -- . ':!*.zip'
+      - name: Upload source
+        uses: actions/upload-artifact@v4
+        with:
+          name: WCDChatGlassFix-Source
+          path: /tmp/WCDChatGlassFix-Source.zip
+          if-no-files-found: error
