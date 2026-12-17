@@ -1,0 +1,31 @@
+name: Import 0.5.265 source
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  import:
+    if: github.actor == 'EE7117' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify and import
+        run: |
+          echo 'e6d3da804fee1f061b9ef32074dd6c7938bc7059359e5f49820099f0598fabd6  WCDGlass117-0.5.265-Source.zip' | sha256sum -c -
+          unzip -q WCDGlass117-0.5.265-Source.zip -d /tmp/wcd-import
+          src=/tmp/wcd-import/WCDGlass117-0.5.265/Source
+          test -f "$src/Tweak.m"
+          rsync -a --exclude='.git' --exclude='/.github/' "$src/" ./
+          git diff --stat
+          git switch -c import-0.5.265-${GITHUB_RUN_ID}
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Import source 0.5.265"
+          git push origin HEAD
+      - name: Open review PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr create --base main --head "import-0.5.265-${GITHUB_RUN_ID}" --title "Import 0.5.265 source" --body "Verified ZIP import; existing workflows preserved. Compile and review before merge."
