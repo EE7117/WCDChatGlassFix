@@ -30609,7 +30609,13 @@ static void returnPrepare670(UIViewController *page,BOOL pressed){
             }
         }
         for(WCDGlobalGlassItem544 *entry in [state.items copy]){
-            if(entry.owner==page.navigationItem&&![handled containsObject:entry.button]&&!(settings&&transition))
+            // A transient UIKit enumeration gap is not removal of a declared profile glyph.
+            BOOL keepProfileGlyph271=entry.owner==page.navigationItem&&profilePage525(page)&&
+                On176(G_contacts_profile)&&sides176()&&profileOwner268(entry,entry.button,page.navigationItem)&&
+                page.navigationItem.rightBarButtonItems.count==2&&
+                [page.navigationItem.rightBarButtonItems containsObject:entry.button]&&
+                entry.button.customView==entry.host&&profileFlags268(page.navigationItem.rightBarButtonItems)==0;
+            if(entry.owner==page.navigationItem&&![handled containsObject:entry.button]&&!(settings&&transition)&&!keepProfileGlyph271)
                 globalDiscard544(state,entry);
             else if(!transition&&!entry.settingsOwned597&&entry.owner!=page.navigationItem&&entry.host.window==bar.window&&
                     !stackClaim265(entry,bar))
