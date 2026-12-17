@@ -7,6 +7,20 @@ on:
         description: '请输入需要Codex完成的任务'
         required: true
         type: string
+      model:
+        description: '模型（留空使用默认模型）'
+        required: false
+        type: string
+      effort:
+        description: '推理强度'
+        required: true
+        default: medium
+        type: choice
+        options:
+          - low
+          - medium
+          - high
+          - xhigh
 
 permissions:
   contents: read
@@ -33,7 +47,8 @@ jobs:
         with:
           openai-api-key: ${{ secrets.AIEE711 }}
           permission-profile: ":workspace"
-          effort: medium
+          model: ${{ inputs.model }}
+          effort: ${{ inputs.effort }}
           prompt: |
             你是专业的iOS微信插件开发工程师。
             全程使用中文。
