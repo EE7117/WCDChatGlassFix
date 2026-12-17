@@ -17,14 +17,14 @@ static unsigned long entryMounts192,entryRepairs192,entryFailures192;
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.266: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.267: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.266. Read preferences once on the main thread.
+// WCDGlass117 0.5.267. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -352,6 +352,8 @@ static BOOL profileNativeSlot262(UIViewController *page,UINavigationBar *bar,UIB
 static void nativeEntry264(UINavigationBar *bar,UINavigationController *nav,UIViewController *page);
 static void nativeArrival265(UIViewController *page);
 static void profileArrival266(UIViewController *page,BOOL boundary);
+static void profilePrime267(UIViewController *page);
+static void profileTransition267(UIViewController *page);
 static UINavigationBar *badgeItemBar(UIView *view);
 static UIControl *tabControl265(UIViewController *page,UIBarButtonItem *button,UIView *host);
 static BOOL tabReserved265(UIViewController *page,UIBarButtonItem *item,UIView *host);
@@ -3531,7 +3533,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.266";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.267";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3539,7 +3541,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.266 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.267 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
     [out appendFormat:@"%@\n%@\n",WCD182FontReport(),WCD183Report()];
@@ -5272,6 +5274,9 @@ static NSUInteger contactReturnPrimes538;
 @interface WCGProfileEntrance536 : NSObject
 @property(nonatomic,weak) UIViewController *page;
 @property(nonatomic,weak) UINavigationBar *bar;
+@property(nonatomic,weak) UINavigationController *pushing267;
+@property(nonatomic,copy) NSArray *staged267;
+@property(nonatomic) BOOL pageLayout267,barLayout267,platterLayout267,coordinated267;
 @property(nonatomic,strong) NSHashTable<WCGProfileCapsule525 *> *bridges;
 @property(nonatomic,strong) CADisplayLink *displayLink;
 @property(nonatomic) CFTimeInterval expires;
@@ -6051,6 +6056,13 @@ static void profileCardsClear531(UIViewController *page);
 static BOOL contactCardsKeepCovered537(UIViewController *page);
 static void profileLayout531(UIViewController *page,SEL cmd){
     originalProfileLayout531(page,cmd);
+    if(NSThread.isMainThread&&objc_getAssociatedObject(page,&ProfileFirstLayoutKey266)){
+        WCGProfileEntrance536 *entry=objc_getAssociatedObject(page,&ProfileEntranceKey536);
+        if(entry&&!entry.pageLayout267){
+            entry.pageLayout267=YES;
+            profilePrime267(page);
+        }
+    }
     profileCardsSync531(page);
 }
 static void profileWillAppear526(UIViewController *page,SEL cmd,BOOL animated){
@@ -6066,6 +6078,7 @@ static void profileWillAppear526(UIViewController *page,SEL cmd,BOOL animated){
     UINavigationBar *bar=page.navigationController.navigationBar;
     if(bar.topItem==page.navigationItem)nativeEntry264(bar,page.navigationController,page);
     else profileArrival266(page,NO);
+    if(animated)profileTransition267(page);
     @try{
         UINavigationItem *item=page.navigationItem;
         if(bar.window&&homeAllowed()){
@@ -28856,6 +28869,7 @@ static char GlobalNavBarStateKey544,GlobalNavSurfaceKey544;
 static NSUInteger profileClears266,profileRestores266;
 @interface WCDVisibleClaim242 : NSObject
 @property(nonatomic,weak) UIView *profileHost266;
+@property(nonatomic,weak) UIView *separateHost267;
 @property(nonatomic,strong) UIColor *profileFill266;
 @property(nonatomic) BOOL profileOpaque266;
 - (void)restoreProfile266;
@@ -28885,6 +28899,7 @@ static BOOL nativeButtonPage242(UIViewController *page);
 @property(nonatomic) BOOL flutterSlot666;
 @property(nonatomic,strong) NSObject *backgroundClaim;
 @end
+static void profileRestoreSharing267(UIBarButtonItem *button,WCDVisibleClaim242 *claim);
 static void globalRestoreBackground546(UIBarButtonItem *button,NSObject *claim){
     if(!button||!claim||objc_getAssociatedObject(button,&GlobalNavBackgroundClaim546)!=claim)return;
     objc_setAssociatedObject(button,&GlobalNavBackgroundClaim546,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -28894,6 +28909,8 @@ static void globalRestoreBackground546(UIBarButtonItem *button,NSObject *claim){
     }@catch(__unused NSException *e){}
     @try{emptyBackgroundSet513(button,[claim isKindOfClass:WCDVisibleClaim242.class]);}
     @catch(__unused NSException *e){}
+    if([claim isKindOfClass:WCDVisibleClaim242.class]&&!objc_getAssociatedObject(button,&GlobalNavBackgroundClaim546))
+        profileRestoreSharing267(button,(WCDVisibleClaim242 *)claim);
 }
 @implementation WCDGlobalGlassItem544
 - (void)dealloc {
@@ -30692,6 +30709,7 @@ static void globalGlassReport544(UIViewController *page,UINavigationBar *bar,NSM
         (unsigned long)state.fresh264,(unsigned long)state.live264];
     nativeReport265(state,page,bar,out);
     profileReport266(page,bar,out);
+    profileReport267(out);
     if(state.slots666){
         NSUInteger muted=0,hidden=0;
         for(WCDGlobalGlassItem544 *entry in state.items)
@@ -31172,6 +31190,7 @@ static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,B
     if(sides176()&&On176(G_contacts_profile)&&animated&&profilePage525(vc)&&NSThread.isMainThread&&self.isViewLoaded&&self.navigationBar.window&&
        ![self.viewControllers containsObject:vc]&&!visualGestureActive(self)&&homeAllowed()){
         entry=profileEntranceStart537(vc,self.navigationBar);
+        if(!vc.navigationController)entry.pushing267=self;
     }
     // Match a single tap to its source stack. Commit in the same frame only
     // after UIKit accepted this push, including deferred didSelect callbacks.
@@ -31198,6 +31217,9 @@ static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,B
         prepared=nativeStage265(self.navigationBar,self,vc,YES,NO);
     @try{originalPushChat(self,cmd,vc,animated);}
     @finally{
+        entry.pushing267=nil;
+        if(entry.staged267.count&&self.topViewController!=vc)undoStage265(self.navigationBar,entry.staged267);
+        entry.staged267=nil;
         if(prepared.count&&self.topViewController!=vc)
             undoStage265(self.navigationBar,prepared);
     }
@@ -31205,6 +31227,7 @@ static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,B
     if(NSThread.isMainThread&&!chat&&!flutter&&self.isViewLoaded&&self.topViewController==vc){
         if(self.navigationBar.topItem==vc.navigationItem)nativeEntry264(self.navigationBar,self,vc);
         else nativeArrival265(vc);
+        if(entry)profileTransition267(vc);
     }
     if(flutter){
         if(self.topViewController==vc)flutterPrime666(self,vc,NO);
@@ -35419,7 +35442,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.266";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.267";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

@@ -8,7 +8,7 @@ main = (root/'Tweak.m').read_text()
 pair = (root/'WCDProfilePair266.inc').read_text()
 stage = (root/'WCDNativeEntry264.inc').read_text()
 route = (root/'WCDProfileNative262.inc').read_text()
-assert 'WCDGlass117 0.5.266 diagnostic' in main
+assert 'WCDGlass117 0.5.267 diagnostic' in main
 load = main.split('static void profileLoad266(')[1].split('\n}')[0]
 assert load.count('originalProfileLoad266(')==1
 assert load.index('originalProfileLoad266(')<load.index('profileArrival266(page,NO)')

@@ -171,7 +171,7 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
     UINavigationItem *item=page.navigationItem;
     BOOL current=top&&bar.topItem==item;
     if(!current&&!pushing&&![nav.viewControllers containsObject:page])return nil;
-    if(!pendingButton265(item))return nil;
+    if(!pairOnly&&!pendingButton265(item))return nil;
     BOOL plusPage=cardKind(page)||contactsPage511(page);
     BOOL timeline=addressBookKind558(page)==WCGAddressBookMoments587&&On176(G_moments_cover);
     if((!timeline&&!nativeButtonPage242(page))||
@@ -195,7 +195,7 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
                items.firstObject.customView==items.lastObject.customView||
                (current&&!nativeDeclaredPair264(items,items.firstObject,bar,right))))continue;
             if(!current&&(!right&&item.leftItemsSupplementBackButton))continue;
-            if(!pendingButtonSide265(items))continue;
+            if(!pendingButtonSide265(items)&&(!pairOnly||!profileShareMask267(state,item,items)))continue;
             BOOL pair=right&&profilePair266(page,items);
             if(pairOnly&&!pair)continue;
             unsigned plans[2]={0,0};
@@ -253,10 +253,22 @@ static NSArray<WCDGlobalGlassItem544 *> *nativeStage265(UINavigationBar *bar,UIN
 }
 static void profileArrival266(UIViewController *page,BOOL boundary){
     @try{
+        if(!NSThread.isMainThread||!profilePage525(page)||!sides176()||!On176(G_contacts_profile))return;
+        WCGProfileEntrance536 *entrance=objc_getAssociatedObject(page,&ProfileEntranceKey536);
         UINavigationController *nav=page.navigationController;
-        if(!nav.isViewLoaded||nav.topViewController!=page||!sides176()||!On176(G_contacts_profile))return;
         NSArray<UIBarButtonItem *> *items=page.navigationItem.rightBarButtonItems;
-        if(items.count==2&&pendingButtonSide265(items))
+        if(items.count!=2)return;
+        // viewDidLoad can finish inside push before topViewController changes.
+        // Only that push can stage this detached pair and undo a refusal.
+        if(!nav.isViewLoaded||nav.topViewController!=page){
+            UINavigationController *incoming=entrance.pushing267;
+            if(boundary||!incoming||(nav&&incoming!=nav)||entrance.bar!=incoming.navigationBar||
+               entrance.staged267.count||items[0].customView.window||items[1].customView.window)return;
+            entrance.staged267=prepareDeclared265(entrance.bar,incoming,page,YES,NO,YES);
+            if(entrance.staged267.count)profileBeforeTop267++;
+            return;
+        }
+        if(pendingButtonSide265(items)||(!boundary&&entrance&&!entrance.appeared))
             prepareDeclared265(nav.navigationBar,nav,page,NO,boundary,YES);
     }@catch(__unused NSException *exception){}
 }

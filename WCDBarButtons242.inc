@@ -35,7 +35,7 @@ static BOOL nativePair246(NSArray *items,UIBarButtonItem *button,UINavigationBar
     return nativeControl246(other,globalForeground544(other.customView),bar);
 }
 // One restore token for the early request and subsequent reconciliation.
-static WCDGlobalGlassItem544 *nativeReveal264(WCDGlobalGlassBar544 *state,UIViewController *page,
+static WCDGlobalGlassItem544 *nativeClaim264(WCDGlobalGlassBar544 *state,UIViewController *page,
     UIBarButtonItem *button,UIView *host,WCDGlobalGlassItem544 *entry,BOOL owned){
     if(!entry){
         entry=[WCDGlobalGlassItem544 new];
@@ -49,10 +49,19 @@ static WCDGlobalGlassItem544 *nativeReveal264(WCDGlobalGlassBar544 *state,UIView
     }
     entry.host=host;
     entry.settingsOwned597=NO;
+    return entry;
+}
+static BOOL nativeShow264(UIBarButtonItem *button){
     @try{
         emptyBackgroundSet513(button,NO);
-        if(!emptyBackgroundGet513(button))return entry;
+        return !emptyBackgroundGet513(button);
     }@catch(__unused NSException *exception){}
+    return NO;
+}
+static WCDGlobalGlassItem544 *nativeReveal264(WCDGlobalGlassBar544 *state,UIViewController *page,
+    UIBarButtonItem *button,UIView *host,WCDGlobalGlassItem544 *entry,BOOL owned){
+    entry=nativeClaim264(state,page,button,host,entry,owned);
+    if(nativeShow264(button))return entry;
     globalDiscard544(state,entry);
     return nil;
 }

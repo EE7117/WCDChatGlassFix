@@ -17,6 +17,31 @@
 
 定位底色和灰顶时先看 `listGlassSampling582`、`homeScrollEdge585`、`homeSearchBackground585`。涉及转场和诊断宿主时对照 `glassContinuity575`、`diagWindowMode`。保留对应真机截图和必要的技术日志，记录实际覆盖过的页面和交互。
 
+## 0.5.267 好友资料右上角共享容器的入场时序
+
+本次 checkout 为 `codex-api-50054833159-1`，回退点 `6efa4c4`，源码 0.5.266。维护者反馈两圆先出现，合并期间图标模糊，最终成为 104 × 44 点长胶囊。提供的累计值为 `commits=5 early=0 repairs=10 firstLayouts=5 firstJoined=0 firstBacking=0 firstGlyphs=5 possibleGap=5 settled=5`。五个首次布局样本均未检出合并。旧版只在背景隐藏时请求显示，未记录当时的共享开关，也未区分两块背板与一整块背板。现有数据无法确定是开关、布局、绘制时机还是几者共同导致模糊。
+
+- 保留 262、265、266 的入口与单按钮分流。动画入栈期间，若 `viewDidLoad` 结束时导航栈顶尚未切换，借用这一次入栈所属的导航栏，限两项离窗且归属通过检查时提前准备。拒绝入栈撤销新取得的请求。没有提前加载页面或替换导航项。只在当前资料页的出现回调和入栈返回处尝试加入原转场，成功一次后不重复注册。交互式侧滑沿用原转场。
+- `WCDProfilePair266.inc` 先为原本隐藏的两项登记恢复令牌，复用已有令牌。仅两项都由插件持有且 239 的方法签名检查通过时，先将明确关闭的 `sharesBackground` 请求为开，再取消 `hidesSharedBackground`。共享本就开启时不改。单项失败检查原宿主、导航项和令牌后回滚。系统拒绝共享时同一宿主跳过后续共享写入。保留在栈请求，退出或停用时由原恢复路径处理。
+- `WCDProfileEntry267.inc` 在共享开关、整侧身份及两项显示状态吻合后，检查实际容器和背板。在导航栏布局之外，每次动画入场最多调用一次导航栏的 `layoutIfNeeded`。若两按钮有共同的原生容器且合并或背板尚未就绪，最多同步布局一次该容器。导航栏原布局返回后只允许处理其子树，不在栏布局中注册转场。按压、转场保护、低电量、热状态严重、降低透明度和非活跃状态跳过额外布局。没有新增全局 Hook、定时器、逐帧检查、私有层写入、图标替身或新材质。
+- 除 266 已处理的中性实色外，新增对外层中性填色的判定，透明度从 0.50 到低于 0.95，RGB 分量差小于 0.035。须核对两个令牌、非按压状态、同一个背板的模型和呈现覆盖、视图与图层颜色一致且无图层内容。若原宿主透明则不改。未改系统材质参数，实际折射和立体感需真机观察。
+
+### 0.5.267 诊断与回归
+
+`profilePair267` 沿用首页、聊天和资料页的诊断出口。除最近一次宽度与峰值外，均为进程累计计数，同一进程多个导出应比较增量。
+
+| 字段 | 读法 |
+| --- | --- |
+| `beforeTop`、`shareWrites`、`shareRestores`、`shareFailures` | 入栈中栈顶切换前新取得请求的批数、共享写入项数、恢复项数及失败次数。系统默认共享时写入可为零。 |
+| `barPass`、`rootPass`、`joinedAfterRoot`、`peakLayoutMs` | 额外调用次数，容器布局返回时符合 104 × 44 点合并几何的次数，以及同步代码段峰值毫秒数。后者不包含后续屏幕合成。 |
+| `firstLayouts`、`firstShared`、`shareUnknown`、`firstSplit`、`firstJoined` | 沿用 266 的首个有效导航栏布局，在本次布局尾部的子树处理前取样。分别为样本总数、两项均允许共享、共享状态未知、两个不同宿主及几何合并次数。`lastFirstWidths` 与 `presentation` 是最近一轮两侧容器的模型和呈现宽度，缺失时为零。 |
+| `firstModel`、`firstLive`、`firstBacking`、`firstGlyphs`、`possibleGap` | 前两项要求同一个背板覆盖两个宿主，后者还需呈现层吻合。后三项保留 266 的分侧覆盖、图标可见及疑似空档口径。淡入阈值、系统层级变化和采样时机都可能影响计数。 |
+| `registered`、`starts`、`startJoined`、`startBacking`、`startGlyphs`、`endJoined`、`endBacking`、`veils` | 转场注册、动画块有效样本、块内合并、共同背板、图标可见、原转场收尾时合并及共同背板、半透明遮挡清理次数。动画块和布局都无法证明实际屏幕首帧。 |
+
+本地已运行 52 个 Python 脚本及 EE7 几何程序，均通过。新增 `python3 -IB tests/profile_pair267.py` 检查 36 种共享条件、128 种布局状态、2,000 轮复用、填色边界及源码接线。以临时类型声明在 Clang 下检查改动模块的 arm64 ARC 语法。当前 Linux 环境无 iPhoneOS SDK，未编译完整插件，未取得 CI 结果，未做真机验证。此 checkout 的自动流程从未提交差异生成补丁，再发布分支、尝试创建 PR 并构建。两份构建配置均指定 `dist/WCDChatGlassFix.dylib` 和 `@rpath/WCDChatGlassFix.dylib`，本次未改工作流或签名。
+
+真机建议冷启动后从私聊、群聊和通讯录各进入数次，用慢放录屏对照同次日志增量。检查两圆合并、图标清晰度、左右按压及滑出取消、两个按钮打开子页后完成或取消、点击返回、侧滑完成与中止、快速进出、前后台及开关还原。浅深色下对照首页搜索框的折射、光缘及顶部接缝，回归低电量、降低透明度、聊天角标、首页搜索与加号、通讯录和朋友圈。重点关注新增同步布局是否引起卡顿或提前结束原动画。
+
 ## 0.5.266 好友资料右上角双按钮共用玻璃
 
 基线为本次 checkout 的 `main` 和 `origin/main` 所指的 `61f08ba`，源码 0.5.265。独立开发分支为 `fix/profile-capsule-266`。历史记录的两枚按钮分别为 48 × 44 点，共用 104 × 44 点的 UIKit 容器。本次没有 0.5.265 的真机录屏或新日志，不能据旧版时间差判断新版时延。
@@ -1792,9 +1817,9 @@ SessionSelectController 的 SessionSelectPageSheetTableView 使用 SessionSelect
 
 ## 2. 构建与交付
 
-在 GitHub Actions 中手动运行 `Build WCDGlass117`。工作流使用 macOS 15、iPhoneOS SDK 和 Clang 编译 arm64 动态库，最低部署版本为 iOS 15。编译入口固定为 `Tweak.m`，同目录的 `.inc` 和 `.h` 文件须一起提交。具体链接参数以 [build.yml](.github/workflows/build.yml) 为准。
+在 GitHub Actions 中手动运行 `Build WCDChatGlassFix`。工作流使用 macOS 15、iPhoneOS SDK 和 Clang 编译 arm64 动态库，最低部署版本为 iOS 15。编译入口固定为 `Tweak.m`，同目录的 `.inc` 和 `.h` 文件须一起提交。具体链接参数以 [build.yml](.github/workflows/build.yml) 为准。
 
-构建输出为 `dist/WCDGlass117.dylib`，对应的下载项为 `WCDGlass117-dylib`，保留 14 天。项目更名后，原有设置键保留旧前缀，以便已安装的用户继续读取偏好设置。使用独立分支和 PR，由维护者审核合并。静态检查、编译和真机验证的结果应分开记录。
+本次 checkout 的构建输出为 `dist/WCDChatGlassFix.dylib`，对应的下载项为 `WCDChatGlassFix-dylib`，保留 14 天。项目更名后，原有设置键保留旧前缀，以便已安装的用户继续读取偏好设置。使用独立分支和 PR，由维护者审核合并。静态检查、编译和真机验证的结果应分开记录。
 
 ## 3. 早期历史经验（按当时反馈，不是当前全面验收）
 - 0.4.11 左右：群聊置顶消息玻璃的真实折射依赖处理原有背景遮挡，例如 MMMsgTipsTopBackdropView；折叠、展开每条分别玻璃化。不要重新盖一层不透明背景。
