@@ -50,7 +50,11 @@ static BOOL tabReserved265(UIViewController *page,UIBarButtonItem *item,UIView *
 static BOOL stackClaim265(WCDGlobalGlassItem544 *entry,UINavigationBar *bar){
     UINavigationItem *owner=entry.owner;
     UIBarButtonItem *item=entry.button;
-    if(!owner||!item||!ownsNative265(entry,item,owner)||!entry.host||
+    BOOL profile=[entry.backgroundClaim isKindOfClass:WCDProfileClaim268.class]&&
+        On176(G_contacts_profile)&&item&&owner.rightBarButtonItems.count==2&&
+        [owner.rightBarButtonItems containsObject:item]&&
+        objc_getAssociatedObject(item,&GlobalNavBackgroundClaim546)==entry.backgroundClaim;
+    if(!owner||!item||(!profile&&!ownsNative265(entry,item,owner))||!entry.host||
        !([owner.leftBarButtonItems containsObject:item]||[owner.rightBarButtonItems containsObject:item]))return NO;
     for(unsigned side=0;side<2;side++)
         for(UIBarButtonItem *visible in globalSideItems544(bar,side))
