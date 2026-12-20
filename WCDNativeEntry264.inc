@@ -75,6 +75,22 @@ static BOOL pendingButton265(UINavigationItem *item){
     }
     return NO;
 }
+// The directory has two real 48pt items in one trailing platter. Prepare
+// visibility on their declarations, never split the platter or size by it.
+static BOOL directoryHost285(CGSize size,BOOL detached){
+    return (detached&&size.width==0&&size.height==0)||
+           (size.width>=36&&size.width<=60&&size.height>=28&&size.height<=60);
+}
+static BOOL directorySide285(NSArray<UIBarButtonItem *> *items,BOOL right){
+    if(items.count!=(right?2U:1U))return NO;
+    for(UIBarButtonItem *item in items){
+        UIView *host=item.customView;
+        UIControl *control=declaredControl265(host);
+        if(control.class!=NSClassFromString(@"MMBarButton")||!nativeShape264(item,control))return NO;
+        if(!directoryHost285(host.bounds.size,!host.window))return NO;
+    }
+    return YES;
+}
 static BOOL timelineShape265(NSArray<UIBarButtonItem *> *items,BOOL right){
     if(!right)return items.count==1&&nativeShape264(items.firstObject,declaredControl265(items.firstObject.customView));
     if(items.count<1||items.count>2)return NO;
@@ -102,7 +118,7 @@ static BOOL blocked265(WCDGlobalBacking544 proof,UIViewController *page,UIView *
 // Check the whole side before any write. A peer already in its target
 // state is valid and does not need a restoration token.
 static BOOL entryCandidate264(WCDGlobalGlassBar544 *state,UIViewController *page,
-    UIBarButtonItem *button,BOOL right,BOOL current,BOOL staged,BOOL timeline,BOOL tab,BOOL split,unsigned *plan){
+    UIBarButtonItem *button,BOOL right,BOOL current,BOOL staged,BOOL timeline,BOOL tab,BOOL split,BOOL directory,unsigned *plan){
     UINavigationBar *bar=state.bar;
     UIView *host=button.customView;
     if(!host||host.hidden||host.layer.hidden||button.buttonGroup.barButtonItems.count>1||
@@ -135,9 +151,10 @@ static BOOL entryCandidate264(WCDGlobalGlassBar544 *state,UIViewController *page
         if(plate&&(!named(plate,@"UIPlatformGlassInteractionView")||!plate.userInteractionEnabled||
            objc_getAssociatedObject(sideRootFor(plate,bar).layer,&SideGateOpacityKey)))return NO;
         if(tab&&(!plate||steadyMerged512(host,bar)))return NO;
-        // During a push or swipe the declared trailing pair can cross the
-        // centre line. Its two exact item identities already establish side.
-        if(!split){
+        // The directory's incoming back button can still be on the right.
+        // directorySide285 already verified the exact declarations on this bar.
+        BOOL arriving=directory&&objc_getAssociatedObject(page,&AddressBookEntryKey558);
+        if(!split&&!arriving){
             CGRect r=inBar(host,bar);
             if(!goodRect(r)||(right?CGRectGetMidX(r)<=CGRectGetMidX(bar.bounds):CGRectGetMidX(r)>=CGRectGetMidX(bar.bounds)))return NO;
         }
@@ -184,8 +201,10 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
     if(!pendingSplit&&(firstSide||!pendingButton265(item)))return nil;
     BOOL plusPage=cardKind(page)||contactsPage511(page);
     BOOL timeline=addressBookKind558(page)==WCGAddressBookMoments587&&On176(G_moments_cover);
-    if((!timeline&&!nativeButtonPage242(page))||
-       addressBookKind558(page)==WCGAddressBookBrandsContainer560)return nil;
+    if(!timeline&&!nativeButtonPage242(page))return nil;
+    BOOL directory=addressBookKind558(page)==WCGAddressBookBrandsContainer560;
+    if(directory&&(!On176(G_contacts_brands)||directoryNavHeld639(page)||item.searchController.active||
+       page.isMovingFromParentViewController||page.isBeingDismissed||visualGestureActive(nav)))return nil;
     if(bar.class==UINavigationBar.class&&[NSBundle bundleForClass:page.class]!=NSBundle.mainBundle&&
        ![page isKindOfClass:NSClassFromString(@"MMUIViewController")])return nil;
     WCDGlobalGlassBar544 *state=globalEnsureBar666(bar,nav,objc_getAssociatedObject(bar,&GlobalNavBarStateKey544));
@@ -199,7 +218,7 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
             BOOL right=side!=0,tab=right&&plusPage;
             NSArray<UIBarButtonItem *> *items=right?item.rightBarButtonItems:item.leftBarButtonItems;
             if(!items.count||items.count>2||(tab&&(!current||!returnPlusPage511(page)||items.count!=1))||
-               (timeline&&!timelineShape265(items,right)))continue;
+               (timeline&&!timelineShape265(items,right))||(directory&&!directorySide285(items,right)))continue;
             if(current&&![items isEqualToArray:globalSideItems544(bar,right)])continue;
             if(items.count==2&&((contactNavigationPage529(page)&&!right)||items.firstObject==items.lastObject||
                items.firstObject.customView==items.lastObject.customView||
@@ -219,7 +238,7 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
                    (hosts[i]&&item.leftBarButtonItem.customView==hosts[i]))){ready=NO;break;}
                 if(!current&&([bar.topItem.leftBarButtonItems containsObject:button]||
                    [bar.topItem.rightBarButtonItems containsObject:button])){ready=NO;break;}
-                if(!entryCandidate264(state,page,button,right,current,!current,timeline,tab,split,&plans[i])){ready=NO;break;}
+                if(!entryCandidate264(state,page,button,right,current,!current,timeline,tab,split,directory,&plans[i])){ready=NO;break;}
             }
             if(!ready)continue;
             if(state.items.count+items.count>16){
@@ -233,7 +252,7 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
                 if(page.navigationItem!=item||(!pushing&&nav.topViewController!=page)||
                    (current&&bar.topItem!=item)||button.customView!=hosts[i]||
                    ![items isEqualToArray:(right?item.rightBarButtonItems:item.leftBarButtonItems)]||
-                   (i&&!entryCandidate264(state,page,button,right,current,!current,timeline,tab,split,&plans[i])))break;
+                   (i&&!entryCandidate264(state,page,button,right,current,!current,timeline,tab,split,directory,&plans[i])))break;
                 if(!split&&!emptyBackgroundGet513(button))continue;
                 if(plans[i]!=WCDPrepare265&&plans[i]!=WCDRepair265)break;
                 BOOL repair=plans[i]==WCDRepair265,detached=!hosts[i].window;
@@ -312,6 +331,11 @@ static NSString *retainedRoute265(WCDGlobalGlassBar544 *state,UIViewController *
     return nil;
 }
 static void nativeReport265(WCDGlobalGlassBar544 *state,UIViewController *page,UINavigationBar *bar,NSMutableString *out){
+    // Diagnostics can be requested by a child list. Only the container owns the items.
+    if(directoryKind633(addressBookKind558(page))){
+        UIViewController *owner=addressBookNavOwner564(page);
+        if(owner&&state.nav.topViewController==owner&&bar.topItem==owner.navigationItem)page=owner;
+    }
     NSUInteger owned=0,visibleCount=0,interactive=0,painted=0,backup=0;
     if(page&&bar.window&&bar.topItem==page.navigationItem)for(unsigned side=0;side<2;side++){
         for(UIBarButtonItem *item in globalSideItems544(bar,side)){

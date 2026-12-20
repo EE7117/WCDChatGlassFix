@@ -25,7 +25,12 @@ static BOOL deviceTiles194(CGRect area,CGRect logout,const CGRect *items,NSUInte
     for(NSUInteger i=0;i<count;i++){
         CGRect r=items[i];
         if(!goodRect(r)||r.size.height<56||r.size.height>108||r.size.width<68||
-           r.size.width>MAX(172,area.size.width*.6)||!CGRectContainsRect(CGRectInset(area,-1,-1),r))return NO;
+           !CGRectContainsRect(CGRectInset(area,-1,-1),r))return NO;
+        // On the iPad management page the sole action has a 248pt hit
+        // region around one centered icon. Keep the regular tile size.
+        BOOL singleWide=count==1&&fabs(r.size.width-248)<=1&&
+            fabs(CGRectGetMidX(r)-CGRectGetMidX(area))<=1&&r.size.width<=area.size.width-32;
+        if(!singleWide&&r.size.width>MAX(172,area.size.width*.6))return NO;
         width=MIN(width,2*MIN(CGRectGetMidX(r)-CGRectGetMinX(area),CGRectGetMaxX(area)-CGRectGetMidX(r))-8);
         for(NSUInteger j=0;j<i;j++){
             if(fabs(CGRectGetMidY(r)-CGRectGetMidY(items[j]))>5)return NO;

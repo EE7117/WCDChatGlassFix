@@ -17,14 +17,14 @@ static unsigned long entryMounts192,entryRepairs192,entryFailures192;
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.284: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.285: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.284. Read preferences once on the main thread.
+// WCDGlass117 0.5.285. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -342,6 +342,7 @@ static BOOL homeDuplicateExport197(UIWindow *window);
 static void homeExportVisible197(UIViewController *page,UIActivityViewController *share);
 static NSUInteger homeSheetDevices673,homeSheetShares673,homeSheetRestores673,homeSheetPaints673,homeBannerChanges673;
 static void homeSessionReport561(UIViewController *page,NSMutableString *out);
+static void foldReport285(UINavigationBar *bar,NSMutableString *out);
 static void swipeMenuReport606(NSMutableString *out);
 static void readerSearchReport604(UIViewController *page,NSMutableString *out);
 
@@ -3533,7 +3534,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.284";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.285";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3541,7 +3542,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.284 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.285 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
     [out appendFormat:@"%@\n%@\n",WCD182FontReport(),WCD183Report()];
@@ -3733,6 +3734,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     groupRoomReport545(vc,out);
     addressBookReport558(vc,out);
     homeSessionReport561(vc,out);
+    foldReport285(bar,out);
     swipeMenuReport606(out);
     readerSearchReport604(vc,out);
     globalGlassReport544(vc,bar,out);
@@ -4422,41 +4424,65 @@ static WCGGlassSurface *sideButtonSurface246(CGSize size,UIControl *source){
 }
 static BOOL sideCopyImage(WCGGlassSurface *surface,UIImageView *source,UIView *plate);
 static char FoldLeavingKey;
-@interface WCGFoldTap : UIControl
-@property(nonatomic,weak) UIViewController *owner;
-@property(nonatomic,weak) UIControl *nativeButton;
-@end
-@implementation WCGFoldTap
-- (void)activate {
-    UIViewController *vc=self.owner;UINavigationController *nav=vc.navigationController;
-    if(!vc||nav.topViewController!=vc||nav.transitionCoordinator.isInteractive)return;
-    UIControl *button=self.nativeButton;
-    if(button&&button.enabled&&button.allTargets.count&&(button.allControlEvents&UIControlEventTouchUpInside)){[button sendActionsForControlEvents:UIControlEventTouchUpInside];return;}
-    UIBarButtonItem *item=vc.navigationItem.leftBarButtonItem;
-    if(item.target&&item.action&&[UIApplication.sharedApplication sendAction:item.action to:item.target from:item forEvent:nil])return;
-    // Only this exact list screen, never a generic back action on other pages.
-    if(foldController(vc)&&nav.viewControllers.count>1)[nav popViewControllerAnimated:YES];
+// Let UIKit own the entire press, including drag-out and cancellation.
+// This button is ours. Never reconfigure the WeChat button under the platter.
+static UIButton *foldButton285(CGRect frame){
+    @try{
+        UIButtonConfiguration *style=supportsGlassOS661()?nativeStyle246():nil;
+        if(!style)return nil;
+        style.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
+        style.contentInsets=NSDirectionalEdgeInsetsZero;
+        UIButton *button=[UIButton buttonWithConfiguration:style primaryAction:nil];
+        if(!button.configuration||!button.userInteractionEnabled)return nil;
+        button.frame=frame;
+        button.tag=BadgeTag;
+        button.isAccessibilityElement=YES;
+        button.accessibilityLabel=@"返回";
+        return button;
+    }@catch(__unused NSException *e){return nil;}
 }
-@end
 @interface WCGFoldState : NSObject
 @property(nonatomic,weak) UINavigationItem *owner;
+@property(nonatomic,weak) UIViewController *page;
+@property(nonatomic,weak) UIControl *nativeButton;
 @property(nonatomic,weak) UIView *host;
-@property(nonatomic,strong) UIView *surface;
 @property(nonatomic,strong) UIImageView *arrow;
 @property(nonatomic,strong) UIImageView *badge;
 @property(nonatomic,strong) NSMutableArray<UIView *> *sources;
 @property(nonatomic,copy) NSString *count;
 @property(nonatomic) CGSize badgeSize;
 @property(nonatomic,weak) UIView *sharedRoot;
-@property(nonatomic,strong) WCGGlassSurface *steadyGlass;
-@property(nonatomic,strong) WCGFoldTap *tap;
+@property(nonatomic,strong) UIButton *steadyGlass;
 @end
 @implementation WCGFoldState
+- (void)activate:(UIButton *)sender {
+    UIViewController *vc=self.page;UINavigationController *nav=vc.navigationController;
+    UINavigationBar *bar=nav.navigationBar;
+    if(!vc||nav.topViewController!=vc||bar.topItem!=self.owner||self.owner!=vc.navigationItem||
+       sender!=self.steadyGlass||sender.superview!=bar||objc_getAssociatedObject(bar,&FoldStateKey)!=self||
+       nav.transitionCoordinator.isInteractive||vc.transitionCoordinator.isInteractive||
+       objc_getAssociatedObject(vc,&FoldLeavingKey)||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey))return;
+    UIControl *button=self.nativeButton;
+    if(button&&!button.enabled)return;
+    if(button.allTargets.count&&(button.allControlEvents&UIControlEventTouchUpInside)){[button sendActionsForControlEvents:UIControlEventTouchUpInside];return;}
+    UIBarButtonItem *item=vc.navigationItem.leftBarButtonItem;
+    if(item.target&&item.action&&[UIApplication.sharedApplication sendAction:item.action to:item.target from:item forEvent:nil])return;
+    // Only this exact list screen, never a generic back action on other pages.
+    if(foldController(vc)&&nav.viewControllers.count>1)[nav popViewControllerAnimated:YES];
+}
 @end
+static void foldReport285(UINavigationBar *bar,NSMutableString *out){
+    WCGFoldState *state=objc_getAssociatedObject(bar,&FoldStateKey);
+    UIButton *button=state.steadyGlass;
+    BOOL active=button&&state.owner==bar.topItem&&button.superview==bar&&button.window&&!button.hidden;
+    [out appendFormat:@"fold285 button=%d interactive=%d badge=%d\n",active,
+        active&&button.enabled&&button.userInteractionEnabled&&button.configuration!=nil,
+        active&&!state.badge.hidden&&state.badge.image!=nil];
+}
 static void foldClear(UINavigationBar *bar){
     WCGFoldState *f=objc_getAssociatedObject(bar,&FoldStateKey);if(!f)return;
-    [f.surface removeFromSuperview];restoreSources(f.sources);
-    [f.steadyGlass removeFromSuperview];[f.tap removeFromSuperview];
+    [f.steadyGlass removeTarget:f action:@selector(activate:) forControlEvents:UIControlEventTouchUpInside];
+    [f.steadyGlass removeFromSuperview];restoreSources(f.sources);
     if(f.sharedRoot){sideUngate(f.sharedRoot);foldSteadyReleases++;}
     objc_setAssociatedObject(bar,&FoldStateKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -4476,25 +4502,27 @@ static void foldBackWithNodes(UINavigationBar *bar,UIViewController *vc,NSArray<
     CGRect fr=inBar(plate,bar);CGSize size=plate.bounds.size;
     if(!goodRect(fr)||size.width<32||size.width>80||size.height<28||size.height>60){if(f)foldClear(bar);foldSteadyMisses++;return;}
     fr=CGRectMake(CGRectGetMidX(fr)-size.width/2,CGRectGetMidY(fr)-size.height/2,size.width,size.height);
-    if(f&&(f.sharedRoot!=root||f.host!=host||!CGSizeEqualToSize(f.steadyGlass.bounds.size,size))){foldClear(bar);f=nil;}
+    if(f&&(f.sharedRoot!=root||f.host!=host||f.steadyGlass.superview!=bar||!CGSizeEqualToSize(f.steadyGlass.bounds.size,size))){foldClear(bar);f=nil;}
     NSArray<UIView *> *nodes=seed;if(!nodes){NSMutableArray *a=[NSMutableArray array];badgeCollect(bar,bar,a,0);nodes=a;}
     UIView *number=nil;NSString *count=nil;
     for(UIView *v in nodes)if(exactNumberBadge(v)){NSString *t=nativeNumberText(v);CGRect r=inBar(v,bar);if(t.length&&goodRect(r)&&CGRectGetMidX(r)<bar.bounds.size.width*.25){number=v;count=t;break;}}
     if(!number){UILabel *label=findBadgeLabel(bar,findTitle(bar,nodes),nodes);if(label){count=unreadString(labelText(label));if(count.length)number=badgeSource(label,bar);}}
     if(!f){
-        WCGFoldTap *tap=[WCGFoldTap new];
-        WCGGlassSurface *g=sideButtonSurface246(size,tap);
-        if(!g){foldSteadyMisses++;return;}
-        f=[WCGFoldState new];f.owner=bar.topItem;f.host=host;f.sharedRoot=root;f.sources=[NSMutableArray array];f.steadyGlass=g;
-        f.arrow=[UIImageView new];f.arrow.contentMode=UIViewContentModeScaleAspectFit;f.badge=[UIImageView new];[g.contentView addSubview:f.arrow];[g.contentView addSubview:f.badge];
-        tap.tag=BadgeTag;tap.owner=vc;tap.backgroundColor=UIColor.clearColor;tap.isAccessibilityElement=YES;tap.accessibilityLabel=@"返回";tap.accessibilityTraits=UIAccessibilityTraitButton;
-        for(UIView *v=arrow.superview;v&&v!=host;v=v.superview)if([v isKindOfClass:UIControl.class]){tap.nativeButton=(UIControl *)v;break;}
-        [tap addTarget:tap action:@selector(activate) forControlEvents:UIControlEventTouchUpInside];f.tap=tap;
-        g.frame=fr;tap.frame=fr;[bar addSubview:g];[bar addSubview:tap];
-        if(g.superview!=bar||tap.superview!=bar){[g removeFromSuperview];[tap removeFromSuperview];foldSteadyMisses++;return;}
+        UIButton *button=foldButton285(fr);
+        if(!button){foldSteadyMisses++;return;}
+        f=[WCGFoldState new];f.owner=bar.topItem;f.page=vc;f.host=host;f.sharedRoot=root;f.sources=[NSMutableArray array];f.steadyGlass=button;
+        f.arrow=[UIImageView new];f.arrow.contentMode=UIViewContentModeScaleAspectFit;f.badge=[UIImageView new];
+        [button addSubview:f.arrow];[button addSubview:f.badge];
+        [button addTarget:f action:@selector(activate:) forControlEvents:UIControlEventTouchUpInside];
+        [bar addSubview:button];
+        if(button.superview!=bar){[button removeFromSuperview];foldSteadyMisses++;return;}
         objc_setAssociatedObject(bar,&FoldStateKey,f,OBJC_ASSOCIATION_RETAIN_NONATOMIC);foldSteadyMounts++;foldBackMounts++;
     }
-    if(!CGRectEqualToRect(f.steadyGlass.frame,fr))f.steadyGlass.frame=fr;if(!CGRectEqualToRect(f.tap.frame,fr))f.tap.frame=fr;
+    UIControl *source=nil;
+    for(UIView *v=arrow.superview;v&&v!=host;v=v.superview)if([v isKindOfClass:UIControl.class]){source=(UIControl *)v;break;}
+    f.nativeButton=source;
+    CGPoint center=CGPointMake(CGRectGetMidX(fr),CGRectGetMidY(fr));
+    if(!CGPointEqualToPoint(f.steadyGlass.center,center))f.steadyGlass.center=center;
     if(![f.arrow.image isEqual:arrow.image])f.arrow.image=arrow.image;UIColor *tint=arrow.tintColor?:UIColor.labelColor;if(![f.arrow.tintColor isEqual:tint])f.arrow.tintColor=tint;
     CGFloat w=size.width,h=size.height;
     CGFloat aw=MIN(14,MAX(10,arrow.bounds.size.width)),ah=MIN(27,MAX(15,arrow.bounds.size.height)),bh=MIN(17,h-8),gap=3;
@@ -4506,10 +4534,9 @@ static void foldBackWithNodes(UINavigationBar *bar,UIViewController *vc,NSArray<
         if(![f.count isEqualToString:count]||!CGSizeEqualToSize(f.badgeSize,CGSizeMake(bw,bh))||!f.badge.image){f.badge.image=badgeOriginalArtwork(count,CGSizeMake(bw,bh),font);f.count=count;f.badgeSize=CGSizeMake(bw,bh);foldBadgeMoves++;}
         f.badge.hidden=NO;reconcileSources(f.sources,@[number]);if(exactNumberBadge(number))hideExactNumber(number,f.sources);
     }else{f.arrow.frame=CGRectMake((w-aw)/2,(h-ah)/2,aw,ah);f.badge.hidden=YES;f.count=nil;restoreSources(f.sources);[f.sources removeAllObjects];}
-    // Unlike 0.5.2, hide the actual shared renderer, not just the child plate.
-    // The bar proxy and its tap target are the only visible left item.
-    sideGate(root,YES);f.steadyGlass.hidden=NO;f.tap.hidden=NO;
-    if(bar.subviews.lastObject!=f.tap){[bar bringSubviewToFront:f.steadyGlass];[bar bringSubviewToFront:f.tap];}
+    // Gate only after the single interactive glass button is in the bar.
+    sideGate(root,YES);if(f.steadyGlass.hidden)f.steadyGlass.hidden=NO;
+    if(bar.subviews.lastObject!=f.steadyGlass)[bar bringSubviewToFront:f.steadyGlass];
 }
 static void foldBack(UINavigationBar *bar,UIViewController *vc){foldBackWithNodes(bar,vc,nil);}
 static void foldApply(UINavigationBar *bar,UIViewController *vc,NSArray<UIView *> *views){
@@ -16230,7 +16257,9 @@ static void addressBookSync558(UIViewController *page,UITableView *knownTable,WC
     }
     if(!knownTable&&(owner||kind==WCGAddressBookBrandsContainer560||kind==WCGAddressBookTagsContainer564)){
         UINavigationBar *bar=navigationPage.navigationController.navigationBar;
-        if(bar.window&&bar.topItem==navigationPage.navigationItem&&!visualHoldForBar(bar)&&
+        BOOL directoryEntry=entering&&kind==WCGAddressBookBrandsContainer560;
+        if(directoryEntry&&!visualBarLayout518&&!visualFinishing)nativeArrival265(navigationPage);
+        if(bar.window&&(bar.topItem==navigationPage.navigationItem||directoryEntry)&&!visualHoldForBar(bar)&&
            globalGlassEnabled544()&&groupRoomAllowed545())addressBookTitle559(navigationPage,bar);
     }
     if(momentsRelated628(kind)){
@@ -25720,11 +25749,22 @@ static void directoryTabsSync633(UIViewController *page,UIView *glass,UIView *li
     else state.progress=directoryChoice635(page,left,right,state.progress);
     [state moveTo:state.progress duration:0];
 }
-static void addressBookTitleLayout635(UIViewController *page,UINavigationBar *bar){
+// A sliding title can already have final button geometry before its bar
+// coordinates are meaningful. Measure the same two controls in title space.
+static BOOL directoryLocal285(CGRect bounds,CGRect left,CGRect right,CGRect frame,CGFloat available){
+    if(!goodRect(bounds)||!goodRect(left)||!goodRect(right)||!goodRect(frame)||
+       CGRectGetMaxX(left)>CGRectGetMinX(right)||fabs(CGRectGetMidY(left)-CGRectGetMidY(right))>2||
+       !(frame.size.width<=available*.62))return NO;
+    CGRect shifted=CGRectOffset(frame,directoryShift634(bounds,frame,NO),0);
+    return CGRectContainsRect(CGRectInset(bounds,-6,-2),shifted);
+}
+static void addressBookTitleLayout635(UIViewController *page,UINavigationBar *bar,BOOL entering){
     if(!title176()||!topPage176(page)){settingsTitleClear529(page);return;}
     UIView *title=page.navigationItem.titleView;
-    if(!isWithin(title,bar))return;
+    BOOL mounted=isWithin(title,bar);
+    if(!mounted&&(!entering||!title||title.window||title.superview))return;
     if([NSStringFromClass(title.class) isEqualToString:@"MMTitleView"]){
+        if(!mounted||bar.topItem!=page.navigationItem)return;
         settingsTitleSync529(page,bar,YES);
         addressBookMarkGlass559(objc_getAssociatedObject(page,&SettingsTitleGlassKey529));
         return;
@@ -25754,9 +25794,12 @@ static void addressBookTitleLayout635(UIViewController *page,UINavigationBar *ba
     // Use the fixed button union, never the animated underline's frame.
     CGFloat pad=segmented?directoryPadding634(left.frame,right.frame)+4:6;
     frame=CGRectMake(CGRectGetMinX(frame)-pad,CGRectGetMidY(frame)-height/2,frame.size.width+2*pad,height);
-    CGRect inBarFrame=[title convertRect:frame toView:bar];
-    if(!goodRect(inBarFrame)||inBarFrame.size.width>bar.bounds.size.width*(segmented?.62:.5)||
-       !CGRectContainsRect(CGRectInset(bar.bounds,8,-8),inBarFrame))return;
+    if(!entering||!directoryLocal285(title.bounds,left.frame,right.frame,frame,bar.bounds.size.width)){
+        if(!mounted||bar.topItem!=page.navigationItem)return;
+        CGRect inBarFrame=[title convertRect:frame toView:bar];
+        if(!goodRect(inBarFrame)||inBarFrame.size.width>bar.bounds.size.width*(segmented?.62:.5)||
+           !CGRectContainsRect(CGRectInset(bar.bounds,8,-8),inBarFrame))return;
+    }
     UIView *glass=objc_getAssociatedObject(page,&SettingsTitleGlassKey529);
     if(segmented&&glass&&!glass.superview&&((WCGDirectoryTabs633 *)objc_getAssociatedObject(page,&DirectoryTabsKey633)).title==title)
         [title insertSubview:glass atIndex:0];
@@ -25858,9 +25901,16 @@ static BOOL directoryNavHeld639(UIViewController *page){
 static void addressBookTitle559(UIViewController *page,UINavigationBar *bar){
     if(!title176()||!topPage176(page)){settingsTitleClear529(page);return;}
     static __thread BOOL updating;
-    if(updating||!page||!bar||bar.topItem!=page.navigationItem||directoryNavHeld639(page))return;
+    if(updating||!page||!bar||directoryNavHeld639(page))return;
+    BOOL entering=addressBookKind558(page)==WCGAddressBookBrandsContainer560&&
+        objc_getAssociatedObject(page,&AddressBookEntryKey558)&&!visualFinishing&&
+        page.navigationController.topViewController==page&&page.navigationController.navigationBar==bar&&
+        bar.window&&!bar.hidden&&!page.navigationController.navigationBarHidden&&!page.navigationItem.searchController.active&&
+        !visualGestureActive(page.navigationController)&&!page.isMovingFromParentViewController&&
+        UIApplication.sharedApplication.applicationState==UIApplicationStateActive;
+    if(!entering&&bar.topItem!=page.navigationItem)return;
     updating=YES;
-    @try{addressBookTitleLayout635(page,bar);}
+    @try{addressBookTitleLayout635(page,bar,entering);}
     @finally{updating=NO;}
 }
 static UIViewController *friendSettingsDestination549(UIViewController *owner){
@@ -31854,6 +31904,8 @@ static void contactSelectionInstall560(void){
         if(installed)objc_setAssociatedObject(cls,&installedKey,@(installed),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 }
+#import "WCDCardFade285.inc"
+
 static char SwipeMenuKey605,SwipeCellKey605,SwipeCellHostsKey606;
 static NSUInteger swipeMenuMounts605,swipeMenuRestores605;
 
@@ -31865,12 +31917,19 @@ static NSUInteger swipeMenuMounts605,swipeMenuRestores605;
 @implementation WCGSwipeOption605
 @end
 
+@class WCGSwipeMenu605;
+static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling);
 @interface WCGSwipeMenu605 : NSObject
+@property(nonatomic,weak) CADisplayLink *settle285;
+@property(nonatomic) CFTimeInterval until285;
+@property(nonatomic) CGRect card285;
+- (void)stopFade285;
 @property(nonatomic,weak) UIView *host;
 @property(nonatomic,weak) UITableViewCell *cell;
 @property(nonatomic,weak) UIView *gradientView;
 @property(nonatomic,weak) CAGradientLayer *gradientLayer;
 @property(nonatomic,strong) NSArray *gradientColors;
+@property(nonatomic,strong) WCDCardFade285 *fade285;
 @property(nonatomic,strong) CALayer *paintMask606;
 @property(nonatomic,strong) CALayer *nativeMask606;
 @property(nonatomic) BOOL retired606;
@@ -31879,6 +31938,23 @@ static NSUInteger swipeMenuMounts605,swipeMenuRestores605;
 @property(nonatomic,strong) NSMapTable<UIButton *,WCGSwipeOption605 *> *options;
 @end
 @implementation WCGSwipeMenu605
+- (void)stopFade285 {
+    [_settle285 invalidate];_settle285=nil;
+    [_fade285 clear];
+}
+- (void)settleRow285:(CADisplayLink *)link {
+    UITableViewCell *cell=_cell;
+    if(link!=_settle285){[link invalidate];return;}
+    if(_retired606||!cell.window||_host.hidden||!isWithin(_host,cell)||
+       objc_getAssociatedObject(cell,&SwipeCellKey605)!=self||!On176(G_home_slide)||
+       UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){
+        [self stopFade285];return;
+    }
+    [CATransaction begin];[CATransaction setDisableActions:YES];
+    @try{swipeFade285(self,_card285,YES);}
+    @catch(__unused NSException *exception){[self stopFade285];}
+    @finally{[CATransaction commit];}
+}
 - (void)dealloc { [_bar removeFromSuperview]; }
 @end
 
@@ -31903,6 +31979,7 @@ static void swipeMenuRestore605(WCGSwipeMenu605 *record){
     if(!record)return;
     UIView *host=record.host;
     UITableViewCell *cell=record.cell;
+    [record stopFade285];
     [record.bar removeFromSuperview];
     swipeReleaseCarrier605(record);
     if(host.layer.mask==record.paintMask606)host.layer.mask=record.nativeMask606;
@@ -31930,24 +32007,71 @@ static void swipeMenuRemoveButton605(UIButton *button){
     dispatch_async(dispatch_get_main_queue(),^{
         WCGSwipeMenu605 *current=weak;
         UIView *host=current.host;
-        if(current&&(!host.window||!isWithin(host,current.cell)))swipeMenuRestore605(current);
+        if(!current)return;
+        if(!host.window||!isWithin(host,current.cell)){swipeMenuRestore605(current);return;}
+        if(!current.fade285||current.retired606)return;
+        for(UIView *child in host.subviews)
+            if(!child.hidden&&[child isKindOfClass:NSClassFromString(@"MenuButton")]&&goodRect(child.frame))return;
+        [current stopFade285];
     });
 }
 
-static CGFloat swipeRightInset604(UITableViewCell *cell,UITableView *table){
+static CGRect swipeCardFrame285(UITableViewCell *cell,UITableView *table){
     WCGSettingsCards530 *state=[contactSelectionOwners560 objectForKey:cell];
-    if(state.table!=table)for(WCGSettingsCards530 *candidate in listCardOwners592){
-        if(candidate.table==table&&candidate.surfaces.count){state=candidate;break;}
+    if(state.table!=table||!state.surfaces.count){
+        state=nil;
+        // Press feedback may be off while list glass is still enabled.
+        for(WCGSettingsCards530 *candidate in listCardOwners592){
+            if(candidate.table==table&&candidate.surfaces.count){state=candidate;break;}
+        }
     }
     CGRect row=cell.bounds;
     for(UIView *surface in state.surfaces.objectEnumerator){
-        if(!surface.superview||surface.hidden||surface.window!=cell.window)continue;
+        if(!surface.superview||surface.hidden||surface.window!=cell.window||isWithin(surface,cell))continue;
         CGRect card=[surface convertRect:surface.bounds toView:cell];
         CGFloat inset=CGRectGetMaxX(row)-CGRectGetMaxX(card);
         if(goodRect(card)&&inset>=0&&inset<=24&&CGRectGetMidY(row)>=CGRectGetMinY(card)&&
-           CGRectGetMidY(row)<=CGRectGetMaxY(card))return inset;
+           CGRectGetMidY(row)<=CGRectGetMaxY(card))return card;
     }
-    return 0;
+    return CGRectZero;
+}
+
+static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling){
+    UITableViewCell *cell=record.cell;
+    UIView *content=cell.contentView;
+    if(!goodRect(card)||content.superview!=cell||isWithin(record.host,content)||isWithin(record.bar,content)){
+        [record stopFade285];return;
+    }
+    CGRect row=cell.bounds;
+    CGRect foreground=[content convertRect:content.bounds toView:cell];
+    CGFloat model=CGRectGetMinX(row)-CGRectGetMinX(foreground),travel=model,ramp=0;
+    // A release can set the final x before the native spring reaches it.
+    // Only follow the moved foreground during that animation, never the list.
+    if(!settling)record.card285=card;
+    if(record.settle285||UIView.inheritedAnimationDuration>0||
+       [content.layer animationForKey:@"position"]||[content.layer animationForKey:@"position.x"]){
+        CALayer *shown=content.layer.presentationLayer;
+        CGFloat actual=shown?CGRectGetMinX(row)-CGRectGetMinX(shown.frame):model;
+        CFTimeInterval now=CACurrentMediaTime();
+        if(shown&&goodRect(shown.frame)&&fabs(actual-model)>.25&&(!settling||now<record.until285)){
+            travel=actual;
+            if(!record.settle285){
+                CADisplayLink *link=[CADisplayLink displayLinkWithTarget:record selector:@selector(settleRow285:)];
+                record.settle285=link;
+                record.until285=now+.65;
+                [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+            }
+        }else if(settling){
+            [record.settle285 invalidate];record.settle285=nil;
+        }
+    }
+    CGRect band=swipeBand285(row,card,travel,&ramp);
+    if(!goodRect(band)){[record.fade285 clear];return;}
+    if(!record.fade285)record.fade285=[WCDCardFade285 new];
+    // The two native menu carriers are siblings of this foreground.
+    CGRect local=[cell convertRect:band toView:content];
+    local.origin.x+=travel-model;
+    [record.fade285 apply:content band:local ramp:ramp recent:NO];
 }
 
 static CAGradientLayer *swipeGradientLayer605(UIView *view){
@@ -32046,11 +32170,11 @@ static void swipeMenuSync605(UIView *host){
         if(record.retired606)return;
         record.bar.hidden=host.hidden;
     }
-    if(host.hidden)return;
+    if(host.hidden){[record stopFade285];return;}
     CGRect row=cell.bounds,menu=[host convertRect:host.bounds toView:cell];
     if(!goodRect(menu)||menu.size.width<24||menu.size.width>row.size.width+1||
        fabs(menu.size.height-row.size.height)>4||CGRectGetMaxX(menu)<CGRectGetMaxX(row)-22||
-       CGRectGetMinX(menu)<=CGRectGetMinX(row))return;
+       CGRectGetMinX(menu)<=CGRectGetMinX(row)){[record stopFade285];return;}
     NSMutableArray<UIButton *> *buttons=[NSMutableArray arrayWithCapacity:3];
     BOOL nativeStrip=NO;
     for(UIView *view in host.subviews){
@@ -32058,7 +32182,7 @@ static void swipeMenuSync605(UIView *host){
         nativeStrip=YES;
         if(!view.hidden&&goodRect(view.frame)&&pinText(view).length)[buttons addObject:(UIButton *)view];
     }
-    if(!nativeStrip||buttons.count>6)return;
+    if(!nativeStrip||buttons.count>6){[record stopFade285];return;}
     [buttons sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIButton *a,UIButton *b){
         CGFloat left=CGRectGetMinX(a.frame),right=CGRectGetMinX(b.frame);
         return left<right?NSOrderedAscending:left>right?NSOrderedDescending:NSOrderedSame;
@@ -32070,6 +32194,7 @@ static void swipeMenuSync605(UIView *host){
             WCGSwipeMenu605 *outgoing=objc_getAssociatedObject(cell,&SwipeCellKey605);
             if(outgoing){
                 outgoing.retired606=YES;
+                [outgoing stopFade285];
                 [outgoing.bar removeFromSuperview];
                 swipeReleaseCarrier605(outgoing);
             }
@@ -32096,14 +32221,16 @@ static void swipeMenuSync605(UIView *host){
             swipeMenuMounts605++;
         }
         UIButton *leading=buttons.firstObject;
-        if(!leading)return;
+        if(!leading){[record stopFade285];return;}
         UIView *gradient=swipeGradient605(cell,record,leading);
         CAGradientLayer *gradientLayer=swipeGradientLayer605(gradient);
         UIView *carrier=gradientLayer?gradient:cell;
         CGRect anchor=gradientLayer?gradient.bounds:[leading convertRect:leading.bounds toView:cell];
-        CGRect frame=swipeBarFrame605(anchor,gradientLayer!=nil,
-            host.bounds.size.width-swipeRightInset604(cell,table));
-        if(!goodRect(frame)||frame.size.height<24||frame.size.width<36)return;
+        CGRect card=swipeCardFrame285(cell,table);
+        CGFloat inset=goodRect(card)?CGRectGetMaxX(row)-CGRectGetMaxX(card):0;
+        CGRect frame=swipeBarFrame605(anchor,gradientLayer!=nil,host.bounds.size.width-inset);
+        if(!goodRect(frame)||frame.size.height<24||frame.size.width<36){[record stopFade285];return;}
+        swipeFade285(record,card,NO);
         if(!record.glass){
             BOOL flat=flatListMaterials592()||UIAccessibilityIsReduceTransparencyEnabled();
             CGRect bounds=(CGRect){CGPointZero,frame.size};
@@ -32160,6 +32287,9 @@ static void swipeMenuSync605(UIView *host){
 
 static void swipeMenuReport606(NSMutableString *out){
     WCGSwipeMenu605 *record=visibleSwipeMenu605;
+    [out appendFormat:@"edge285 swipe=%lu recent=%lu released=%lu occupied=%lu active=%d\n",
+        (unsigned long)swipeFades285,(unsigned long)forwardFades285,(unsigned long)fadeReleases285,
+        (unsigned long)fadeConflicts285,record.fade285.owner.mask==record.fade285.mask&&record.fade285.mask!=nil];
     [out appendFormat:@"swipeMenu606 row=%@ actions=%lu paintMasked=%d gradientCarrier=%d mounts=%lu restores=%lu\n",
         NSStringFromClass(record.cell.class)?:@"-",(unsigned long)record.options.count,
         record.paintMask606&&record.host.layer.mask==record.paintMask606,record.gradientLayer!=nil,
@@ -35479,7 +35609,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.284";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.285";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

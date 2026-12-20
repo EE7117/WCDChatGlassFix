@@ -15,6 +15,7 @@ static NSHashTable *forwardOwners212;
 @property(nonatomic,strong) NSMapTable<UIImageView *,UIImage *> *backgrounds;
 @property(nonatomic,strong) NSMapTable<UIView *,WCGSettingsPanel592 *> *panels;
 @property(nonatomic,strong) NSIndexPath *recent;
+@property(nonatomic,strong) WCDCardFade285 *recentFade;
 @property(nonatomic) BOOL flat;
 @property(nonatomic,strong) UIView *note;
 @property(nonatomic,weak) UIView *noteImage;
@@ -57,6 +58,7 @@ static void forwardFinish212(WCDForwardView212 *s,NSSet *wanted,NSSet *paint){
 @implementation WCDForwardView212
 - (void)dealloc {
     if(NSThread.isMainThread){
+        [_recentFade clear];
         for(WCGMessageClip610 *clip in _clips.objectEnumerator)[clip restore];
         for(UIImageView *v in _backgrounds.keyEnumerator)
             if(!v.image)v.image=[_backgrounds objectForKey:v];
@@ -394,10 +396,31 @@ static void forwardClear212(id owner){
     }
     forwardFinish212(s,nil,nil);
     forwardNoteClear212(s);
+    [s.recentFade clear];
     forwardPanels212(s,nil,NO);
     // The weak registry also lets the master switch restore a still-visible sheet.
     if(On176(G_master))[forwardOwners212 removeObject:owner];
     objc_setAssociatedObject(owner,&ForwardViewKey212,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+// The recent strip scrolls inside a stationary title + viewport container.
+// Resolve the real mounted card even when forwardCards212 reused its layout.
+static void forwardFade285(UIViewController *page,WCDForwardView212 *s,UIView *recent){
+    WCGSettingsCards530 *cards=objc_getAssociatedObject(page,&ForwardCardsKey212);
+    UIView *surface=recent&&s.recent?cards.surfaces[s.recent]:nil;
+    if(!surface.superview||surface.hidden||!recent.window||surface.window!=recent.window||
+       cards.table!=s.table||!isWithin(recent,s.table)){[s.recentFade clear];return;}
+    UIView *strip=remarkChild538(recent,@"MMActionSheetScrollView");
+    if(![strip isKindOfClass:UIScrollView.class]||strip.superview!=recent||!goodRect(strip.bounds)){
+        [s.recentFade clear];return;
+    }
+    CGRect viewport=[strip convertRect:strip.bounds toView:recent];
+    CGRect card=[surface convertRect:surface.bounds toView:recent];
+    UIEdgeInsets insets=((UIScrollView *)strip).adjustedContentInset;
+    CGFloat ramp=0;
+    CGRect band=recentBand285(viewport,card,MIN(insets.left,insets.right),&ramp);
+    if(!goodRect(band)){[s.recentFade clear];return;}
+    if(!s.recentFade)s.recentFade=[WCDCardFade285 new];
+    [s.recentFade apply:recent band:band ramp:ramp recent:YES];
 }
 static void forwardList212(UIViewController *page,UITableView *table,BOOL picker){
     if(!NSThread.isMainThread||!table.window||table.hidden||!isWithin(table,page.viewIfLoaded)||
@@ -412,11 +435,12 @@ static void forwardList212(UIViewController *page,UITableView *table,BOOL picker
         BOOL cards=listCardsAllowed592()&&On176(picker?G_contacts_picker:G_bubble_record);
         if(picker)forwardPanels212(s,table,cards);
         if(!cards)contactCardsClear531(page,&ForwardCardsKey212,&forwardRestores212);
-        if(picker&&!cards)return;
+        if(picker&&!cards){[s.recentFade clear];return;}
         NSArray<NSIndexPath *> *paths=table.indexPathsForVisibleRows;
         if(!paths.count&&page.transitionCoordinator)return;
         if(!paths.count||paths.count>WCGRowLimit655){
             contactCardsClear531(page,&ForwardCardsKey212,&forwardRestores212);
+            [s.recentFade clear];
             forwardFinish212(s,nil,nil);
             return;
         }
@@ -427,6 +451,7 @@ static void forwardList212(UIViewController *page,UITableView *table,BOOL picker
         for(NSUInteger i=1;i<paths.count;i++)if([paths[i-1] compare:paths[i]]==NSOrderedDescending){
             paths=[paths sortedArrayUsingSelector:@selector(compare:)];break;
         }
+        UIView *visibleRecent=nil;
         WCGRowBatch655 rows={nil};
         UIView *__strong nodes[WCGRowLimit655]={nil};
         NSUInteger signature=addressBookSignature558(table,paths,rows)*31+revision176;
@@ -438,7 +463,7 @@ static void forwardList212(UIViewController *page,UITableView *table,BOOL picker
             if(picker){
                 if(![cell isKindOfClass:NSClassFromString(@"SessionSelectListCell")])continue;
                 UIView *recent=remarkChild538(cell.contentView,@"RecentForwardScrollView");
-                if(recent)s.recent=path;
+                if(recent){s.recent=path;visibleRecent=recent;}
                 else if([s.recent isEqual:path])s.recent=nil;
                 nodes[i]=recent?:contactGroupedRowPlate594(cell,YES,40,NO);
             }else{
@@ -462,6 +487,7 @@ static void forwardList212(UIViewController *page,UITableView *table,BOOL picker
         }
         if(cards)forwardCards212(page,s,table,paths,rows,nodes,signature?:1);
         else forwardFinish212(s,wanted,nil);
+        if(picker)forwardFade285(page,s,visibleRecent);
     }@catch(__unused NSException *error){
         forwardSkips212++;
         forwardClear212(page);

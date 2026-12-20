@@ -222,6 +222,24 @@ int main(void) {
     }
     assert(glass[3].size.width==176 && glass[3].size.height==50);
     assert(CGRectGetMidY(glass[3])==871 && CGRectGetMidX(glass[3])==220);
+    // The single iPad action has a double-width hit region. Fit the glyph
+    // and label like one Windows tile, including while the sheet scrolls.
+    for(int offset=0;offset<=16;offset++){
+        CGRect card=CGRectMake(16,124-offset,408,782),exitRow=CGRectMake(16,836-offset,408,70);
+        CGRect single[]={CGRectMake(96,478.33334-offset,248,83),CGRectMake(28,478.33334-offset,72,83)};
+        assert(deviceTiles194(card,exitRow,single,1,glass));
+        assert(glass[0].size.width==104 && glass[0].size.height==105);
+        assert(CGRectGetMidX(glass[0])==220 && CGRectGetMidY(glass[0])==CGRectGetMidY(single[0]));
+        assert(glass[1].size.width==176 && glass[1].size.height==50);
+        assert(CGRectGetMidX(glass[1])==220 && CGRectGetMidY(glass[1])==871-offset);
+        assert(!deviceTiles194(card,exitRow,single,2,glass));
+        single[0].origin.x+=4;
+        assert(!deviceTiles194(card,exitRow,single,1,glass));
+        single[0]=CGRectMake(16,478-offset,408,83);
+        assert(!deviceTiles194(card,exitRow,single,1,glass));
+        single[0]=CGRectMake(96,750-offset,248,83);
+        assert(!deviceTiles194(card,exitRow,single,1,glass));
+    }
     assert(!deviceTiles194(area,logout,items,0,glass));
     assert(!deviceTiles194(area,logout,items,5,glass));
     items[1]=items[0];assert(!deviceTiles194(area,logout,items,3,glass));
@@ -249,7 +267,7 @@ with tempfile.TemporaryDirectory() as d:
     subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-x','c','-','-lm','-o',str(path)],
                    input=program,text=True,check=True)
     subprocess.run([str(path)],check=True)
-print('PASS top seam across 449 widths and 81 offsets, login with zero, one or two checks and 10,890 option layouts, centered device title, 3 independent tiles and logout pill. 17,960 action geometries plus negative cases.')
+print('PASS top seam across 449 widths and 81 offsets, login with zero, one or two checks and 10,890 option layouts, centered device title, 3 Windows tiles or 1 iPad tile and logout pill. 17,960 action geometries plus negative cases.')
 for source in sys.argv[1:]:
     trace=Path(source).read_text()
     assert 'chatClass=MultiDeviceManageViewController' in trace
@@ -269,10 +287,16 @@ for source in sys.argv[1:]:
             fixtures.append(('WCAgreementCheckBox',(113.667,719-offset,213,23)))
     else:
         fixtures.extend([('MultiDeviceCardManageContentView',(16,124-offset,408,782)),
-                         ('MMUILabel',(179.333,66,81,36)),('MMUIButton',(16,836-offset,408,70)),
-                         ('MultiDeviceActionButton',(40.33,478.33-offset,124,83)),
-                         ('MultiDeviceActionButton',(158,478.33-offset,124,83)),
-                         ('MultiDeviceActionButton',(275.33,478.33-offset,124,83))])
+                         ('MMUILabel',(179.333,66,81,36)),('MMUIButton',(16,836-offset,408,70))])
+        actions=set(re.findall(r'MultiDeviceActionButton rect=([^ ]+)',trace))
+        if len(actions)==1:
+            fixtures.extend([('MultiDeviceActionButton',(96,478.33-offset,248,83)),
+                             ('UIImageView',(192,478.33-offset,56,56)),
+                             ('UIButtonLabel',(96,542.33-offset,248,19))])
+        else:
+            fixtures.extend([('MultiDeviceActionButton',(40.33,478.33-offset,124,83)),
+                             ('MultiDeviceActionButton',(158,478.33-offset,124,83)),
+                             ('MultiDeviceActionButton',(275.33,478.33-offset,124,83))])
     for name,coords in fixtures:
         matches=re.findall(r'\b'+name+r' rect=\{\{([.\d]+), ([.\d]+)\}, \{([.\d]+), ([.\d]+)\}\}',trace)
         assert any(all(abs(float(n)-c)<.01 for n,c in zip(m,coords)) for m in matches),name
