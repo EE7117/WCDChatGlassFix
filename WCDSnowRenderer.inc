@@ -1,3 +1,5 @@
+#import "WCDRainRenderer297.inc"
+
 // A sprite atlas per scene. The light-mode outline is baked into the texture,
 // so neither shadows nor complex crystal branches are painted every frame.
 static UIImage *wsTexture291(int type,BOOL dark,CGFloat scale){
@@ -77,7 +79,8 @@ static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
     __weak UIViewController *_videoPage;
 @private
     CALayer *_sprites[WSN_COUNT],*_snowClip[WSN_SURFACES];
-    CAShapeLayer *_snow[WSN_SURFACES];
+    CAShapeLayer *_snow[WSN_SURFACES],*_water[WSN_SURFACES],*_light[WSN_SURFACES];
+    UIImage *_rainTrail,*_waterDrop;
     NSArray<UIImage *> *_atlas;
     WSFlight292 _flights[WSN_FLAKES];
     WCDSnowSurface291 *_faces[WSN_SURFACES];
@@ -100,6 +103,7 @@ static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
 - (void)render:(double)now elapsed:(double)dt gravity:(double)x shake:(double)shake;
 - (void)transition:(id<UIViewControllerTransitionCoordinator>)context page:(UIViewController *)page;
 - (void)clearSnow;
+- (void)applyWeather:(WSConfig)config;
 - (void)videoCover:(BOOL)covered;
 - (BOOL)locallyAttached:(int)slot;
 - (WCDSnowSurface291 *)faceAt:(int)index;
@@ -156,18 +160,52 @@ static BOOL wsBoundaries291;
 - (void)prepareAtlas {
     BOOL dark=self.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
     CGFloat scale=self.traitCollection.displayScale;
-    if(_atlas&&dark==_dark&&scale==_displayScale)return;
+    BOOL refresh=dark!=_dark||scale!=_displayScale;
+    if(_world->config.weather!=WS297_SNOW&&(!_rainTrail||refresh)){
+        _rainTrail=wsWaterTexture297(YES,dark,scale);
+        _waterDrop=wsWaterTexture297(NO,dark,scale);
+    }
+    if(_atlas&&!refresh)return;
     _dark=dark; _displayScale=scale;
     NSMutableArray *a=[NSMutableArray array];
     for(int j=0;j<4;j++)[a addObject:wsTexture291(j,dark,scale)];
     _atlas=a;_resetFlights=YES;
-    for(int k=0;k<WSN_SURFACES;k++)if(_snow[k])[self tint:_snow[k]];
+    for(int k=0;k<WSN_SURFACES;k++){
+        if(_snow[k])[self tint:_snow[k]];
+        if(_water[k])[self tintWater:k];
+    }
 }
 - (void)tint:(CAShapeLayer *)s {
     s.contentsScale=_displayScale;
     s.fillColor=[UIColor colorWithRed:.95 green:.977 blue:1 alpha:_dark?.73:.94].CGColor;
     s.strokeColor=[UIColor colorWithRed:.41 green:.57 blue:.76 alpha:_dark?.13:.44].CGColor;
     s.lineWidth=_dark?.26:.52;
+}
+- (void)tintWater:(int)k {
+    CAShapeLayer *body=_water[k],*light=_light[k];
+    body.contentsScale=light.contentsScale=_displayScale;
+    body.fillColor=[UIColor colorWithRed:.42 green:.77 blue:1 alpha:_dark?.45:.36].CGColor;
+    body.strokeColor=[UIColor colorWithRed:_dark?.67:.17 green:_dark?.86:.41
+                                      blue:_dark?1:.65 alpha:_dark?.60:.52].CGColor;
+    body.lineWidth=.47;
+    light.fillColor=nil;
+    light.strokeColor=[UIColor colorWithWhite:1 alpha:_dark?.86:.95].CGColor;
+    light.lineCap=kCALineCapRound;light.lineWidth=.62;
+}
+- (void)waterLayers:(int)k {
+    // Batch all beads and highlights in two local paths per wet surface.
+    // Attaching to the existing cap inherits its keyboard and page motion.
+    if(!_water[k]){
+        _water[k]=[CAShapeLayer layer];_light[k]=[CAShapeLayer layer];
+        _water[k].anchorPoint=_light[k].anchorPoint=CGPointZero;
+        [_snow[k] addSublayer:_water[k]];[_snow[k] addSublayer:_light[k]];
+        [self tintWater:k];
+    }
+    CGRect b=_snow[k].bounds;
+    if(!CGRectEqualToRect(_water[k].bounds,b)){
+        _water[k].bounds=_light[k].bounds=b;
+        _water[k].position=_light[k].position=b.origin;
+    }
 }
 - (void)makeCap:(int)k {
     CALayer *box=_snowClip[k]=[CALayer layer];
@@ -187,9 +225,12 @@ static BOOL wsBoundaries291;
         if(old){
             for(int p=WSN_FLAKES;p<WSN_COUNT;p++)
                 if(_world->particles[p].source==k)_world->particles[p].source=-1;
-            memset(&_world->surfaces[k],0,sizeof(WSSurface));
+            WSSurface *previous=&_world->surfaces[k];
+            for(int j=0;j<previous->water.count;j++)_world->rainOut+=previous->water.beads[j].mass;
+            memset(previous,0,sizeof(WSSurface));
             if(_snowClip[k]){
                 _snowClip[k].hidden=YES; _snow[k].path=nil;
+                _water[k].path=_light[k].path=nil;
                 [_snowClip[k] removeFromSuperlayer];
             }
         }
@@ -290,7 +331,7 @@ static BOOL wsBoundaries291;
         BOOL hasSnow=NO;
         for(int k=0;k<WSN_SURFACES;k++){
             _world->surfaces[k].visible=false;
-            hasSnow|=_world->surfaces[k].loaded;
+            hasSnow|=wsHasCap297(&_world->surfaces[k]);
         }
         if(!hasSnow)return;
         CALayer *canvas=self.layer.presentationLayer;
@@ -298,7 +339,7 @@ static BOOL wsBoundaries291;
         WSVisibility293 cache[64]={0};
         for(int k=0;k<WSN_SURFACES;k++){
             WSSurface *s=&_world->surfaces[k];
-            if(!s->loaded||!_snow[k].path)continue;
+            if(!wsHasCap297(s)||!_snowClip[k])continue;
             CGFloat radius=0,alpha=0;
             CGRect clip=CGRectNull,f=CGRectNull;
             if(!CGRectIsEmpty(exposed)){
@@ -333,8 +374,9 @@ static BOOL wsBoundaries291;
 }
 - (WCDSnowSurface291 *)faceAt:(int)index { return _faces[index]; }
 - (void)hideDeposits {
-    for(int k=0;k<WSN_SURFACES;k++)if(_snowClip[k]&&_snow[k].path){
+    for(int k=0;k<WSN_SURFACES;k++)if(_snowClip[k]){
         _snowClip[k].hidden=YES; _snow[k].path=nil;
+        _water[k].path=_light[k].path=nil;
         [_snowClip[k] removeFromSuperlayer];
     }
     for(int i=WSN_FLAKES;i<WSN_COUNT;i++)if(_sprites[i]&&!_sprites[i].hidden)_sprites[i].hidden=YES;
@@ -343,6 +385,26 @@ static BOOL wsBoundaries291;
 - (void)clearSnow {
     wsClear293(_world);
     [self hideDeposits];
+}
+- (void)applyWeather:(WSConfig)config {
+    if(_world->config.weather!=config.weather){
+        [CATransaction begin];[CATransaction setDisableActions:YES];
+        wsWeather297(_world,config.weather);
+        [self hideDeposits];
+        for(int i=0;i<WSN_FLAKES;i++)if(_sprites[i]){
+            [_sprites[i] removeAllAnimations];_sprites[i].hidden=YES;
+        }
+        if(config.weather==WS297_SNOW){
+            _rainTrail=nil;_waterDrop=nil;
+            for(int k=0;k<WSN_SURFACES;k++)if(_water[k]){
+                [_water[k] removeFromSuperlayer];[_light[k] removeFromSuperlayer];
+                _water[k]=_light[k]=nil;
+            }
+        }
+        _resetFlights=YES;_deferred=0;
+        [CATransaction commit];
+    }else if(_world->config.accumulate&&!config.accumulate)[self clearSnow];
+    _world->config=config;
 }
 - (BOOL)locallyAttached:(int)k {
     CALayer *parent=_snowClip[k].superlayer;
@@ -382,7 +444,7 @@ static BOOL wsBoundaries291;
         UIView *port=face.viewport;
         BOOL tracking=[port isKindOfClass:UIScrollView.class]&&
             (((UIScrollView *)port).dragging||((UIScrollView *)port).decelerating);
-        BOOL moving=movingKeyboard||(!tracking&&s->loaded);
+        BOOL moving=movingKeyboard||(!tracking&&wsHasCap297(s));
         if(face.part==WS295_MAIN&&!movingKeyboard){
             // Text/voice can switch without changing the bar bounds. Check
             // one known child, not its entire hierarchy, between discoveries.
@@ -401,8 +463,10 @@ static BOOL wsBoundaries291;
         if(fabs(radius-s->radius)<.25)radius=s->radius;
         // A 30 Hz paint can otherwise show the old long path across a new
         // gap for one refresh. Keep the mass, rebuild only the changed rim.
-        if((face.part||face.role==WS296_BOARD)&&s->loaded&&
-           (s->width!=f.size.width||s->radius!=radius))_snow[k].path=nil;
+        if(s->width!=f.size.width||s->radius!=radius){
+            if((face.part||face.role==WS296_BOARD)&&s->loaded)_snow[k].path=nil;
+            if(s->water.count)_water[k].path=_light[k].path=nil;
+        }
         wsGeometry(w,s,f.origin.x,f.origin.y,f.size.width,radius);
         if(!s->visible){_snowClip[k].hidden=YES;continue;}
         s->visibleMin=MAX(s->visibleMin,CGRectGetMinX(clip));
@@ -418,9 +482,20 @@ static BOOL wsBoundaries291;
     if(paint)_nextPaint=now+1./30-.002;
     for(int k=0;k<WSN_SURFACES;k++){
         WSSurface *s=&_world->surfaces[k];
-        if(!s->visible||!s->loaded)continue;
+        if(!s->visible)continue;
+        if(!s->water.count&&s->water.dirty){
+            _water[k].path=_light[k].path=nil;
+            s->water.dirty=false;
+            if(!s->loaded){_snowClip[k].hidden=YES;[_snowClip[k] removeFromSuperlayer];}
+        }
+        if(!wsHasCap297(s))continue;
         if(!_snowClip[k])[self makeCap:k];
         [self alignCap:k origin:CGPointMake(s->x,s->y) clip:_clip[k] opacity:_alpha[k]];
+        if(s->water.count&&s->water.dirty&&(paint||!_water[k].path)){
+            [self waterLayers:k];
+            wsPaintWater297(_water[k],_light[k],s);
+            s->water.dirty=false;
+        }
         if(s->dirty&&(paint||!_snow[k].path)){
             CGPathRef path=wsSnowPath291(s);
             _snow[k].path=path;
@@ -477,9 +552,11 @@ static BOOL wsBoundaries291;
         }
         if(layer.hidden)layer.hidden=NO;
         if(chip||birth){
-            UIImage *tex=_atlas[chip?WSN_GRAIN:p->type];
+            BOOL rain=p->type==WSN_RAIN;
+            UIImage *tex=rain?_rainTrail:(chip&&p->type!=WSN_CHIP?_waterDrop:_atlas[chip?WSN_GRAIN:p->type]);
             if(layer.contents!=(__bridge id)tex.CGImage)layer.contents=(__bridge id)tex.CGImage;
-            layer.bounds=CGRectMake(0,0,p->size,p->size);
+            if(!chip)layer.anchorPoint=CGPointMake(.5,rain?.95:.5);
+            layer.bounds=CGRectMake(0,0,rain?1.8+1.12*p->depth:p->size,p->size);
         }
         if(chip){
             layer.position=CGPointMake(p->x,p->y);
@@ -503,15 +580,17 @@ static BOOL wsBoundaries291;
             [layer removeAnimationForKey:@"snow.fade"];
             [layer removeAnimationForKey:@"snow.spin"];
             layer.opacity=p->opacity;
-            if(p->age<.52){
+            double fadeTime=wsFade297(p);
+            if(p->age<fadeTime){
                 CABasicAnimation *fade=[CABasicAnimation animationWithKeyPath:@"opacity"];
                 fade.fromValue=@(wsAlpha(p));fade.toValue=@(p->opacity);
-                fade.duration=(.52-p->age)/w->config.speed;
+                fade.duration=(fadeTime-p->age)/w->config.speed;
                 fade.beginTime=start;
                 [layer addAnimation:fade forKey:@"snow.fade"];
             }
             if(p->type!=WSN_CRYSTAL)layer.affineTransform=CGAffineTransformIdentity;
         }
+        if(p->type==WSN_RAIN)layer.affineTransform=CGAffineTransformMakeRotation(plan.angle);
         if(p->type==WSN_CRYSTAL){
             CABasicAnimation *spin=[CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
             spin.fromValue=@(p->rotation);spin.toValue=@(plan.angle);

@@ -19,7 +19,7 @@ static inline bool wsReplan292(WSFlight292 *f,const WSParticle *p,const WSWorld 
     bool jump=fabs(p->x-f->previousX)>w->width*.5||p->y<f->previousY;
     f->previousX=p->x;f->previousY=p->y;
     double delta=fabs(f->tilt-w->tilt),speed=w->config.speed;
-    bool reaim=delta>.085/fmax(1,speed);
+    bool reaim=delta>(p->type==WSN_RAIN?.042:.085)/fmax(1,speed);
     bool due=batch%(speed>1.8?2:3)==0||f->until<=w->time+.07||delta*speed>.19;
     return *birth||jump||f->speed!=speed||w->time>=f->until||(reaim&&due);
 }
@@ -29,6 +29,7 @@ static inline void wsPredict292(WSFlight292 *f,WSPath292 *path,const WSParticle 
     // Renew in staggered batches. Shorter horizons under tilt reduce divergence.
     int knots=7+slot%7;
     if(fabs(w->tilt)>.03||w->config.speed>1.8)knots=4+slot%4;
+    if(p.type==WSN_RAIN)knots=(fabs(w->tilt)>.03||w->config.speed>1.8?3:5)+slot%3;
     path->count=knots+1;
     path->x[0]=p.x;path->y[0]=p.y;
     double time=w->time;
@@ -40,7 +41,7 @@ static inline void wsPredict292(WSFlight292 *f,WSPath292 *path,const WSParticle 
         path->x[i]=p.x;path->y[i]=p.y;
     }
     path->duration=time-w->time;
-    path->angle=p.rotation;
+    path->angle=p.type==WSN_RAIN?-atan2(path->x[1]-path->x[0],path->y[1]-path->y[0]):p.rotation;
     f->until=time-4*WSN_DT;
     f->phase=p.phase;f->tilt=w->tilt;f->speed=w->config.speed;f->ready=true;
 }

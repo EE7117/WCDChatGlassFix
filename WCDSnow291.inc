@@ -20,6 +20,10 @@ static WSConfig wsLoad291(void){
         if(i<4)*flags[i]=v.boolValue;
         else *values[i-4]=wsClamp(v.doubleValue,i==6?2:i==7?.2:.25,i==6?20:3);
     }
+    // Old Snow.v1 dictionaries have no weather key and remain snow.
+    NSNumber *mode=stored[@"weather"];
+    if([mode isKindOfClass:NSNumber.class]&&
+       (mode.doubleValue==WS297_RAIN||mode.doubleValue==WS297_MIXED))c.weather=mode.intValue;
     return c;
 }
 
@@ -190,8 +194,7 @@ static WCDSnowManager291 *wsManager291;
         }
         if(view){
             view->_baseWindow=base;
-            if(view->_world->config.accumulate&&!wsOptions291.accumulate)[view clearSnow];
-            view->_world->config=wsOptions291;
+            [view applyWeather:wsOptions291];
             view->_nextDiscovery=0;
         }
     }
@@ -288,12 +291,11 @@ static void wsSave291(WSConfig c){
     wsOptions291=c;
     [NSUserDefaults.standardUserDefaults setObject:@{@"enabled":@(c.enabled),@"accumulate":@(c.accumulate),
         @"gravity":@(c.gravity),@"shake":@(c.shake),@"speed":@(c.speed),@"density":@(c.density),
-        @"thickness":@(c.thickness),@"sensitivity":@(c.sensitivity)} forKey:wsKey291];
+        @"thickness":@(c.thickness),@"sensitivity":@(c.sensitivity),@"weather":@(c.weather)} forKey:wsKey291];
     if(!wsManager291||c.enabled!=old.enabled||c.gravity!=old.gravity){
         wsApply291();
     }else for(WCDSnowOverlay291 *v in wsManager291->_overlays){
-        if(old.accumulate&&!c.accumulate)[v clearSnow];
-        v->_world->config=c;
+        [v applyWeather:c];
         if(c.accumulate!=old.accumulate)v->_nextDiscovery=0;
     }
 }
@@ -304,9 +306,16 @@ static void wsReport291(NSMutableString *out){
     unsigned long swaps=0,resumed=0,grouped=0,bound=0,inputSnow=0,sideSnow=0;
     unsigned long direct=0,strip=0,tier=0,attached=0,video=0,skipped=0;
     unsigned long land[WS296_EMOJI]={0},emoji=0,boards=0,boardHits=0;
+    unsigned long rain=0,flakes=0,beads=0,rainHits=0,drips=0;
     double boardRadius=0;
     if(wsManager291)for(WCDSnowOverlay291 *v in wsManager291->_overlays){
-        for(int j=0;j<WSN_COUNT;j++)count+=v->_world->particles[j].active;
+        for(int j=0;j<WSN_COUNT;j++){
+            WSParticle *p=&v->_world->particles[j];
+            if(!p->active)continue;
+            count++;
+            if(j<WSN_FLAKES){if(p->type==WSN_RAIN)rain++;else flakes++;}
+        }
+        rainHits+=v->_world->rainHits;drips+=v->_world->runoff;
         for(int j=0;j<WSN_SURFACES;j++){
             WSSurface *s=&v->_world->surfaces[j];
             faces+=s->visible;upper+=s->visible&&s->interior;
@@ -318,6 +327,7 @@ static void wsReport291(NSMutableString *out){
             if(face.part>=1&&face.part<=WS296_EMOJI)land[face.part-1]+=s->contacts;
             attached+=[v locallyAttached:j];
             if(!s->visible)continue;
+            beads+=s->water.count;
             emoji+=face.part==WS296_EMOJI;
             if(role==WS296_BOARD){boards++;boardRadius=s->radius;boardHits+=s->contacts;}
             inputSnow+=role==WS293_INPUT&&s->loaded;
@@ -346,4 +356,6 @@ static void wsReport291(NSMutableString *out){
         direct,strip,tier,attached,land[0],land[1],land[2],video,skipped];
     if(m)[out appendFormat:@"snow296 emoji=%lu emojiHits=%lu boards=%lu boardRadius=%.2f boardHits=%lu\n",
         emoji,land[WS296_EMOJI-1],boards,boardRadius,boardHits];
+    [out appendFormat:@"weather297 mode=%d rain=%lu snow=%lu beads=%lu rainHits=%lu drips=%lu\n",
+        wsOptions291.weather,rain,flakes,beads,rainHits,drips];
 }

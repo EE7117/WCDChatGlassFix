@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 with TemporaryDirectory() as td:
-    for name in ("snow291", "snow292", "snow293", "snow294", "snow295", "snow296"):
+    for name in ("snow291", "snow292", "snow293", "snow294", "snow295", "snow296", "weather297"):
         exe = Path(td) / name
         subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
                         str(root/"tests"/(name+".c")), "-lm", "-o", str(exe)], check=True)
@@ -19,7 +19,7 @@ manager = read("WCDSnow291.inc")
 layout = read("WCDSnowLayout.inc")
 renderer = read("WCDSnowRenderer.inc")
 settings = read("WCDSnowSettings.inc")
-parts = layout + renderer + manager + settings
+parts = layout + renderer + manager + settings + read("WCDRainRenderer297.inc")
 for token in ["NSClassFromString", "method_setImplementation", "addGestureRecognizer",
               "UITouch", "hitTest:", "CAEmitterLayer", "dispatch_after", "NSTimer",
               "makeKeyWindow", "makeKeyAndVisible", "bringSubviewToFront:", "valueForKey:"]:
@@ -50,14 +50,21 @@ assert update.index("||_transit)return") < update.index("[self discover:now]")
 assert "context.isAnimated" in manager and "snow292 extra=" in manager
 assert "snow292.c" in read(".github/workflows/build.yml")
 assert "wsDust(" not in renderer+manager+layout
-assert "if(!s->visible||!s->loaded)continue" in renderer
-assert "wsClear293(" in renderer and "[v clearSnow]" in manager
+assert "if(!s->visible)continue" in renderer and "if(!wsHasCap297(s))continue" in renderer
+assert "wsWeather297(_world,config.weather)" in renderer and "removeAllAnimations" in renderer
+assert 'stored[@"weather"]' in manager and '@"weather":@(c.weather)' in manager
+assert 'wsKey291=@"WCDGlass117.Snow.v1"' in manager and "applyWeather:wsOptions291" in manager
+assert 'UISegmentedControl' in settings and '@[@"雪天",@"雨天",@"雨雪"]' in settings
+assert 'weather297 mode=' in manager and "weather297.c" in read(".github/workflows/build.yml")
+assert '天气特效 圣诞飘雪' in source and 'wsNames297()' in source
+assert "wsClear293(" in renderer and "[self clearSnow]" in renderer and "[v applyWeather:c]" in manager
 assert "wsChat293(nav.topViewController" in layout and "wsTools293(" in layout
 assert "wsComposer293(" in layout and "chatInputBar293(page)" in layout
 assert "snow.page" not in renderer and "wsExitClip294(from,to,self,canvas,&_lastSpan)" in renderer
 assert "[view transition:context page:nav.topViewController?:root]" in manager
 assert manager.index("[view transition:context") < manager.index("[view render:now")
 transition=renderer[renderer.index("- (void)transition:",renderer.index("@implementation WCDSnowOverlay291")):renderer.index("- (void)clearSnow {")]
+assert "waterLayers:k" in renderer and "wsPaintWater297(" in renderer and "wsHasCap297(s)" in transition
 assert transition.index("surfaces[k].visible=false") < transition.index("CGRectIntersection(clip,exposed)") < transition.index("[self alignCap:")
 assert "changed=_hasPage&&(_crossed||page!=_page)" in transition and "wsLeavePage294(_world)" in transition
 assert "[self hideDeposits]" in transition and "_faces[k]=nil" in transition

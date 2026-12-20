@@ -9,15 +9,20 @@
 
 enum { WSN_FLAKES=192, WSN_DEBRIS=128, WSN_COUNT=WSN_FLAKES+WSN_DEBRIS,
        WSN_SURFACES=24, WSN_BINS=1024 };
-enum { WSN_GRAIN, WSN_PUFF, WSN_CRYSTAL, WSN_SOFT, WSN_CHIP };
+enum { WSN_GRAIN, WSN_PUFF, WSN_CRYSTAL, WSN_SOFT, WSN_CHIP, WSN_RAIN, WSN_DRIP, WSN_SPRAY };
+enum { WS297_SNOW, WS297_RAIN, WS297_MIXED };
+enum { WS297_BEADS=24 };
+typedef struct { double u,mass,v; } WSBead297; // normalized position along the local rim
+typedef struct { WSBead297 beads[WS297_BEADS]; int count; bool dirty; } WSWater297;
 #define WSN_DT (1.0/60.0)
 typedef struct {
     bool enabled, accumulate, gravity, shake;
     double speed, density, thickness, sensitivity;
+    int weather;
 } WSConfig;
 
 static inline WSConfig wsDefaults(void) {
-    return (WSConfig){false,true,true,true,1,1,13,1};
+    return (WSConfig){false,true,true,true,1,1,13,1,WS297_SNOW};
 }
 typedef struct {
     double x,y, previousX,previousY, vx,vy, ax,ay, size,opacity, rotation,spin;
@@ -32,6 +37,7 @@ typedef struct {
     double pending[2],edgeSpeed[2],delay[2];
     bool visible,dirty,sleeping,interior,loaded;
     unsigned long contacts;
+    WSWater297 water;
 } WSSurface;
 typedef struct {
     WSConfig config;
@@ -42,7 +48,8 @@ typedef struct {
     WSSurface surfaces[WSN_SURFACES];
     // Scratch arrays shared across the independently stepped surfaces.
     double flux[WSN_BINS+1],tmp[WSN_BINS];
-    unsigned long hits;
+    unsigned long hits,rainHits,runoff;
+    double rainIn,rainOut; // Incl. evaporation and runoff leaving the screen
     double landed,escaped; // external input and particles that left the scene
 } WSWorld;
 
@@ -108,18 +115,40 @@ static inline void wsFlake(WSWorld *w,WSParticle *p,bool warm){
     p->lifetime=(w->height+30)/p->vy;
     if(warm)p->age=wsRandom(w)*.6;
 }
+// Assign by pool slot, not at random on respawn. Otherwise long-lived
+// snowflakes would crowd the faster rainfall out of mixed mode.
+static inline bool wsRainSlot297(int mode,int slot){
+    return mode==WS297_RAIN||(mode==WS297_MIXED&&(slot&1));
+}
+static inline void wsSpawn297(WSWorld *w,int slot,bool warm){
+    WSParticle *p=&w->particles[slot];
+    if(!wsRainSlot297(w->config.weather,slot)){wsFlake(w,p,warm);return;}
+    double depth=wsRandom(w),speed=225+166*depth+wsRange(w,0,42);
+    double length=6+8*depth+wsRange(w,0,2.5);
+    double x=wsRandom(w)*w->width,y=-length;
+    if(warm)y=wsRandom(w)*w->height;
+    else if(p->y>=0&&p->y<w->height-40&&wsRandom(w)<.82)y=p->y+wsRange(w,7,16);
+    double drift=wsRange(w,-6,6),vx=drift+speed*(.055+.34*w->tilt);
+    *p=(WSParticle){.x=x,.previousX=x,.y=y,.previousY=y,.vx=vx,.vy=speed,
+        .depth=depth,.size=length,.mass=1.5+3.7*depth,.opacity=.34+.47*depth,
+        .phase=wsRange(w,0,6.283185),.drift=drift,.rotation=-atan2(vx,speed),
+        .lifetime=(w->height+30)/speed,.type=WSN_RAIN,.active=true,.source=-1};
+}
 static inline void wsPopulation(WSWorld *w){
     int n=(int)wsClamp(round(64*w->config.density),1,WSN_FLAKES);
-    for(int i=w->count;i<n;i++)wsFlake(w,&w->particles[i],true);
+    for(int i=w->count;i<n;i++)wsSpawn297(w,i,true);
     for(int i=n;i<w->count;i++)w->particles[i].active=false;
     w->count=n;
 }
 static inline double wsBreeze292(double t){return 3.3*sin(.38*t)+2.2*cos(.91*t);}
 static inline void wsMove292(WSParticle *p,double speed,double tilt,double time,double breeze){
     p->previousX=p->x; p->previousY=p->y;
-    bool chip=p->type==WSN_CHIP;
+    bool chip=p->type==WSN_CHIP||p->type==WSN_DRIP||p->type==WSN_SPRAY;
     double dt=WSN_DT*(chip?1:speed);
-    if(chip){
+    if(p->type==WSN_RAIN){
+        double wind=p->vy*(.055+.34*tilt)+p->drift+2*breeze;
+        p->ax=5.5*(wind-p->vx);
+    }else if(chip){
         p->ax=34*tilt-.85*p->vx;
     }else{
         double sway=sin(p->phase+time*(.64+.54*p->depth));
@@ -129,8 +158,10 @@ static inline void wsMove292(WSParticle *p,double speed,double tilt,double time,
     p->x+=p->vx*dt; p->y+=p->vy*dt;
     p->rotation+=p->spin*dt; p->age+=dt; p->flight+=WSN_DT;
 }
+static inline double wsFade297(const WSParticle *p){return p->type==WSN_RAIN?.058:.52;}
 static inline double wsAlpha(const WSParticle *p){
-    double t=p->type==WSN_CHIP?(p->lifetime-p->age)/(.45*p->lifetime):p->age/.52;
+    bool fragment=p->type==WSN_CHIP||p->type==WSN_DRIP||p->type==WSN_SPRAY;
+    double t=fragment?(p->lifetime-p->age)/(.45*p->lifetime):p->age/wsFade297(p);
     t=wsClamp(t,0,1);
     return p->opacity*t*t*(3-2*t);
 }
@@ -241,10 +272,13 @@ static inline double wsTop(const WSSurface *s,double x){
     int i=(int)fmin(s->n-2,floor(u));
     return s->y+(s->base[i]-s->height[i])*(i+1-u)+(s->base[i+1]-s->height[i+1])*(u-i);
 }
+// Rain positions describe the leading tip. A long trail above that tip
+// must not deposit a bead before contact or bridge an input-bar gutter.
+static inline double wsTip297(const WSParticle *p){return p->type==WSN_RAIN?0:.41*p->size;}
 // Sweep the bottom of a particle over every crossed linear segment. Test in
 // time order, including horizontal motion across a narrow peak between frames.
 static inline double wsImpact(const WSSurface *s,const WSParticle *p){
-    double r=.41*p->size, x=p->previousX, y=p->previousY+r;
+    double r=wsTip297(p), x=p->previousX, y=p->previousY+r;
     double dx=p->x-x,dy=p->y-p->previousY;
     if(!s->visible||s->n<2||s->visibleMax<=s->visibleMin||dy<0||
        y+dy<s->y-s->limit||y>s->y+s->radius)return 2;
@@ -289,12 +323,13 @@ static inline void wsIndex293(WSIndex293 *index,const WSWorld *w){
     }
 }
 static inline uint32_t wsCandidates293(const WSIndex293 *index,const WSParticle *p){
-    int a=wsBand293(p->previousY+.41*p->size,index->scale);
-    int b=wsBand293(p->y+.41*p->size,index->scale);
+    int a=wsBand293(p->previousY+wsTip297(p),index->scale);
+    int b=wsBand293(p->y+wsTip297(p),index->scale);
     uint32_t mask=index->bands[a];
     for(int i=a+1;i<=b;i++)mask|=index->bands[i];
     return mask;
 }
+#include "WCDRain297.h"
 static inline bool wsContact293(WSWorld *w,WSParticle *p,bool collect,uint32_t mask){
     if(!p->active||!w->config.accumulate)return false;
     double best=2; int hit=-1;
@@ -302,7 +337,7 @@ static inline bool wsContact293(WSWorld *w,WSParticle *p,bool collect,uint32_t m
         int k=__builtin_ctz(mask);
         mask&=mask-1;
         const WSSurface *s=&w->surfaces[k];
-        if(!s->visible||k==p->source||p->y+.41*p->size<s->y-s->limit||
+        if(!s->visible||k==p->source||p->y+wsTip297(p)<s->y-s->limit||
            p->previousY>s->y+s->radius)continue;
         double t=wsImpact(&w->surfaces[k],p);
         if(t<best){best=t;hit=k;}
@@ -315,8 +350,12 @@ static inline bool wsContact293(WSWorld *w,WSParticle *p,bool collect,uint32_t m
     if(!collect)return true;
     w->hits++;
     w->surfaces[hit].contacts++;
-    wsDeposit(w,&w->surfaces[hit],p->previousX+(p->x-p->previousX)*best,
-              p->mass,2.6+.69*p->size);
+    double x=p->previousX+(p->x-p->previousX)*best;
+    if(p->type==WSN_RAIN||p->type==WSN_DRIP){
+        wsRainContact297(w,hit,p,x);
+        return true;
+    }
+    wsDeposit(w,&w->surfaces[hit],x,p->mass,2.6+.69*p->size);
     if(p->type!=WSN_CHIP)w->landed+=p->mass;
     return true;
 }
@@ -334,12 +373,23 @@ static inline void wsLeavePage294(WSWorld *w){
         if(s->n||s->visible||s->loaded)memset(s,0,sizeof(*s));
     }
     w->landed=w->escaped=0;
+    w->rainIn=w->rainOut=0;
 }
 static inline void wsClear293(WSWorld *w){
     wsLeavePage294(w);
-    w->hits=0;
+    w->hits=w->rainHits=w->runoff=0;
 }
 
+// Only the explicit weather selector resets an entire particle population.
+// Slider edits and ordinary appearance/layout updates keep the flight clock.
+static inline void wsWeather297(WSWorld *w,int mode){
+    if(mode<WS297_SNOW||mode>WS297_MIXED)mode=WS297_SNOW;
+    if(mode==w->config.weather)return;
+    wsClear293(w);
+    memset(w->particles,0,sizeof(w->particles));
+    w->count=w->cursor=0;w->shakeCooldown=0;
+    w->config.weather=mode;
+}
 // Velocity at each face is persistent. Compute all donor-limited fluxes from
 // old heights before changing ANY bin. Two outward faces cannot overdraw it.
 static inline void wsFlow(WSWorld *w,WSSurface *s){
@@ -424,7 +474,9 @@ static inline void wsShake(WSWorld *w,double intensity){
     w->shakeCooldown=.48;
     for(int i=0;i<WSN_SURFACES;i++){
         WSSurface *s=&w->surfaces[i];
-        if(!s->visible||!s->loaded)continue;
+        if(!s->visible)continue;
+        if(s->water.count)wsShakeWater297(w,s,intensity);
+        if(!s->loaded)continue;
         for(int j=0;j<s->n;j++){
             double part=s->height[j]*wsClamp(intensity,.05,1)*wsRange(w,.08,.33);
             s->height[j]-=part;
@@ -470,8 +522,10 @@ static inline void wsStep(WSWorld *w,double gravity){
     w->filtered+=(g-w->filtered)*(1-exp(-WSN_DT/.115));
     w->tilt=copysign(wsClamp((fabs(w->filtered)-.04)*w->config.sensitivity,0,1),w->filtered);
     if(w->config.accumulate)for(int k=0;k<WSN_SURFACES;k++){
-        if(!w->surfaces[k].visible||!w->surfaces[k].loaded)continue;
-        wsFlow(w,&w->surfaces[k]); wsShed(w,k,0); wsShed(w,k,1);
+        WSSurface *s=&w->surfaces[k];
+        if(!s->visible)continue;
+        if(s->loaded){wsFlow(w,s); wsShed(w,k,0); wsShed(w,k,1);}
+        if(s->water.count)wsWaterStep297(w,k);
     }
     WSIndex293 index;
     if(w->config.accumulate)wsIndex293(&index,w);
@@ -483,16 +537,18 @@ static inline void wsStep(WSWorld *w,double gravity){
         wsMove292(p,w->config.speed,w->tilt,w->time,breeze);
         // Longer than the five-step catch-up ceiling, even at 3x speed.
         bool collect=chip||(p->flight>=.15 && p->age>=.24 && p->previousY>=0);
-        uint32_t mask=w->config.accumulate?wsCandidates293(&index,p):0;
+        if(p->type==WSN_RAIN)collect=p->flight>=2*WSN_DT&&p->age>=.028;
+        uint32_t mask=w->config.accumulate&&p->type!=WSN_SPRAY?wsCandidates293(&index,p):0;
         if(!mask||!wsContact293(w,p,collect,mask)){
             if(!chip && (p->x< -p->size||p->x>w->width+p->size))
                 p->x=p->x<0?w->width+p->size:-p->size;
             if(p->y>w->height+p->size||(chip&&p->age>=p->lifetime)){
-                if(chip)w->escaped+=p->mass;
+                if(p->type==WSN_DRIP)w->rainOut+=p->mass;
+                else if(chip)w->escaped+=p->mass;
                 p->active=false;
             }
         }
-        if(!chip&&!p->active)wsFlake(w,p,false);
+        if(!chip&&!p->active)wsSpawn297(w,i,false);
     }
 }
 static inline int wsAdvance(WSWorld *w,double dt,double gravity){
