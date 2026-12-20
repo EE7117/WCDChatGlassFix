@@ -5,10 +5,11 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 with TemporaryDirectory() as td:
-    exe = Path(td) / "snow"
-    subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
-                    str(root/"tests/snow291.c"), "-lm", "-o", str(exe)], check=True)
-    subprocess.run([exe], check=True)
+    for name in ("snow291", "snow292"):
+        exe = Path(td) / name
+        subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+                        str(root/"tests"/(name+".c")), "-lm", "-o", str(exe)], check=True)
+        subprocess.run([exe], check=True)
 
 def read(name):
     return (root/name).read_text()
@@ -39,4 +40,11 @@ assert "WCDGlassSettings176Snow291 alloc" in source and "wsSave291(wsDefaults())
 assert "#if DEBUG" in renderer and "#if DEBUG" in settings
 for target in ["build-ios.sh", ".github/workflows/build.yml"]:
     assert "-framework CoreMotion" in read(target)
+assert "wcgRegisteredEffects548()" in layout and "wsRememberNav292(nav,self)" in source
+assert "wsRememberButton292(button,radius)" in read("WCDPreferences.inc")
+assert "titleAnchors288.keyEnumerator" in layout and "wsSameRim292" in layout
+assert "wsPredict292(" in renderer and "CAKeyframeAnimation" in renderer
+assert "!_transit&&now>=_nextDiscovery" in renderer and "if(_transit&&dt<1./30" in renderer
+assert "transitionCoordinator.isAnimated" in manager and "snow292 extra=" in manager
+assert "snow292.c" in read(".github/workflows/build.yml")
 print("PASS snow release wiring, public layout, motion, lifecycle and settings checks")

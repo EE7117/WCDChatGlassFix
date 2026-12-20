@@ -12,6 +12,6 @@ typedef NS_ENUM(NSInteger, WCDSnowShape291) {
 @property(nonatomic) WCDSnowShape291 shape;
 + (instancetype)on:(UIView *)view rect:(CGRect)rect shape:(WCDSnowShape291)shape radius:(CGFloat)radius;
 // Main thread. root is the scene window's rootViewController.view.
-// Up to four surfaces. Pass nil to resume automatic layout discovery.
+// Up to 24 surfaces. Pass nil to resume automatic layout discovery.
 + (void)setSurfaces:(NSArray<WCDSnowSurface291 *> *)items forRoot:(UIView *)root;
 @end

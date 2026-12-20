@@ -11,22 +11,24 @@ static UIImage *wsTexture291(int type,BOOL dark,CGFloat scale){
             CGMutablePathRef path=CGPathCreateMutable();
             for(int j=0;j<6;j++){
                 CGAffineTransform tr=CGAffineTransformMakeRotation(j*M_PI/3);
-                CGPathMoveToPoint(path,&tr,0,0); CGPathAddLineToPoint(path,&tr,0,8.8);
+                CGPathMoveToPoint(path,&tr,0,1.55); CGPathAddLineToPoint(path,&tr,0,9.05);
+                CGPathMoveToPoint(path,&tr,0,1.55); CGPathAddLineToPoint(path,&tr,1.34,.775);
                 for(int sign=-1;sign<=1;sign+=2){
-                    CGPathMoveToPoint(path,&tr,0,4.6); CGPathAddLineToPoint(path,&tr,sign*2.35,6.65);
+                    CGPathMoveToPoint(path,&tr,0,4.65); CGPathAddLineToPoint(path,&tr,sign*2.7,6.7);
+                    CGPathMoveToPoint(path,&tr,0,6.7); CGPathAddLineToPoint(path,&tr,sign*1.42,7.95);
                 }
             }
             CGContextSetLineCap(c,kCGLineCapRound);
             if(!dark){
                 CGContextSetRGBStrokeColor(c,.37,.55,.73,.68);
-                CGContextSetLineWidth(c,2.35); CGContextAddPath(c,path); CGContextStrokePath(c);
+                CGContextSetLineWidth(c,2.10); CGContextAddPath(c,path); CGContextStrokePath(c);
             }
-            CGContextSetRGBStrokeColor(c,.965,.99,1,1); CGContextSetLineWidth(c,1.32);
+            CGContextSetRGBStrokeColor(c,.965,.99,1,1); CGContextSetLineWidth(c,1.10);
             CGContextAddPath(c,path); CGContextStrokePath(c); CGPathRelease(path);
         }else{
             CGFloat k=dark?.95:.65;
             CGFloat colors[]={.99,1,1,1, k,k+.035,MIN(1,k+.14),dark?.68:.75, .74,.89,1,0};
-            CGFloat stops[]={0,type==WSN_SOFT?.21:(type==WSN_PUFF?.52:.79),1};
+            CGFloat stops[]={0,type==WSN_SOFT?.16:(type==WSN_PUFF?.43:.77),1};
             CGColorSpaceRef rgb=CGColorSpaceCreateDeviceRGB();
             CGGradientRef g=CGGradientCreateWithColorComponents(rgb,colors,stops,3);
             CGContextDrawRadialGradient(c,g,CGPointZero,0,CGPointZero,10,0);
@@ -66,11 +68,20 @@ static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
     WSWorld *_world;
     __weak UIWindow *_baseWindow;
     NSArray<WCDSnowSurface291 *> *_items;
-    double _nextDiscovery;
+    double _nextDiscovery,_nextBase,_deferred;
+    BOOL _resetFlights,_transit;
+    unsigned long _plans,_checks,_flying,_pauses;
+    double _nextPaint;
 @private
     CALayer *_sprites[WSN_COUNT],*_snowClip[WSN_SURFACES];
     CAShapeLayer *_snow[WSN_SURFACES];
     NSArray<UIImage *> *_atlas;
+    WSFlight292 _flights[WSN_FLAKES];
+    WCDSnowSurface291 *_faces[WSN_SURFACES];
+    CALayer *_rims;
+    CGSize _lastSize;
+    BOOL _manual;
+    unsigned _batch;
     BOOL _dark;
     CGFloat _displayScale;
 #if DEBUG
@@ -81,6 +92,7 @@ static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
 #endif
 }
 - (void)render:(double)now elapsed:(double)dt gravity:(double)x shake:(double)shake;
+- (void)transition:(BOOL)busy;
 @end
 
 #if DEBUG
@@ -100,14 +112,13 @@ static BOOL wsBoundaries291;
         self.opaque=NO;
         self.clipsToBounds=YES;
         self.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-        for(int k=0;k<WSN_SURFACES;k++){
-            CALayer *box=_snowClip[k]=[CALayer layer];
-            box.masksToBounds=YES;
-            CAShapeLayer *cap=_snow[k]=[CAShapeLayer layer];
-            cap.anchorPoint=CGPointZero;
-            cap.lineJoin=kCALineJoinRound;
-            [box addSublayer:cap]; [self.layer addSublayer:box];
-        }
+        // Keep the sprites above the tab bar even when the latter is reinserted
+        // later. The native glass then never resamples the animated flakes.
+        self.layer.zPosition=1;
+        _rims=[CALayer layer];
+        _rims.anchorPoint=CGPointZero;
+        _rims.allowsGroupOpacity=NO;
+        [self.layer addSublayer:_rims];
 #if DEBUG
         _samples=[CAShapeLayer layer]; _samples.fillColor=UIColor.systemTealColor.CGColor;
         _meter=[CATextLayer layer]; _meter.fontSize=13; _meter.foregroundColor=UIColor.systemTealColor.CGColor;
@@ -124,7 +135,14 @@ static BOOL wsBoundaries291;
     if(_baseWindow)
         [NSNotificationCenter.defaultCenter postNotificationName:wsHostChanged291 object:self];
 }
-- (void)layoutSubviews { [super layoutSubviews]; _nextDiscovery=0; }
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if(!CGSizeEqualToSize(self.bounds.size,_lastSize)){
+        _lastSize=self.bounds.size;
+        _rims.frame=self.bounds;
+        _nextBase=_nextDiscovery=0;_resetFlights=YES;
+    }
+}
 - (void)prepareAtlas {
     BOOL dark=self.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
     CGFloat scale=self.traitCollection.displayScale;
@@ -132,45 +150,125 @@ static BOOL wsBoundaries291;
     _dark=dark; _displayScale=scale;
     NSMutableArray *a=[NSMutableArray array];
     for(int j=0;j<4;j++)[a addObject:wsTexture291(j,dark,scale)];
-    _atlas=a;
-    for(int k=0;k<WSN_SURFACES;k++){
-        CAShapeLayer *s=_snow[k];
-        s.contentsScale=scale;
-        s.fillColor=[UIColor colorWithRed:.95 green:.977 blue:1 alpha:dark?.73:.94].CGColor;
-        s.strokeColor=[UIColor colorWithRed:.41 green:.57 blue:.76 alpha:dark?.13:.44].CGColor;
-        s.lineWidth=dark?.26:.52;
+    _atlas=a;_resetFlights=YES;
+    for(int k=0;k<WSN_SURFACES;k++)if(_snow[k])[self tint:_snow[k]];
+}
+- (void)tint:(CAShapeLayer *)s {
+    s.contentsScale=_displayScale;
+    s.fillColor=[UIColor colorWithRed:.95 green:.977 blue:1 alpha:_dark?.73:.94].CGColor;
+    s.strokeColor=[UIColor colorWithRed:.41 green:.57 blue:.76 alpha:_dark?.13:.44].CGColor;
+    s.lineWidth=_dark?.26:.52;
+}
+- (void)makeCap:(int)k {
+    CALayer *box=_snowClip[k]=[CALayer layer];
+    CAShapeLayer *cap=_snow[k]=[CAShapeLayer layer];
+    cap.anchorPoint=CGPointZero;
+    cap.lineJoin=kCALineJoinRound;
+    [self tint:cap];
+    [box addSublayer:cap];
+    [(_faces[k].interior?_rims:self.layer) addSublayer:box];
+}
+- (void)bind:(WCDSnowSurface291 *)face slot:(int)k {
+    WCDSnowSurface291 *old=_faces[k];
+    if(!old&&!face)return;
+    if(!face||old.anchor!=face.anchor||old.interior!=face.interior||!CGRectEqualToRect(old.rect,face.rect)){
+        // This slot can be reassigned while debris from its previous owner
+        // is still airborne. Those particles may land on the replacement.
+        if(old){
+            for(int p=WSN_FLAKES;p<WSN_COUNT;p++)
+                if(_world->particles[p].source==k)_world->particles[p].source=-1;
+            memset(&_world->surfaces[k],0,sizeof(WSSurface));
+            if(_snowClip[k]){
+                _snowClip[k].hidden=YES; _snow[k].path=nil;
+                if(face&&old.interior!=face.interior)
+                    [(face.interior?_rims:self.layer) addSublayer:_snowClip[k]];
+            }
+        }
     }
+    _faces[k]=face;
+}
+- (void)discover:(double)now {
+    _checks++;
+    UIView *root=self.superview;
+    NSArray *custom=[wsCustom291 objectForKey:root];
+    if(_manual!=(custom!=nil)){
+        for(int k=0;k<WSN_SURFACES;k++)[self bind:nil slot:k];
+        _items=nil; _manual=custom!=nil; _nextBase=0;
+    }
+    if(custom){
+        for(int k=0;k<WSN_SURFACES;k++)[self bind:k<custom.count?custom[k]:nil slot:k];
+        _nextDiscovery=now+.65;return;
+    }
+    if(now>=_nextBase||(_items.count&&!_items.firstObject.anchor.window)){
+        NSArray *found=wsDiscover291(root);
+        if(found.count||!_items.firstObject.anchor.window)_items=found;
+        _nextBase=now+(_items.count?1.5:.8);
+    }
+    for(int k=0;k<2;k++)[self bind:k<_items.count?_items[k]:nil slot:k];
+    NSArray<WCDSnowSurface291 *> *visible=wsGlass292(root,_items);
+    BOOL used[WSN_SURFACES]={0};
+    // Registry order is not stable. Preserve each live view's own height
+    // field even if a different card or button appears ahead of it.
+    for(int k=2;k<WSN_SURFACES;k++){
+        UIView *v=_faces[k].anchor;
+        if(!v){if(_faces[k])[self bind:nil slot:k];continue;}
+        WCDSnowSurface291 *match=nil;
+        for(NSUInteger j=0;j<visible.count;j++){
+            if(visible[j].anchor==v){match=visible[j];used[j]=YES;break;}
+        }
+        [self bind:match slot:k];
+    }
+    int slot=2;
+    for(NSUInteger j=0;j<visible.count;j++){
+        if(used[j])continue;
+        while(slot<WSN_SURFACES&&_faces[slot])slot++;
+        if(slot==WSN_SURFACES)break;
+        [self bind:visible[j] slot:slot++];
+    }
+    _nextDiscovery=now+.48;
+}
+- (void)transition:(BOOL)busy {
+    if(_transit==busy)return;
+    _transit=busy;
+    if(busy)_pauses++;
+    else _nextDiscovery=_nextBase=_nextPaint=0;
+    CABasicAnimation *fade=[CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.fromValue=@(_rims.presentationLayer?_rims.presentationLayer.opacity:_rims.opacity);
+    fade.toValue=@(busy?0:1); fade.duration=busy?.085:.16;
+    _rims.opacity=busy?0:1;
+    [_rims addAnimation:fade forKey:@"snow.page"];
 }
 - (void)updateSurfaces:(double)now {
     WSWorld *w=_world;
-    if(w->config.accumulate&&now>=_nextDiscovery){
-        NSArray *found=wsDiscover291(self.superview);
-        // A hidden or translating bar can return on the next frame. Keep its
-        // weak binding until detached instead of waiting for another discovery.
-        if(found.count||!_items.firstObject.anchor.window||[wsCustom291 objectForKey:self.superview])
-            _items=found;
-        _nextDiscovery=now+(found.count?1.4:.45);
-    }
-    CGRect keyboard=w->config.accumulate&&_items.count?
+    if(w->config.accumulate&&!_transit&&now>=_nextDiscovery)[self discover:now];
+    CGRect keyboard=w->config.accumulate&&!_transit?
         self.superview.keyboardLayoutGuide.layoutFrame:CGRectZero;
     BOOL raised=keyboard.size.height>self.superview.safeAreaInsets.bottom+1;
     for(int k=0;k<WSN_SURFACES;k++){
         WSSurface *s=&w->surfaces[k];
         s->visible=false;
+        WCDSnowSurface291 *face=_faces[k];
+        if(!face||(_transit&&face.interior))continue;
         CGFloat radius=0,alpha=0;
         CGRect clip=CGRectZero;
-        CGRect f=w->config.accumulate&&k<_items.count?
-            wsReadRect291(_items[k],self,&radius,&alpha,&clip):CGRectNull;
-        if(CGRectIsNull(f)||(raised&&CGRectIntersectsRect(keyboard,f))){
+        CGRect f=w->config.accumulate?wsReadRect291(face,self,&radius,&alpha,&clip):CGRectNull;
+        if(CGRectIsNull(f)||(raised&&CGRectContainsPoint(keyboard,CGPointMake(CGRectGetMidX(f),CGRectGetMinY(f))))){
             _snowClip[k].hidden=YES; continue;
         }
         BOOL initial=s->n==0;
+        s->interior=face.interior;
+        // Subpixel noise from scrolling is translation, not a new contour.
+        if(fabs(f.size.width-s->width)<.25)f.size.width=s->width;
+        if(fabs(radius-s->radius)<.25)radius=s->radius;
         wsGeometry(w,s,f.origin.x,f.origin.y,f.size.width,radius);
         if(!s->visible){_snowClip[k].hidden=YES;continue;}
-        if(initial)wsDust(w,s,_items[k].shape==WCDSnowCircle291?3.25:1.48);
+        if(initial)wsDust(w,s,face.interior?.82:(face.shape==WCDSnowCircle291?3.25:1.48));
+        if(!_snowClip[k])[self makeCap:k];
         s->visibleMin=MAX(s->visibleMin,CGRectGetMinX(clip));
         s->visibleMax=MIN(s->visibleMax,CGRectGetMaxX(clip));
         CALayer *box=_snowClip[k];
+        BOOL cropped=s->visibleMin>s->x+.01||s->visibleMax<s->x+s->width-.01;
+        if(box.masksToBounds!=cropped)box.masksToBounds=cropped;
         if(box.hidden)box.hidden=NO;
         if(!CGRectEqualToRect(box.frame,clip))box.frame=clip;
         if(fabs(box.opacity-alpha)>.001)box.opacity=alpha;
@@ -183,6 +281,11 @@ static BOOL wsBoundaries291;
 - (void)render:(double)now elapsed:(double)dt gravity:(double)x shake:(double)shake {
     WSWorld *w=_world;
     if(!self.window||CGRectIsEmpty(self.bounds))return;
+    // During a push or interactive pop, the compositor still moves the
+    // flakes every display frame. Combine only the CPU-side steps.
+    dt+=_deferred;
+    if(_transit&&dt<1./30-.002&&!_resetFlights){_deferred=dt;return;}
+    _deferred=0;
     wsResize(w,self.bounds.size.width,self.bounds.size.height);
     [self prepareAtlas];
     [self updateSurfaces:now];
@@ -191,35 +294,92 @@ static BOOL wsBoundaries291;
 #endif
     if(w->config.gravity&&w->config.shake&&shake>.83)wsShake(w,shake-.35);
     wsAdvance(w,dt,x);
-    for(int j=0;j<WSN_SURFACES;j++){
-        WSSurface *s=&w->surfaces[j];
-        if(s->visible&&s->dirty){
-            CGPathRef p=wsSnowPath291(s);
-            _snow[j].path=p;
-            CGPathRelease(p);
-            s->dirty=false;
+    if(now>=_nextPaint){
+        // Position follows the actual view every tick. The changing outline
+        // needs at most 30 redraws/s (15 during navigation), even at 120 Hz.
+        _nextPaint=now+(_transit?1./15:1./30)-.002;
+        for(int j=0;j<WSN_SURFACES;j++){
+            WSSurface *s=&w->surfaces[j];
+            if(s->visible&&s->dirty){
+                CGPathRef p=wsSnowPath291(s);
+                _snow[j].path=p;
+                CGPathRelease(p);
+                s->dirty=false;
+            }
         }
     }
+    _batch++;
     for(int i=0;i<WSN_COUNT;i++){
         WSParticle *p=&w->particles[i];
-        CALayer *layer=_sprites[i];
         if(!p->active){
-            if(layer&&!layer.hidden)layer.hidden=YES;
+            if(_sprites[i]&&!_sprites[i].hidden){
+                _sprites[i].hidden=YES;
+                if(i<WSN_FLAKES){
+                    _flights[i].ready=false;
+                    [_sprites[i] removeAllAnimations];
+                }
+            }
             continue;
         }
+        BOOL chip=i>=WSN_FLAKES;
+        bool birth=false;
+        if(!chip){
+            _flying++;
+            WSFlight292 *flight=&_flights[i];
+            if(dt>.09)flight->until=fmin(flight->until,w->time+(i%5)*WSN_DT);
+            if(!wsReplan292(flight,p,w,_resetFlights,i+_batch,&birth))continue;
+        }
+        CALayer *layer=_sprites[i];
         if(!layer){
             layer=_sprites[i]=[CALayer layer];
             [self.layer addSublayer:layer];
         }
         if(layer.hidden)layer.hidden=NO;
-        UIImage *tex=_atlas[p->type==WSN_CHIP?WSN_GRAIN:p->type];
-        if(layer.contents!=(__bridge id)tex.CGImage)layer.contents=(__bridge id)tex.CGImage;
-        if(layer.bounds.size.width!=p->size)layer.bounds=CGRectMake(0,0,p->size,p->size);
-        layer.position=CGPointMake(p->x,p->y);
-        float alpha=wsAlpha(p);
-        if(fabs(layer.opacity-alpha)>.001)layer.opacity=alpha;
-        if(p->type==WSN_CRYSTAL)layer.affineTransform=CGAffineTransformMakeRotation(p->rotation);
+        if(chip||birth){
+            UIImage *tex=_atlas[chip?WSN_GRAIN:p->type];
+            if(layer.contents!=(__bridge id)tex.CGImage)layer.contents=(__bridge id)tex.CGImage;
+            layer.bounds=CGRectMake(0,0,p->size,p->size);
+        }
+        if(chip){
+            layer.position=CGPointMake(p->x,p->y);
+            layer.opacity=wsAlpha(p);
+            continue;
+        }
+        WSPath292 plan;
+        wsPredict292(&_flights[i],&plan,p,w,i);
+        _plans++;
+        CGMutablePathRef path=CGPathCreateMutable();
+        CGPathMoveToPoint(path,NULL,plan.x[0],plan.y[0]);
+        for(int j=1;j<plan.count;j++)CGPathAddLineToPoint(path,NULL,plan.x[j],plan.y[j]);
+        double start=now-w->carry;
+        CAKeyframeAnimation *move=[CAKeyframeAnimation animationWithKeyPath:@"position"];
+        move.path=path; CGPathRelease(path);
+        move.duration=plan.duration; move.beginTime=start;
+        move.calculationMode=kCAAnimationLinear;
+        layer.position=CGPointMake(plan.x[plan.count-1],plan.y[plan.count-1]);
+        [layer addAnimation:move forKey:@"snow.flight"];
+        if(birth){
+            [layer removeAnimationForKey:@"snow.fade"];
+            [layer removeAnimationForKey:@"snow.spin"];
+            layer.opacity=p->opacity;
+            if(p->age<.52){
+                CABasicAnimation *fade=[CABasicAnimation animationWithKeyPath:@"opacity"];
+                fade.fromValue=@(wsAlpha(p));fade.toValue=@(p->opacity);
+                fade.duration=(.52-p->age)/w->config.speed;
+                fade.beginTime=start;
+                [layer addAnimation:fade forKey:@"snow.fade"];
+            }
+            if(p->type!=WSN_CRYSTAL)layer.affineTransform=CGAffineTransformIdentity;
+        }
+        if(p->type==WSN_CRYSTAL){
+            CABasicAnimation *spin=[CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
+            spin.fromValue=@(p->rotation);spin.toValue=@(plan.angle);
+            spin.duration=plan.duration;spin.beginTime=start;
+            layer.affineTransform=CGAffineTransformMakeRotation(plan.angle);
+            [layer addAnimation:spin forKey:@"snow.spin"];
+        }
     }
+    _resetFlights=NO;
 #if DEBUG
     _samples.hidden=_meter.hidden=!wsBoundaries291;
     if(wsBoundaries291){

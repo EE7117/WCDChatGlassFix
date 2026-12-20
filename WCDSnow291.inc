@@ -1,5 +1,6 @@
 #import <CoreMotion/CoreMotion.h>
 #import "WCDSnowPhysics.h"
+#import "WCDSnowFlight292.h"
 #import "WCDSnowLayout.inc"
 #import "WCDSnowRenderer.inc"
 
@@ -34,6 +35,9 @@ static WSConfig wsLoad291(void){
 @private
     double _last,_pressureUntil;
     int _slow;
+@public
+    unsigned long _ticks,_late,_navTicks;
+    double _spent,_peak;
     BOOL _pending;
 }
 - (void)sync;
@@ -62,6 +66,7 @@ static WCDSnowManager291 *wsManager291;
     return self;
 }
 - (void)stop {
+    for(WCDSnowOverlay291 *v in _overlays)v->_resetFlights=YES;
     [_motion stopDeviceMotionUpdates]; _motion=nil;
     [_link invalidate]; _link=nil; _last=0; _fps=0; _slow=0;
 }
@@ -162,9 +167,11 @@ static WCDSnowManager291 *wsManager291;
 }
 - (void)tick:(CADisplayLink *)link {
     if(link!=_link)return;
-    double now=link.timestamp;
+    double now=link.timestamp,begin=CACurrentMediaTime();
     double dt=_last>0?now-_last:1./_fps;
     _last=now;
+    _ticks++;
+    if(dt>1.55/MAX(1,_fps))_late++;
     if(_fps==60){
         _slow=dt>.025?_slow+2:MAX(0,_slow-1);
         if(_slow>=12){_pressureUntil=now+12;[self rate:now];}
@@ -180,6 +187,13 @@ static WCDSnowManager291 *wsManager291;
             [self event:nil]; continue;
         }
         if(!scene||scene.activationState!=UISceneActivationStateForegroundActive||view.window.hidden)continue;
+        // Observe existing UIKit transitions outside the host layout callback.
+        // Never enlist in or change a coordinator or its gestures.
+        UINavigationController *nav=[wsNavigation292 objectForKey:view.window];
+        UIViewController *root=view.window.rootViewController;
+        BOOL busy=nav.transitionCoordinator.isAnimated||root.transitionCoordinator.isAnimated;
+        if(busy)_navTicks++;
+        [view transition:busy];
         // Root content stays below presented controllers and the keyboard.
         int turns=0;
         switch(scene.interfaceOrientation){
@@ -192,6 +206,8 @@ static WCDSnowManager291 *wsManager291;
         [view render:now elapsed:dt gravity:x shake:shake];
     }
     [CATransaction commit];
+    double elapsed=(CACurrentMediaTime()-begin)*1000;
+    _spent+=elapsed; _peak=fmax(_peak,elapsed);
 }
 @end
 
@@ -218,13 +234,22 @@ static void wsSave291(WSConfig c){
     }
 }
 static void wsReport291(NSMutableString *out){
-    NSUInteger count=0,faces=0;
+    NSUInteger count=0,faces=0,upper=0;
+    unsigned long plans=0,checks=0,flying=0,pauses=0;
     if(wsManager291)for(WCDSnowOverlay291 *v in wsManager291->_overlays){
         for(int j=0;j<WSN_COUNT;j++)count+=v->_world->particles[j].active;
-        for(int j=0;j<WSN_SURFACES;j++)faces+=v->_world->surfaces[j].visible;
+        for(int j=0;j<WSN_SURFACES;j++){
+            WSSurface *s=&v->_world->surfaces[j];
+            faces+=s->visible;upper+=s->visible&&s->interior;
+        }
+        plans+=v->_plans;flying+=v->_flying;checks+=v->_checks;pauses+=v->_pauses;
     }
     [out appendFormat:@"snow291 enabled=%d scenes=%lu surfaces=%lu particles=%lu targetFPS=%ld motion=%d\n",
         wsOptions291.enabled,(unsigned long)(wsManager291?wsManager291->_overlays.count:0),
         (unsigned long)faces,(unsigned long)count,(long)(wsManager291?wsManager291->_fps:0),
         wsManager291&&wsManager291->_motion.deviceMotionActive];
+    WCDSnowManager291 *m=wsManager291;
+    if(m)[out appendFormat:@"snow292 extra=%lu checks=%lu ticks=%lu late=%lu transitions=%lu navTicks=%lu plans=%lu samples=%lu avgMs=%.3f peakMs=%.3f\n",
+        (unsigned long)upper,checks,m->_ticks,m->_late,pauses,m->_navTicks,plans,flying,
+        m->_spent/MAX(1,m->_ticks),m->_peak];
 }

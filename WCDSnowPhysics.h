@@ -8,7 +8,7 @@
 #include <string.h>
 
 enum { WSN_FLAKES=192, WSN_DEBRIS=128, WSN_COUNT=WSN_FLAKES+WSN_DEBRIS,
-       WSN_SURFACES=4, WSN_BINS=1024 };
+       WSN_SURFACES=24, WSN_BINS=1024 };
 enum { WSN_GRAIN, WSN_PUFF, WSN_CRYSTAL, WSN_SOFT, WSN_CHIP };
 #define WSN_DT (1.0/60.0)
 typedef struct {
@@ -30,7 +30,7 @@ typedef struct {
     double x,y,width,radius,dx,limit,visibleMin,visibleMax;
     double base[WSN_BINS],height[WSN_BINS],speed[WSN_BINS+1];
     double pending[2],edgeSpeed[2],delay[2];
-    bool visible,dirty,sleeping;
+    bool visible,dirty,sleeping,interior;
 } WSSurface;
 typedef struct {
     WSConfig config;
@@ -74,22 +74,34 @@ static inline void wsResize(WSWorld *w,double width,double height){
     w->width=width; w->height=height;
 }
 static inline void wsFlake(WSWorld *w,WSParticle *p,bool warm){
+    double landingY=warm?0:p->y;
     double kind=wsRandom(w),depth=wsRandom(w);
     *p=(WSParticle){.active=true,.source=-1,.depth=depth};
-    if(kind<.63){
-        p->type=WSN_GRAIN; p->size=wsRange(w,1,3); p->opacity=.30+.46*depth;
-    }else if(kind<.85){
-        p->type=WSN_PUFF; p->size=wsRange(w,4,8); p->opacity=.35+.48*depth;
-    }else if(kind<.94){
-        p->type=WSN_CRYSTAL; p->size=wsRange(w,6,12); p->opacity=.48+.40*depth;
+    // Fine, dim grains behind sharper, slowly turning branched crystals.
+    // Speed and size share a depth component but the layers overlap.
+    if(kind<.55){
+        p->type=WSN_GRAIN; p->size=wsRange(w,1.15,2.65); p->opacity=.31+.43*depth;
+    }else if(kind<.75){
+        p->type=WSN_PUFF; p->size=wsRange(w,3.2,5.3); p->opacity=.39+.36*depth;
+    }else if(kind<.93){
+        p->type=WSN_CRYSTAL; p->size=wsRange(w,7.1,11.5); p->opacity=.51+.33*depth;
     }else{
-        p->type=WSN_SOFT; p->size=wsRange(w,5,10); p->opacity=.25+.35*depth;
+        p->type=WSN_SOFT; p->size=wsRange(w,5.6,8.8); p->opacity=.28+.30*depth;
     }
     p->previousX=p->x=wsRandom(w)*w->width;
-    p->previousY=p->y=warm?wsRandom(w)*w->height:-p->size;
-    p->vy=18+depth*42+wsRandom(w)*5;
-    p->drift=wsRange(w,3,15); p->phase=wsRandom(w)*6.283185;
-    p->spin=wsRange(w,-1.18,1.18); p->rotation=wsRandom(w)*6.283185;
+    // Renew the *air* underneath a ledge. Reset age, x, type and phase;
+    // the snow already deposited remains in the upper field. A random
+    // fraction still enters from above or fades in at an unrelated depth.
+    double seed=wsRandom(w);
+    double y=-p->size;
+    if(warm)y=seed*w->height;
+    else if(landingY<w->height-48&&seed<.88)y=landingY+wsRange(w,5,16);
+    else if(seed>.90)y=wsRange(w,.12,.88)*w->height;
+    p->previousY=p->y=y;
+    p->vy=22+depth*29+wsRandom(w)*6;
+    p->drift=wsRange(w,3,12); p->phase=wsRandom(w)*6.283185;
+    p->vx=p->drift*sin(p->phase);
+    p->spin=wsRange(w,-.74,.74); p->rotation=wsRandom(w)*6.283185;
     p->mass=1.35+1.65*p->size;
     p->lifetime=(w->height+30)/p->vy;
     if(warm)p->age=wsRandom(w)*.6;
@@ -100,22 +112,23 @@ static inline void wsPopulation(WSWorld *w){
     for(int i=n;i<w->count;i++)w->particles[i].active=false;
     w->count=n;
 }
-static inline void wsMove(WSWorld *w,WSParticle *p,double breeze){
+static inline double wsBreeze292(double t){return 3.3*sin(.38*t)+2.2*cos(.91*t);}
+static inline void wsMove292(WSParticle *p,double speed,double tilt,double time,double breeze){
     p->previousX=p->x; p->previousY=p->y;
     bool chip=p->type==WSN_CHIP;
-    double dt=WSN_DT*(chip?1:w->config.speed);
+    double dt=WSN_DT*(chip?1:speed);
     if(chip){
-        p->ax=34*w->tilt-.85*p->vx;
+        p->ax=34*tilt-.85*p->vx;
     }else{
-        double sway=sin(p->phase+w->time*(.68+.53*p->depth));
-        p->ax=(breeze+p->drift*sway+52*w->tilt-p->vx)*3.6;
+        double sway=sin(p->phase+time*(.64+.54*p->depth));
+        p->ax=(breeze+p->drift*sway+46*tilt-p->vx)*3.2;
     }
     p->vx+=p->ax*dt; p->vy+=p->ay*dt;
     p->x+=p->vx*dt; p->y+=p->vy*dt;
     p->rotation+=p->spin*dt; p->age+=dt;
 }
 static inline double wsAlpha(const WSParticle *p){
-    double t=p->type==WSN_CHIP?(p->lifetime-p->age)/(.45*p->lifetime):p->age/.38;
+    double t=p->type==WSN_CHIP?(p->lifetime-p->age)/(.45*p->lifetime):p->age/.52;
     t=wsClamp(t,0,1);
     return p->opacity*t*t*(3-2*t);
 }
@@ -154,7 +167,9 @@ static inline void wsGeometry(WSWorld *w,WSSurface *s,double x,double y,double w
     radius=wsClamp(radius,0,width*.5);
     s->x=x; s->y=y; s->visible=true;
     s->visibleMin=fmax(0,x); s->visibleMax=fmin(w->width,x+width);
-    if(s->width==width&&s->radius==radius&&s->limit==w->config.thickness)return;
+    double limit=wsClamp(w->config.thickness,2,20);
+    if(s->interior)limit=fmin(limit,wsClamp(width*.06,3.4,6));
+    if(s->width==width&&s->radius==radius&&s->limit==limit)return;
     if(s->width!=width){
         int n=(int)wsClamp(ceil(width/2),2,WSN_BINS);
         double dx=width/n;
@@ -168,7 +183,7 @@ static inline void wsGeometry(WSWorld *w,WSSurface *s,double x,double y,double w
         memset(s->speed,0,(n+1)*sizeof(double));
         s->n=n; s->width=width; s->dx=dx;
     }
-    s->radius=radius; s->limit=wsClamp(w->config.thickness,2,20);
+    s->radius=radius; s->limit=limit;
     for(int i=0;i<s->n;i++)s->base[i]=wsArc(width,radius,(i+.5)*s->dx);
     wsCap(s); s->dirty=true; s->sleeping=false;
 }
@@ -253,7 +268,9 @@ static inline bool wsLand(WSWorld *w,WSParticle *p){
     if(!p->active||!w->config.accumulate)return false;
     double best=2; int hit=-1;
     for(int k=0;k<WSN_SURFACES;k++){
-        if(k==p->source)continue;
+        const WSSurface *s=&w->surfaces[k];
+        if(!s->visible||k==p->source||p->y+.41*p->size<s->y-s->limit||
+           p->previousY>s->y+s->radius)continue;
         double t=wsImpact(&w->surfaces[k],p);
         if(t<best){best=t;hit=k;}
     }
@@ -393,14 +410,15 @@ static inline void wsStep(WSWorld *w,double gravity){
     w->filtered+=(g-w->filtered)*(1-exp(-WSN_DT/.115));
     w->tilt=copysign(wsClamp((fabs(w->filtered)-.04)*w->config.sensitivity,0,1),w->filtered);
     if(w->config.accumulate)for(int k=0;k<WSN_SURFACES;k++){
+        if(!w->surfaces[k].visible)continue;
         wsFlow(w,&w->surfaces[k]); wsShed(w,k,0); wsShed(w,k,1);
     }
-    double breeze=3.3*sin(.38*w->time)+2.2*cos(.91*w->time);
+    double breeze=wsBreeze292(w->time);
     for(int i=0;i<WSN_COUNT;i++){
         WSParticle *p=&w->particles[i];
         if(!p->active)continue;
         bool chip=i>=WSN_FLAKES;
-        wsMove(w,p,breeze);
+        wsMove292(p,w->config.speed,w->tilt,w->time,breeze);
         if(!wsLand(w,p)){
             if(!chip && (p->x< -p->size||p->x>w->width+p->size))
                 p->x=p->x<0?w->width+p->size:-p->size;

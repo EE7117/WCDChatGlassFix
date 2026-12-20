@@ -29,6 +29,7 @@ static UIButton *nativeBacking246(CGRect bounds,CGFloat radius){
         style.contentInsets=NSDirectionalEdgeInsetsZero;
         UIButton *button=[UIButton buttonWithConfiguration:style primaryAction:nil];
         button.frame=bounds;
+        wsRememberButton292(button,radius);
         button.isAccessibilityElement=NO;
         button.accessibilityElementsHidden=YES;
         button.userInteractionEnabled=NO;

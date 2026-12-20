@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parents[1]
 main = (root/'Tweak.m').read_text()
 early = (root/'WCDNativeEntry264.inc').read_text()
 timeline = (root/'WCDNativeGlass239.inc').read_text()
-assert 'WCDGlass117 0.5.291 diagnostic' in main
+assert 'WCDGlass117 0.5.292 diagnostic' in main
 push = main.split('static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,BOOL animated) {')[1].split('\n}')[0]
 assert push.count('originalPushChat(') == 1
 assert push.index('nativeStage265(self.navigationBar,self,vc,YES,NO)') < push.index('originalPushChat(') < push.index('undoStage265(')
