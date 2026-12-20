@@ -1,5 +1,41 @@
 # WCDGlass117 技术交接
 
+## 0.5.291 · 圣诞飘雪和动态积雪
+
+本版基于 `fix/profile-272-continuity` 的 `7af7643`，保留 0.5.290 的顶部标题、侧滑渐隐和会话卡片。回退可使用 50606882377-1。没有合并 main。没有引入第三方代码、依赖包、全局事件钩子或新窗口。增加苹果 CoreMotion 框架链接。
+
+### 入口与开关
+
+- WCDGlass117 → 外观与操作 → 圣诞飘雪，支持设置搜索。首次安装及恢复默认均关闭飘雪。保留插件总开关的优先级。配置独立存于 `WCDGlass117.Snow.v1`，不占用原有 86 个选项的编号。动态积雪、重力和晃动默认预选。晃动掉雪同时需要积雪及重力开启。
+- 雪花速度和密度为 0.25～3 倍，重力灵敏度为 0.2～3 倍，默认均为 1 倍。厚度设置控制上限，范围 2～20 点，默认 13 点。界面沿用 `WCDPreferenceCell181`。分项重置只改飘雪，总重置也还原飘雪。
+- 诊断 `snow291 enabled/scenes/surfaces/particles/targetFPS/motion` 只报告开关、实例、表面、粒子、目标频率及传感器启动状态。没有记录运动样本、视图内容或位置。开启“减弱动态效果”时暂停并移除特效。恢复系统选项后按原设置重建。
+
+### 实现与边界
+
+- `WCDSnowPhysics.h` 是 iOS 和测试共用的纯 C 模块。每个场景预分配 192 个空中粒子及 128 个掉落粒子槽，默认 64 片飘雪。物理步长 1/60 秒，单帧最多补算五步。粒子以深度、相位和风变化，扫过所有相交高度段并选择最早落点。局部高斯权重归一化后分配质量。碎粒跳过来源面，可在其他面重新沉积。
+- 最多四个独立高度场，间隔约 2 点，最多 1024 格。以格宽乘厚度计量，用圆弧计算基底。变宽时按新旧格重叠面积重采样。每个交界保留水平速度，先统一计算通量，再限制流出并更新格高。静摩擦、阻尼和倾斜时的保守扩散共同控制雪峰。边缘队列保留未发出的碎雪，池满时延后发出。长期静置达到承载量后，由新落雪挤出部分高点积雪。没有按时间凭空削减厚度。
+- `WCDSnowLayout.inc` 通过底部可见材质、并排控件及公开 UITabBar 布局识别实物，最多检查 96 个节点，避开滚动列表。常规刷新只跟踪已绑定视图的呈现层、可见范围和键盘。主胶囊与右侧分离按钮按实际存在情况分别计算，未增加按钮。自定义容器可使用 `WCDSnowSurface.h` 的 `+on:rect:shape:radius:` 创建描述，以 `+setSurfaces:forRoot:` 向对应场景的根视图提供按稳定顺序排列的表面，传 nil 恢复自动检测。几何更新要在主线程执行。没有借用已有底栏修复中的内部类名。
+- `WCDSnowRenderer.inc` 使用透明、无交互的根视图子层，缓存 Core Graphics 雪花纹理并复用 CALayer。二次曲线构成雪帽，只重建变化的路径，禁止隐式动画。保留真实玻璃、控件和点击区域。系统弹层位于根视图上方。
+- `WCDSnow291.inc` 共用单个 CADisplayLink 和 CMMotionManager。30 Hz 读取重力与用户加速度，根据界面方向映射，滤波时间常数 115 ms，死区 0.04 g。没有设备运动数据时保持普通飘雪。目标 60 Hz，低电量、高热或连续慢帧降至 30 Hz。后台暂停，根视图临时脱离后重新挂载可恢复。总开关或特效关闭时移除视图、停止刷新与传感器。
+- 仅 DEBUG 构建的 `WCDSnowSettings.inc` 调试区可模拟左右倾斜、水平及晃动，填充、清空、显示边界与采样点、当前粒子数与帧率，或用固定种子 291 重新开始。调试操作不保存。
+
+### 参考与校准
+
+完整分析了 21.6 秒参考片段的 648 帧。前段薄雪有小幅起伏，约第 6～8 秒左肩聚集，第 9～12 秒雪峰横穿胶囊并靠右，第 13～18 秒两面陆续滑空，随后重新积雪。根据离线回放调整了肩部阻力、扩散、脱落速率和静置承载量。视频没有重力数据，无法还原实际握持角度。未获取 LCSign 主题实现。
+
+以下仅用于理解算法，没有移植源码或素材。
+
+- [Snowfall](https://github.com/shahvajra7-lgtm/snowfall/tree/1c6d94bf44be2a0d3c2bc534b631902db60e8489/macos/Sources/SnowfallCore)，MIT。参考 SurfaceSnowDrift、SnowParticles、SnowfallEngine 的分层思路、坡度松弛、粒子深度和回收。
+- [snowfall-mac](https://github.com/ponyfly6/snowfall-mac/blob/d0518e848ffd408ab725552009f507fdd2b67de8/Sources/SnowfallCore/SnowGeometry.swift)，MIT。参考可见区间、采样和局部权重。
+- [Telegram iOS 重力](https://github.com/TelegramMessenger/Telegram-iOS/blob/master/submodules/TelegramUI/Components/QrStudioScreen/Sources/QrStudioDeviceTilt.swift)与[粒子](https://github.com/TelegramMessenger/Telegram-iOS/blob/master/submodules/TelegramUI/Components/PeerInfo/ProfileMotion/Sources/ProfileGiftSparkles.swift)用于理解时间相关滤波和速度阻尼。在仓库根目录未核实这两个文件的许可。
+- [Telegram Android](https://github.com/TelegramMessenger/Telegram-Android/blob/4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7/TMessagesProj/src/main/java/org/telegram/ui/Components/SnowflakesEffect.java) 源文件声明 GPL v2 或更高版本。参考六角形构造、透明度与粒子池的概念。
+
+### 验证及后续
+
+- `python3 -IB tests/snow291.py` 编译并运行 `tests/snow291.c`。包含 10,000 步压力测试、非负与守恒、极端尺寸、二次落雪、30/60/120 Hz 重现、静止与晃动、方向和 600 秒连续降雪。默认场景静置 600 秒，主栏平均厚度约 4.42 点。另用 AddressSanitizer 与 UndefinedBehaviorSanitizer 运行独立物理测试。工作流在构建 iOS 产物前使用 macOS 本机编译并运行同一套物理用例。
+- 本地检查共 68 项，另含 ARC、DEBUG 语法、iOS arm64 交叉编译和唯一版本校验。交叉链接器仍提示旧最低版本参数，显式平台字段为 iOS 15.0。版本门禁校验 21 项标记，并对 31 个错误样本执行拒绝测试。
+- 没有本地 Xcode、模拟器或已连接的 iPhone。离线物理回放使用自绘控件和模拟倾角。仍需真机核实各宿主版本的自动几何、圆角接缝、系统转场、横屏、分屏、键盘、暗浅外观、传感器方向、关闭后资源释放以及实际耗电和合成帧率。
+
 ## 0.5.290 · 扩展标题交互，侧滑刷新时保留整组玻璃
 
 开发分支 `fix/profile-272-continuity`。回退点为 0.5.289 的 `8c94d98`，构建 50605001504-1。没有合并 main。保留原生侧滑动作、动画、最近转发和首页标题的直接触摸路径。

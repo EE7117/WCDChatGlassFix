@@ -1,0 +1,230 @@
+#import <CoreMotion/CoreMotion.h>
+#import "WCDSnowPhysics.h"
+#import "WCDSnowLayout.inc"
+#import "WCDSnowRenderer.inc"
+
+static NSString *const wsKey291=@"WCDGlass117.Snow.v1";
+static WSConfig wsOptions291;
+
+static WSConfig wsLoad291(void){
+    WSConfig c=wsDefaults();
+    NSDictionary *stored=[NSUserDefaults.standardUserDefaults dictionaryForKey:wsKey291];
+    NSString *keys[]={@"enabled",@"accumulate",@"gravity",@"shake",@"speed",@"density",@"thickness",@"sensitivity"};
+    bool *flags[]={&c.enabled,&c.accumulate,&c.gravity,&c.shake};
+    double *values[]={&c.speed,&c.density,&c.thickness,&c.sensitivity};
+    for(int i=0;i<8;i++){
+        NSNumber *v=stored[keys[i]];
+        if(![v isKindOfClass:NSNumber.class]||!isfinite(v.doubleValue))continue;
+        if(i<4)*flags[i]=v.boolValue;
+        else *values[i-4]=wsClamp(v.doubleValue,i==6?2:i==7?.2:.25,i==6?20:3);
+    }
+    return c;
+}
+
+@class WCDSnowManager291;
+@interface WCDSnowTick291 : NSObject
+@property(nonatomic,weak) WCDSnowManager291 *owner;
+@end
+@interface WCDSnowManager291 : NSObject {
+@public
+    NSMutableArray<WCDSnowOverlay291 *> *_overlays;
+    CMMotionManager *_motion;
+    CADisplayLink *_link;
+    NSInteger _fps;
+@private
+    double _last,_pressureUntil;
+    int _slow;
+    BOOL _pending;
+}
+- (void)sync;
+- (void)tick:(CADisplayLink *)link;
+@end
+@implementation WCDSnowTick291
+- (void)tick:(CADisplayLink *)link {
+    WCDSnowManager291 *owner=self.owner;
+    if(owner)[owner tick:link]; else [link invalidate];
+}
+@end
+
+static WCDSnowManager291 *wsManager291;
+
+@implementation WCDSnowManager291
+- (instancetype)init {
+    if((self=[super init])){
+        _overlays=[NSMutableArray array];
+        for(NSString *name in @[UIApplicationDidBecomeActiveNotification,UIApplicationWillResignActiveNotification,
+            UIApplicationDidEnterBackgroundNotification, UISceneDidActivateNotification, UISceneWillDeactivateNotification,
+            UISceneDidDisconnectNotification, UIWindowDidBecomeKeyNotification, UIWindowDidBecomeHiddenNotification,
+            UIWindowDidBecomeVisibleNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
+            NSProcessInfoPowerStateDidChangeNotification,NSProcessInfoThermalStateDidChangeNotification,wsGeometryChanged291,wsHostChanged291])
+            [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(event:) name:name object:nil];
+    }
+    return self;
+}
+- (void)stop {
+    [_motion stopDeviceMotionUpdates]; _motion=nil;
+    [_link invalidate]; _link=nil; _last=0; _fps=0; _slow=0;
+}
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+    [_link invalidate]; [_motion stopDeviceMotionUpdates];
+}
+- (void)event:(NSNotification *)note {
+    if(!NSThread.isMainThread){
+        dispatch_async(dispatch_get_main_queue(),^{[self event:note];});return;
+    }
+    if([note.name isEqualToString:UIApplicationWillResignActiveNotification]||
+       [note.name isEqualToString:UIApplicationDidEnterBackgroundNotification]){
+        [self stop];return;
+    }
+    if([note.name isEqualToString:UISceneWillDeactivateNotification]){
+        BOOL another=NO;
+        for(WCDSnowOverlay291 *v in _overlays)
+            if(v.window.windowScene&&v.window.windowScene!=note.object&&
+               v.window.windowScene.activationState==UISceneActivationStateForegroundActive)another=YES;
+        if(!another)[self stop];
+        return;
+    }
+    if([note.name isEqualToString:wsGeometryChanged291]){
+        for(WCDSnowOverlay291 *v in _overlays)if(v.superview==note.object){
+            v->_items=nil; v->_nextDiscovery=0;
+        }
+    }
+    if(_pending)return;
+    _pending=YES;
+    __weak typeof(self) weak=self;
+    dispatch_async(dispatch_get_main_queue(),^{
+        WCDSnowManager291 *owner=weak;
+        if(owner){owner->_pending=NO; [owner sync];}
+    });
+}
+- (void)rate:(double)now {
+    NSProcessInfo *p=NSProcessInfo.processInfo;
+    NSInteger rate=(p.lowPowerModeEnabled||p.thermalState>=NSProcessInfoThermalStateSerious||now<_pressureUntil)?30:60;
+    if(rate!=_fps){
+        _fps=rate;
+        _link.preferredFramesPerSecond=rate;
+        _last=0; _slow=0;
+    }
+}
+- (void)sync {
+    UIApplication *app=UIApplication.sharedApplication;
+    BOOL enabled=wsOptions291.enabled&&On176(G_master)&&!UIAccessibilityIsReduceMotionEnabled();
+    NSMutableArray *remaining=[_overlays mutableCopy];
+    if(enabled)for(UIScene *scene in app.connectedScenes){
+        if(![scene isKindOfClass:UIWindowScene.class])continue;
+        UIWindow *base=nil;
+        for(UIWindow *w in ((UIWindowScene *)scene).windows){
+            if(w.hidden||w.alpha<.01||w.windowLevel!=UIWindowLevelNormal||!w.rootViewController.viewIfLoaded)continue;
+            if(!base||w.isKeyWindow||(!base.rootViewController.viewIfLoaded.window&&w.rootViewController.viewIfLoaded.window))base=w;
+            if(w.isKeyWindow)break;
+        }
+        UIView *root=base.rootViewController.viewIfLoaded;
+        if(!root||base.windowScene!=scene)continue;
+        WCDSnowOverlay291 *view=nil;
+        for(WCDSnowOverlay291 *v in remaining)if(v.superview==root){view=v; break;}
+        if(view)[remaining removeObjectIdenticalTo:view];
+        else if(scene.activationState==UISceneActivationStateForegroundActive){
+            view=[[WCDSnowOverlay291 alloc]initWithFrame:root.bounds];
+            if(!view)continue;
+            [_overlays addObject:view]; [root addSubview:view];
+        }
+        if(view){
+            view->_baseWindow=base;
+            view->_world->config=wsOptions291;
+            view->_nextDiscovery=0;
+        }
+    }
+    for(WCDSnowOverlay291 *v in remaining){
+        v->_baseWindow=nil;
+        [v removeFromSuperview];
+        [_overlays removeObjectIdenticalTo:v];
+    }
+    BOOL active=NO;
+    for(WCDSnowOverlay291 *v in _overlays)
+        if(v.window.windowScene&&v.window.windowScene.activationState==UISceneActivationStateForegroundActive)active=YES;
+    if(!active||app.applicationState!=UIApplicationStateActive){[self stop];return;}
+    if(!_link){
+        WCDSnowTick291 *proxy=[WCDSnowTick291 new]; proxy.owner=self;
+        _link=[CADisplayLink displayLinkWithTarget:proxy selector:@selector(tick:)];
+        [self rate:CACurrentMediaTime()];
+        [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    }else [self rate:CACurrentMediaTime()];
+    if(!wsOptions291.gravity){
+        [_motion stopDeviceMotionUpdates]; _motion=nil;
+    }else if(!_motion){
+        _motion=[CMMotionManager new];
+        if(_motion.deviceMotionAvailable){
+            _motion.deviceMotionUpdateInterval=1./30;
+            [_motion startDeviceMotionUpdates];
+        }
+    }
+}
+- (void)tick:(CADisplayLink *)link {
+    if(link!=_link)return;
+    double now=link.timestamp;
+    double dt=_last>0?now-_last:1./_fps;
+    _last=now;
+    if(_fps==60){
+        _slow=dt>.025?_slow+2:MAX(0,_slow-1);
+        if(_slow>=12){_pressureUntil=now+12;[self rate:now];}
+    }else if(_pressureUntil>0&&now>=_pressureUntil){_pressureUntil=0; [self rate:now];}
+    CMDeviceMotion *sample=_motion.deviceMotion;
+    CMAcceleration g={0},a={0};
+    if(sample){g=sample.gravity; a=sample.userAcceleration;}
+    double shake=sqrt(a.x*a.x+a.y*a.y+a.z*a.z);
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    for(WCDSnowOverlay291 *view in _overlays){
+        UIWindowScene *scene=view.window.windowScene;
+        if(!view->_baseWindow||view->_baseWindow.rootViewController.viewIfLoaded!=view.superview){
+            [self event:nil]; continue;
+        }
+        if(!scene||scene.activationState!=UISceneActivationStateForegroundActive||view.window.hidden)continue;
+        // Root content stays below presented controllers and the keyboard.
+        int turns=0;
+        switch(scene.interfaceOrientation){
+            case UIInterfaceOrientationLandscapeLeft:turns=1;break;
+            case UIInterfaceOrientationLandscapeRight:turns=3;break;
+            case UIInterfaceOrientationPortraitUpsideDown:turns=2;break;
+            default:break;
+        }
+        double x=wsLateral(g.x,g.y,g.z,turns);
+        [view render:now elapsed:dt gravity:x shake:shake];
+    }
+    [CATransaction commit];
+}
+@end
+
+static void wsApply291(void){
+    if(wsOptions291.enabled&&On176(G_master)){
+        if(!wsManager291)wsManager291=[WCDSnowManager291 new];
+        [wsManager291 sync];
+    }else{
+        [wsManager291 sync]; wsManager291=nil;
+    }
+}
+static void wsBootstrap291(void){wsOptions291=wsLoad291(); wsApply291();}
+static void wsSave291(WSConfig c){
+    WSConfig old=wsOptions291;
+    wsOptions291=c;
+    [NSUserDefaults.standardUserDefaults setObject:@{@"enabled":@(c.enabled),@"accumulate":@(c.accumulate),
+        @"gravity":@(c.gravity),@"shake":@(c.shake),@"speed":@(c.speed),@"density":@(c.density),
+        @"thickness":@(c.thickness),@"sensitivity":@(c.sensitivity)} forKey:wsKey291];
+    if(!wsManager291||c.enabled!=old.enabled||c.gravity!=old.gravity){
+        wsApply291();
+    }else for(WCDSnowOverlay291 *v in wsManager291->_overlays){
+        v->_world->config=c;
+        if(c.accumulate!=old.accumulate)v->_nextDiscovery=0;
+    }
+}
+static void wsReport291(NSMutableString *out){
+    NSUInteger count=0,faces=0;
+    if(wsManager291)for(WCDSnowOverlay291 *v in wsManager291->_overlays){
+        for(int j=0;j<WSN_COUNT;j++)count+=v->_world->particles[j].active;
+        for(int j=0;j<WSN_SURFACES;j++)faces+=v->_world->surfaces[j].visible;
+    }
+    [out appendFormat:@"snow291 enabled=%d scenes=%lu surfaces=%lu particles=%lu targetFPS=%ld motion=%d\n",
+        wsOptions291.enabled,(unsigned long)(wsManager291?wsManager291->_overlays.count:0),
+        (unsigned long)faces,(unsigned long)count,(long)(wsManager291?wsManager291->_fps:0),
+        wsManager291&&wsManager291->_motion.deviceMotionActive];
+}

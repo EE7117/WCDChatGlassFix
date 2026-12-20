@@ -10,7 +10,7 @@ mkdir -p dist
 xcrun --sdk iphoneos clang \
     -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 \
     -dynamiclib -fobjc-arc -O2 \
-    -framework Foundation -framework UIKit -framework QuartzCore \
+    -framework CoreMotion -framework Foundation -framework UIKit -framework QuartzCore \
     -framework CoreGraphics -framework CoreText -framework UniformTypeIdentifiers \
     -Wl,-install_name,@rpath/WCDGlass117.dylib \
     Tweak.m -o dist/WCDGlass117.dylib

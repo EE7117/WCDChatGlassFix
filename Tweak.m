@@ -17,14 +17,14 @@ static unsigned long entryMounts192,entryRepairs192,entryFailures192;
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.290: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.291: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.290. Read preferences once on the main thread.
+// WCDGlass117 0.5.291. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -945,6 +945,7 @@ static UIView *wcgSearchStyleSurface573(CGRect frame,CGFloat radius,BOOL *fromWe
 }
 #import "WCDNativeSurface246.inc"
 #import "WCDTitle288.inc"
+#import "WCDSnow291.inc"
 static UIControl *globalForeground544(UIView *host);
 @interface WCGGlassSurface : UIView
 @property(nonatomic,weak) UIView *titleAnchor288;
@@ -3580,7 +3581,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.290";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.291";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3588,8 +3589,9 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.290 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.291 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
+    wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
     [out appendFormat:@"%@\n%@\n",WCD182FontReport(),WCD183Report()];
     [out appendFormat:@"EE7Window179 enabled=%d installed=%d standalone=%d active=%lu\n",
@@ -35537,7 +35539,7 @@ __attribute__((constructor)) static void start(void) {
             dispatch_async(dispatch_get_main_queue(),^{setup();});
         }
         dispatch_async(dispatch_get_main_queue(),^{diagBootstrap();});
-        dispatch_async(dispatch_get_main_queue(),^{registerControls176();MWInstall();});
+        dispatch_async(dispatch_get_main_queue(),^{registerControls176();MWInstall();wsBootstrap291();});
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){ WCD182RecoverFont(NO);setup(); }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationProtectedDataDidBecomeAvailable object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
             WCD182RecoverFont(YES);
@@ -35970,6 +35972,8 @@ static void requestRefresh176(UIViewController *page){
 // Negative identifiers are local UI rows, never indexes into the glass catalogue.
 static const NSInteger EE7SwitchRow179=-3;
 static const NSInteger FontRow180=-4;
+static const NSInteger SnowRow291=-5;
+#import "WCDSnowSettings.inc"
 
 // Presentation order only. Keep the on-disk keys and group boundaries independent.
 static NSArray<NSArray<NSNumber *> *> *sections181(void) {
@@ -35979,7 +35983,7 @@ static NSArray<NSArray<NSNumber *> *> *sections181(void) {
         sections=@[
             @[@(G_master),@(G_global_top),@(EE7SwitchRow179)],
             @[@(G_bubble),@(G_chat),@(G_media)],
-            @[@(G_global),@(G_home),@(G_actions)],
+            @[@(G_global),@(G_home),@(G_actions),@(SnowRow291)],
             @[@(G_contacts),@(G_moments),@(G_me),@(G_wallet)],
             @[@(FontRow180),@(-1),@(-2)]
         ];
@@ -36115,6 +36119,8 @@ static BOOL editable176(NSUInteger i){
         [items insertObject:@(EE7SwitchRow179) atIndex:0];
     if(items&&[@"字体设置 更换字体 自定义字体 字体导入 字体预览 恢复默认字体 WCFontSwitch TTF OTF TTC OTC 字体诊断 恢复系统字体" localizedCaseInsensitiveContainsString:text])
         [items insertObject:@(FontRow180) atIndex:0];
+    if(items&&[@"圣诞飘雪 雪花 动态积雪 重力感应 晃动掉雪" localizedCaseInsensitiveContainsString:text])
+        [items insertObject:@(SnowRow291) atIndex:0];
     self.matches=items;
     [self.tableView reloadData];
 }
@@ -36141,7 +36147,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.290";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.291";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
@@ -36173,6 +36179,13 @@ static BOOL editable176(NSUInteger i){
         count=!On176(G_master)?@"已暂停":!On176((WCGOption176)i)?@"已关闭":
             [NSString stringWithFormat:@"%lu / %lu",(unsigned long)enabled,(unsigned long)(end-i-1)];
         trailing=preferenceArrow181(count,On176((WCGOption176)i));
+        cell.selectionStyle=UITableViewCellSelectionStyleDefault;
+    }else if(i==SnowRow291){
+        c.text=@"圣诞飘雪";
+        c.secondaryText=@"雪花、积雪和重力感应";
+        c.image=[UIImage systemImageNamed:@"snowflake"];
+        c.imageProperties.tintColor=UIColor.systemCyanColor;
+        trailing=preferenceArrow181(nil,NO);
         cell.selectionStyle=UITableViewCellSelectionStyleDefault;
     }else if(i==FontRow180){
         c.text=@"字体设置";
@@ -36237,6 +36250,7 @@ static BOOL editable176(NSUInteger i){
 }
 - (void)changed176:(BOOL)reload {
     recompute176();revision176++;self.dirty=YES;
+    if(dirt176[G_master])wsApply291();
     WCD184EndBubble();
     if(!title176()||!On176(G_master))titleReset288();
     if(dirt176[G_master]||dirt176[G_global]||dirt176[G_global_top]||dirt176[G_global_sides])refreshEntry181();
@@ -36269,6 +36283,9 @@ static BOOL editable176(NSUInteger i){
         WCDGlassSettings176 *sub=[[WCDGlassSettings176 alloc]initWithStyle:UITableViewStyleGrouped];
         sub.groupIndex=i;sub.host=self.host;
         [self.navigationController pushViewController:sub animated:YES];
+    }else if(i==SnowRow291){
+        [self.navigationController pushViewController:[[WCDGlassSettings176Snow291 alloc]
+            initWithStyle:UITableViewStyleGrouped] animated:YES];
     }else if(i==FontRow180){
         WCDGlassSettings176Font *fonts=[WCDGlassSettings176Font new];
         fonts.hostWindow=self.view.window;
@@ -36288,12 +36305,12 @@ static BOOL editable176(NSUInteger i){
     }else if(i==-2||i==-14){
         BOOL all=i==-2;
         UIAlertController *dialog=[UIAlertController alertControllerWithTitle:all?@"恢复默认设置？":@"恢复默认气泡颜色？"
-            message:all?@"开启常规液态玻璃和 EE7浮窗，关闭实验导航，恢复默认气泡颜色和微信字体，保留已导入的字体，并显示诊断按钮。":@"重置浅色、深色下的收发颜色，其他设置保持不变。" preferredStyle:UIAlertControllerStyleAlert];
+            message:all?@"开启常规液态玻璃和 EE7浮窗，关闭实验导航，恢复默认气泡颜色和微信字体，保留已导入的字体，关闭飘雪并显示诊断按钮。":@"重置浅色、深色下的收发颜色，其他设置保持不变。" preferredStyle:UIAlertControllerStyleAlert];
         [dialog addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
         __weak typeof(self) weak=self;
         [dialog addAction:[UIAlertAction actionWithTitle:@"恢复" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a){
             dirt176[all?G_master:G_bubble]=YES;
-            if(all){[prefs176 removeAllObjects];diagSetHidden664(NO);MWSetEnabled179(YES);fontReset180();}
+            if(all){[prefs176 removeAllObjects];diagSetHidden664(NO);MWSetEnabled179(YES);fontReset180();wsSave291(wsDefaults());}
             else for(NSUInteger j=0;j<4;j++)[prefs176 removeObjectForKey:colorKey176(j)];
             [weak changed176:YES];
         }]];
