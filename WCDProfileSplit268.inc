@@ -2,7 +2,6 @@
 
 // UIKit creates and animates both platters. Never move or recreate the
 // original controls, and never infer the grouping from a combined width.
-static unsigned long glyphRetained269;
 static unsigned long splitWrites268,splitRepeats268,splitRestores268,splitFailures268;
 static unsigned long splitTransitions268,splitCancelled268,splitLayouts268;
 static double splitLastMs268,splitPeakMs268;
@@ -99,24 +98,6 @@ static NSString *profileRoute268(WCDGlobalGlassBar544 *state,UIViewController *p
     NSArray<UIBarButtonItem *> *items=page.navigationItem.rightBarButtonItems;
     UIView *host=button.customView;
     BOOL split=profileOwner268(entry,button,page.navigationItem);
-    // Keep an existing item-owned claim during temporary UIKit host/group exchanges.
-    // Never restore and reveal again merely because a transient inspection fails.
-    if(split&&On176(G_contacts_profile)&&items.count==2&&[items containsObject:button]&&
-       !external&&!proof.foreign&&!proof.legacy&&!proof.other&&!proof.owned&&
-       sharingAPI239(button)&&emptyBackgroundAPI513(button)&&
-       !profileShares268(button)&&!emptyBackgroundGet513(button)){
-        if(host&&nativeShape264(button,declaredControl265(host)))entry.host=host;
-        glyphRetained269++;
-        return @"profile-split-268";
-    }
-    // A declared pair can temporarily be regrouped by UIKit during completion.
-    // Keep its claim pending rather than restore flags and trigger another rebuild.
-    if(split&&On176(G_contacts_profile)&&sides176()&&items.count==2&&
-       [items containsObject:button]&&!external&&!proof.foreign&&!proof.legacy&&!proof.other&&!proof.owned&&
-       sharingAPI239(button)&&emptyBackgroundAPI513(button)&&
-       (!host||!host.window||button.buttonGroup.barButtonItems.count>1||proof.exhausted)){
-        return @"profile-pending-272";
-    }
     if(!On176(G_contacts_profile)||!profileAPIs268(button)||![items containsObject:button]||
        external||blocked265(proof,page,host,NO)||(entry&&!split&&!ownsNative265(entry,button,page.navigationItem))){
         if(entry)globalDiscard544(state,entry);
@@ -187,7 +168,6 @@ static void profileReport268(UIViewController *page,UINavigationBar *bar,NSMutab
         page.navigationController.topViewController==page;
     NSArray<UIBarButtonItem *> *items=current?page.navigationItem.rightBarButtonItems:nil;
     WCDProfileSample268 s=profileSample268(items,bar),f=splitFirst268;
-    [out appendFormat:@"profileGlyph269 retained=%lu\n",(unsigned long)glyphRetained269];
     [out appendFormat:@"profileSplit268 current=%d containers=%u joined=%d sharesBackground=%d,%d hidesSharedBackground=%d,%d firstLayouts=%lu firstItems=%u firstReady=%d firstContainers=%u firstJoined=%d firstShares=%d,%d firstHides=%d,%d writes=%lu repeatWrites=%lu restores=%lu failures=%lu transitions=%lu cancelled=%lu transitionMs=%.2f peakMs=%.2f\n",
         current,s.containers,s.joined,s.shares[0],s.shares[1],s.hides[0],s.hides[1],
         splitLayouts268,splitFirstItems268,splitBefore268,f.containers,f.joined,

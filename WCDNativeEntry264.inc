@@ -23,19 +23,6 @@ static UIControl *tabControl265(UIViewController *page,UIBarButtonItem *button,U
        !wcdTab265(home,size.width,size.height,z.width,z.height))return nil;
     return control;
 }
-// A visual hold normally excludes all writes. The only exception is the
-// real incoming single home item explicitly bound by visualHoldPrepareHome.
-static BOOL homeReturnSingle279(UINavigationBar *bar,UIViewController *page,UIBarButtonItem *button){
-    WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
-    if(!hold.nativeHome637||hold.emptyPairMode516||hold.bar!=bar||hold.home!=page||
-       hold.nav!=page.navigationController||hold.nav.topViewController!=page||
-       !homeNativeBar637(page,bar)||bar.topItem!=page.navigationItem||
-       objc_getAssociatedObject(bar,&PlusLiveItem520Key)!=page.navigationItem||
-       page.navigationItem.rightBarButtonItems.count!=1||!button)return NO;
-    UIView *host=button.customView;
-    return bar.window&&host.window==bar.window&&isWithin(host,bar)&&
-        tabControl265(page,button,host)&&!steadyMerged512(host,bar);
-}
 static BOOL ownsNative265(WCDGlobalGlassItem544 *entry,UIBarButtonItem *button,UINavigationItem *owner){
     return entry&&entry.owner==owner&&entry.button==button&&entry.host==button.customView&&
         [entry.backgroundClaim isKindOfClass:WCDVisibleClaim242.class]&&
@@ -112,7 +99,6 @@ static BOOL blocked265(WCDGlobalBacking544 proof,UIViewController *page,UIView *
     return proof.legacy!=1||!backup||backup.superview!=host||backup.hidden;
 }
 #import "WCDProfileSplit268.inc"
-#import "WCDOwnedButtons281.inc"
 // Check the whole side before any write. A peer already in its target
 // state is valid and does not need a restoration token.
 static BOOL entryCandidate264(WCDGlobalGlassBar544 *state,UIViewController *page,
@@ -179,18 +165,15 @@ static void undoStage265(UINavigationBar *bar,NSArray<WCDGlobalGlassItem544 *> *
         state.measured=NO;
     }@finally{state.priming666=was;}
 }
-#import "WCDHomeStage283.inc"
 // Only the guarded outer boundaries may prepare live items. A child
 // arriving inside UIKit layout sets a marker, never a background flag.
 static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar,UINavigationController *nav,
     UIViewController *page,BOOL pushing,BOOL boundary,unsigned firstSide){
     if(!NSThread.isMainThread||visualFinishing||(visualBarLayout518&&!boundary)||!page||!nav||
        !sides176()||!bar.window||bar.hidden||nav.navigationBar!=bar||nav.navigationBarHidden||
-       !groupRoomAllowed545()||!topPage176(page)||pluginPage176(page)||
+       visualHoldForBar(bar)||!groupRoomAllowed545()||!topPage176(page)||pluginPage176(page)||
        !globalBarSupported544(bar)||isChat(page)||foldController(page)||
        UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return nil;
-    BOOL held=visualHoldForBar(bar);
-    if(held&&(pushing||!homeReturnSingle279(bar,page,page.navigationItem.rightBarButtonItem)))return nil;
     BOOL top=nav.topViewController==page&&page.navigationController==nav;
     if(!pushing&&!top)return nil;
     UINavigationItem *item=page.navigationItem;
@@ -214,7 +197,6 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
         for(unsigned side=firstSide;side<2;side++){
             if(!pushing&&(nav.topViewController!=page||(current&&bar.topItem!=item)))break;
             BOOL right=side!=0,tab=right&&plusPage;
-            if(held&&!tab)continue;
             NSArray<UIBarButtonItem *> *items=right?item.rightBarButtonItems:item.leftBarButtonItems;
             if(!items.count||items.count>2||(tab&&(!current||!returnPlusPage511(page)||items.count!=1))||
                (timeline&&!timelineShape265(items,right)))continue;
@@ -263,13 +245,11 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
                 }
                 if(!repair)[prepared addObject:entry];
                 if(repair)state.repairs265++;
-                if(held)homeEarly279++;
                 if(detached)state.fresh264++;else state.live264++;
                 if(!current)state.early265++;
                 if(boundary)state.first265++;
                 state.measured=NO;
             }
-            if(split||tab)bindButtons281(state,page,items,split);
         }
     }@catch(__unused NSException *exception){state.measured=NO;}
     @finally{[CATransaction commit];state.priming666=NO;}

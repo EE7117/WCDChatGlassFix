@@ -35,9 +35,6 @@ static BOOL nativePair246(NSArray *items,UIBarButtonItem *button,UINavigationBar
     return nativeControl246(other,globalForeground544(other.customView),bar);
 }
 static BOOL profileConfigure268(WCDGlobalGlassItem544 *entry,UIBarButtonItem *button,UIView *host);
-static BOOL profileIdle273(WCDGlobalGlassBar544 *state,UIViewController *page);
-static void profileWatch275(WCDGlobalGlassBar544 *state,UIViewController *page);
-static unsigned long glyphRefresh273;
 // One restore token for the early request and subsequent reconciliation.
 static WCDGlobalGlassItem544 *nativeReveal264(WCDGlobalGlassBar544 *state,UIViewController *page,
     UIBarButtonItem *button,UIView *host,WCDGlobalGlassItem544 *entry,BOOL owned,BOOL split){
@@ -55,16 +52,7 @@ static WCDGlobalGlassItem544 *nativeReveal264(WCDGlobalGlassBar544 *state,UIView
     entry.settingsOwned597=NO;
     @try{
         if(split){
-            if(profileIdle273(state,page)){
-                // Only a repeat configuration on the already displayed page.
-                __block BOOL ok=NO;
-                [UIView performWithoutAnimation:^{ok=profileConfigure268(entry,button,host);}];
-                if(ok){
-                    glyphRefresh273++;
-                    @try{profileWatch275(state,page);}@catch(__unused NSException *e){}
-                    return entry;
-                }
-            }else if(profileConfigure268(entry,button,host))return entry;
+            if(profileConfigure268(entry,button,host))return entry;
         }else{
             emptyBackgroundSet513(button,NO);
             if(!emptyBackgroundGet513(button))return entry;

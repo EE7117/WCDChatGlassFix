@@ -32,30 +32,18 @@ jobs:
             -framework CoreText \
             -framework UniformTypeIdentifiers \
             -Wl,-install_name,@rpath/WCDChatGlassFix.dylib \
-            Tweak.m -o dist/WCDGlass117-0.5.283.dylib
-          file dist/WCDGlass117-0.5.283.dylib
+            Tweak.m -o dist/WCDGlass117-0.5.284.dylib
+          file dist/WCDGlass117-0.5.284.dylib
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          xcrun lipo dist/WCDGlass117-0.5.283.dylib -verify_arch arm64
-          strings dist/WCDGlass117-0.5.283.dylib > dist/strings.txt
-          grep -F 'WCDGlass117 0.5.283 diagnostic' dist/strings.txt
-          grep -F 'profileGlyph269' dist/strings.txt
-          grep -F 'profileGlyph273' dist/strings.txt
-          grep -F 'profileGlyph274' dist/strings.txt
+          xcrun lipo dist/WCDGlass117-0.5.284.dylib -verify_arch arm64
+          strings dist/WCDGlass117-0.5.284.dylib > dist/strings.txt
+          grep -F 'WCDGlass117 0.5.284 diagnostic' dist/strings.txt
           grep -F 'location274 direct=' dist/strings.txt
-          grep -F 'profileGlyph275 armed=' dist/strings.txt
           grep -F 'location275 taps=' dist/strings.txt
-          grep -F 'profileGlyph276 queued=' dist/strings.txt
           grep -F 'location277 shared=' dist/strings.txt
           grep -F 'location278 roots=' dist/strings.txt
-          grep -F 'nav279 homeEarly=' dist/strings.txt
-          grep -F 'profileGlyph279 paired=' dist/strings.txt
-          grep -F 'home280 primed=' dist/strings.txt
-          grep -F 'profileGlyph280 early=' dist/strings.txt
-          grep -F 'home281 armed=' dist/strings.txt
-          grep -F 'home282 trips=' dist/strings.txt
-          grep -F 'home283 staged=' dist/strings.txt
-          grep -F 'profile283 boundary=' dist/strings.txt
-          grep -F 'profileGlyph281 live=' dist/strings.txt
+          grep -F 'room279 mounted=' dist/strings.txt
+          grep -F 'homeNative637 single=' dist/strings.txt
           grep -F 'profileSplit268 current=' dist/strings.txt
           grep -F 'profileNative262 left=' dist/strings.txt
           if grep -E 'WCD\.location275\.firstFrame|provisional275|direct276' dist/strings.txt; then
@@ -66,14 +54,18 @@ jobs:
             echo 'Unexpected profile update observer in dylib' >&2
             exit 1
           fi
-          versions="$(grep -Eo 'WCDGlass117 [0-9]+\.[0-9]+\.[0-9]+ diagnostic' dist/strings.txt | sort -u)"
-          test "$versions" = 'WCDGlass117 0.5.283 diagnostic'
+          if grep -E 'profileGlyph[0-9]+|profile-pending-272|WCD\.profile(274|279)\.|WCD(HomeLanding281|HomeTrip282|GlyphSample274|GlyphMotion273)|nav279 homeEarly=|home28[0-3] |profile283 boundary=|return281|glyphOwner275|finderStrip283|icon281' dist/strings.txt; then
+            echo 'Removed home or profile workaround in dylib' >&2
+            exit 1
+          fi
+          versions="$(grep -Eo 'WCDGlass117 [0-9]+\.[0-9]+\.[0-9]+ diagnostic' dist/strings.txt)"
+          test "$versions" = 'WCDGlass117 0.5.284 diagnostic'
           rm dist/strings.txt
-          shasum -a 256 dist/WCDGlass117-0.5.283.dylib
+          shasum -a 256 dist/WCDGlass117-0.5.284.dylib
       - name: Upload dylib
         uses: actions/upload-artifact@v4
         with:
-          name: WCDGlass117-0.5.283-${{ github.run_id }}-${{ github.run_attempt }}
-          path: dist/WCDGlass117-0.5.283.dylib
+          name: WCDGlass117-0.5.284-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/WCDGlass117-0.5.284.dylib
           if-no-files-found: error
           retention-days: 14
