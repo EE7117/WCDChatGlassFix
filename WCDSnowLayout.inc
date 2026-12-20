@@ -8,6 +8,7 @@ static NSString *const wsGeometryChanged291=@"WCDGlass117.Snow.Geometry";
 @property(nonatomic) BOOL interior,grouped;
 @property(nonatomic) int role,part,method;
 @property(nonatomic) CGSize measured;
+@property(nonatomic) CGFloat fieldWidth;
 @property(nonatomic,weak) UIView *mount,*target;
 @property(nonatomic,weak) UIView *viewport;
 @end
@@ -137,12 +138,20 @@ static WCDSnowSurface291 *wsInclude292(NSMutableArray<WCDSnowSurface291 *> *item
         CGRect b=prev.candidate;
         if(prev.anchor==view||wsSameRim292(f.origin.x,f.origin.y,f.size.width,b.origin.x,b.origin.y,b.size.width))return nil;
     }
+    UIView *parent=view.superview;
+    BOOL board=[view isKindOfClass:UIVisualEffectView.class]&&
+        [NSStringFromClass(parent.class) isEqualToString:@"EmoticonBoardView"]&&
+        view.bounds.size.width>=.9*parent.bounds.size.width;
+    if(board){
+        UIView *content=((UIVisualEffectView *)view).contentView;
+        radius=wsBoardRadius296(content.layer.cornerRadius,view.layer.cornerRadius);
+    }
     WCDSnowSurface291 *surface=[WCDSnowSurface291 on:view rect:CGRectNull
-          shape:radius>0?WCDSnowRounded291:WCDSnowCapsule291 radius:radius];
+          shape:(board||radius>0)?WCDSnowRounded291:WCDSnowCapsule291 radius:radius];
+    if(board){surface.role=WS296_BOARD;surface.mount=parent;}
     surface.candidate=f; surface.interior=YES; surface.viewport=clip;
     // An ordinary, unclipped backing can carry its own decoration during
     // scrolling. Never put layers inside the effect's material hierarchy.
-    UIView *parent=view.superview;
     if(parent.class==UIView.class&&!parent.clipsToBounds&&!parent.layer.mask&&
        [view isKindOfClass:UIVisualEffectView.class]&&
        CGRectEqualToRect(view.frame,parent.bounds)&&parent!=root)surface.mount=parent;
@@ -177,9 +186,10 @@ static void wsBarSide292(NSArray<UIBarButtonItem *> *buttons,UIView *root,UINavi
 // Bar + part owns the field. An individual child only supplies geometry,
 // never the lifetime or the parent layer of the stored snow.
 static BOOL wsBindRow295(UIView *bar,UIView *root,NSMutableArray *items,
-                         WSBox294 boxes[3],NSArray<UIView *> *targets,int method){
-    if(items.count+3>WSN_SURFACES-2||![bar isDescendantOfView:root])return NO;
-    for(int i=0;i<3;i++){
+                         const WSBox294 *boxes,NSArray<UIView *> *targets,int method){
+    int count=targets.count==4?4:3;
+    if((targets&&targets.count!=count)||items.count+count>WSN_SURFACES-2||![bar isDescendantOfView:root])return NO;
+    for(int i=0;i<count;i++){
         WSBox294 b=boxes[i];
         CGRect local=CGRectMake(b.x,b.y,b.w,b.h);
         WCDSnowSurface291 *face=[WCDSnowSurface291 on:bar rect:local
@@ -187,7 +197,10 @@ static BOOL wsBindRow295(UIView *bar,UIView *root,NSMutableArray *items,
         face.role=i?WS293_SIDE:WS293_INPUT;
         face.part=i+1;face.method=method;face.measured=bar.bounds.size;
         face.grouped=YES;face.interior=YES;face.mount=bar;
-        if(targets)face.target=targets[i];
+        if(targets){
+            face.target=targets[i];
+            if(!i)face.fieldWidth=targets[i].bounds.size.width;
+        }
         face.candidate=[bar convertRect:CGRectOffset(local,bar.bounds.origin.x,bar.bounds.origin.y) toView:root];
         [items addObject:face];
     }
@@ -198,30 +211,37 @@ static WSBox294 wsBox295(CGRect f,CGRect bounds){
     return (WSBox294){f.origin.x-bounds.origin.x,f.origin.y-bounds.origin.y,f.size.width,f.size.height};
 }
 
-static BOOL wsInputGroup294(NSArray<UIView *> *children,UIView *bar,UIView *root,NSMutableArray *items){
+static BOOL wsInputGroup294(NSArray<UIView *> *children,UIView *bar,UIView *root,
+                            NSMutableArray *items,BOOL *shortField){
     NSUInteger n=children.count;
-    if(n<3||n>WS294_CHILDREN)return NO;
+    if(n<2||n>WS294_CHILDREN)return NO;
     WSBox294 boxes[WS294_CHILDREN]={0};
     CGRect bounds=bar.bounds;
     for(NSUInteger j=0;j<n;j++){
         UIView *child=children[j];
         if(child.hidden||child.alpha<.02)continue;
         boxes[j]=wsBox295([child convertRect:child.bounds toView:bar],bounds);
+        if(wsShortField296(boxes[j],bounds.size.width,bounds.size.height))*shortField=YES;
     }
     WSRow294 row;
     if(!wsRow294(boxes,(int)n,bounds.size.width,bounds.size.height,&row))return NO;
-    WSBox294 parts[]={boxes[row.input],boxes[row.left],boxes[row.right]};
+    WSBox294 parts[4]={boxes[row.input],boxes[row.left],boxes[row.right]};
+    if(row.emoji>=0){
+        parts[3]=boxes[row.emoji];
+        return wsBindRow295(bar,root,items,parts,
+            @[children[row.input],children[row.left],children[row.right],children[row.emoji]],1);
+    }
     return wsBindRow295(bar,root,items,parts,@[children[row.input],children[row.left],children[row.right]],1);
 }
 
 // Search only within the existing bar. A non-clipping zero-size group or
 // a control wrapper must not terminate the search before its children.
 static BOOL wsRowTree295(UIView *v,UIView *bar,UIView *root,NSMutableArray *items,
-                         int depth,int *budget,WSBox294 *strip){
+                         int depth,int *budget,WSBox294 *strip,BOOL *shortField){
     if(depth>12||*budget<=0||v.hidden||v.alpha<.02)return NO;
     --*budget;
     NSArray<UIView *> *children=v.subviews;
-    if(wsInputGroup294(children,bar,root,items))return YES;
+    if(wsInputGroup294(children,bar,root,items,shortField))return YES;
     if([v isKindOfClass:UITextView.class]||[v isKindOfClass:UITextField.class]||
        [v isKindOfClass:UIScrollView.class])return NO;
     if(!strip->h&&depth<=7){
@@ -235,7 +255,7 @@ static BOOL wsRowTree295(UIView *v,UIView *bar,UIView *root,NSMutableArray *item
     }
     for(UIView *child in children){
         if(*budget<=0)break;
-        if(wsRowTree295(child,bar,root,items,depth+1,budget,strip))return YES;
+        if(wsRowTree295(child,bar,root,items,depth+1,budget,strip,shortField))return YES;
     }
     return NO;
 }
@@ -243,7 +263,9 @@ static BOOL wsRowTree295(UIView *v,UIView *bar,UIView *root,NSMutableArray *item
 static BOOL wsRowFromBar295(UIView *bar,UIView *root,NSMutableArray *items){
     WSBox294 strip={0},parts[3];
     int budget=64;
-    if(wsRowTree295(bar,bar,root,items,0,&budget,&strip))return YES;
+    BOOL shortField=NO;
+    if(wsRowTree295(bar,bar,root,items,0,&budget,&strip,&shortField))return YES;
+    if(shortField)return NO; // Only the measured, individual controls are safe.
     CGSize size=bar.bounds.size;
     if(wsBottom295(size.width,size.height,strip,parts))
         return wsBindRow295(bar,root,items,parts,nil,2);
@@ -319,6 +341,17 @@ static void wsChat293(UIViewController *page,UIView *root,NSMutableArray *items)
     if(!bar||bar.hidden||bar.alpha<.02)return;
     int controls=80,tools=80;
     if(!wsRowFromBar295(bar,root,items))wsInput293(bar,bar,root,items,0,&controls);
+    // Reserve the actual glass rim before the general material scan.
+    // The board is a sibling of the input container, not part of the row.
+    for(UIView *panel in bar.superview.superview.subviews){
+        if(panel.hidden||panel.alpha<.02||![NSStringFromClass(panel.class) isEqualToString:@"EmoticonBoardView"])continue;
+        for(UIView *back in panel.subviews){
+            if(![back isKindOfClass:UIVisualEffectView.class]||!((UIVisualEffectView *)back).effect||
+               back.bounds.size.width<.9*panel.bounds.size.width)continue;
+            if(wsInclude292(items,back,root,0))break;
+        }
+        break;
+    }
     for(UIView *sibling in bar.superview.subviews){
         if(tools<=0)break;
         if(sibling!=bar&&sibling.bounds.size.height<=100)wsTools293(sibling,root,items,0,&tools,NO);
@@ -440,6 +473,7 @@ static CGRect wsPartRect295(WCDSnowSurface291 *item,UIView *bar,CALayer *src){
             if(f.size.width>=18&&f.size.height>=18&&CGRectIntersectsRect(f,bounds))return f;
         }
     }
+    if(item.method==1)return CGRectNull; // Never project a retired split/merged host.
     WSBox294 b=wsFit295(wsBox295(item.rect,CGRectZero),item.part,
                         bounds.size.width-item.measured.width,bounds.size.height-item.measured.height);
     return CGRectMake(b.x+bounds.origin.x,b.y+bounds.origin.y,b.w,b.h);

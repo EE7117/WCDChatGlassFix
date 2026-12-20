@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 with TemporaryDirectory() as td:
-    for name in ("snow291", "snow292", "snow293", "snow294", "snow295"):
+    for name in ("snow291", "snow292", "snow293", "snow294", "snow295", "snow296"):
         exe = Path(td) / name
         subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
                         str(root/"tests"/(name+".c")), "-lm", "-o", str(exe)], check=True)
@@ -67,6 +67,14 @@ assert layout.index("if(wsInputGroup294(") < layout.index("int role=wsComposer29
 assert "if(button&&v!=bar)return" not in layout and "wsRow294(boxes" in layout
 assert "snow294 swaps=" in manager and "snow294.c" in read(".github/workflows/build.yml")
 assert "UIKeyboardWillChangeFrameNotification" in manager
+assert "snow296 emoji=" in manager and "snow296.c" in read(".github/workflows/build.yml")
+assert "parts[3]=boxes[row.emoji]" in layout and "targets.count==4?4:3" in layout
+assert layout.index("if(shortField)return NO") < layout.index("if(wsBottom295(size.width")
+assert "content.layer.cornerRadius,view.layer.cornerRadius" in layout and "surface.role=WS296_BOARD" in layout
+assert "(board||radius>0)?WCDSnowRounded291" in layout
+assert "field.bounds.size.width-face.fieldWidth" in update and "_snow[k].path=nil" in update
+assert "if(item.method==1)return CGRectNull" in layout
+assert "land[WS296_EMOJI]" in manager and "face.part<=WS296_EMOJI" in manager
 assert "snow295 direct=" in manager and "snow295.c" in read(".github/workflows/build.yml")
 assert "wsRowFromBar295(bar,root,items)" in layout and "wsTier295(" in layout and "wsBottom295(" in layout
 assert layout.index("wsRowFromBar295(bar,root,items)") < layout.index("wsTools293(sibling")

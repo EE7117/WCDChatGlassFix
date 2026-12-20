@@ -58,7 +58,7 @@ static inline bool wsSameRim292(double x,double y,double width,double otherX,dou
 }
 // Only inside the verified chat input bar. The host can span the whole
 // screen, with a zero-bounds non-clipping group above the actual controls.
-enum { WS293_NONE, WS293_INPUT, WS293_SIDE, WS293_TOOL };
+enum { WS293_NONE, WS293_INPUT, WS293_SIDE, WS293_TOOL, WS296_BOARD };
 static inline int wsComposer293(double x,double y,double w,double h,double radius,
                                 double barWidth,double barHeight,bool button,bool clipped){
     if(!(barWidth>0&&barHeight>0&&x>=-2&&x+w<=barWidth+2&&y>=-2&&
@@ -71,10 +71,10 @@ static inline int wsComposer293(double x,double y,double w,double h,double radiu
 }
 
 // Geometry of one sibling group in the chat bar's coordinate system. A
-// transparent layout wrapper can have zero bounds and still place all three
+// transparent layout wrapper can have zero bounds and still place all the
 // visible siblings. No assumption about the order or type of those hosts.
 typedef struct { double x,y,w,h; } WSBox294;
-typedef struct { int left,input,right; double radius; } WSRow294;
+typedef struct { int left,input,right,emoji; double radius; } WSRow294;
 enum { WS294_CHILDREN=12 };
 static inline bool wsRow294(const WSBox294 *boxes,int n,double width,double height,WSRow294 *row){
     if(n<3||n>WS294_CHILDREN||!(width>0&&height>0))return false;
@@ -96,15 +96,43 @@ static inline bool wsRow294(const WSBox294 *boxes,int n,double width,double heig
     if(left<0||right<0||input<0)return false;
     WSBox294 a=boxes[left],b=boxes[input],c=boxes[right];
     double h=fmin(a.h,c.h),dl=b.x-a.x-a.w,dr=c.x-b.x-b.w;
-    if(fabs(a.h-c.h)>.18*h||b.h<.82*h||dl<-.5||dr<-.5||dl>.55*h||dr>.55*h||
+    if(fabs(a.h-c.h)>.18*h||b.h<.82*h||dl<-.5||dr<-.5||dl>.55*h||
        fabs(a.y+a.h-b.y-b.h)>5||fabs(c.y+c.h-b.y-b.h)>5)return false;
-    *row=(WSRow294){left,input,right,.5*fmin(h,b.h)};
+    int emoji=-1;
+    // In voice mode the emoji button leaves the field. Only accept a
+    // separate, bottom-aligned peer occupying the gap before the plus.
+    if(dr>.55*h){
+        for(int j=0;j<n;j++){
+            WSBox294 e=boxes[j];
+            double before=e.x-b.x-b.w,after=c.x-e.x-e.w;
+            if(!(fabs(e.w-e.h)<.16*e.h&&fabs(e.h-h)<=.18*h&&
+                 fabs(e.y+e.h-c.y-c.h)<=5&&before>=0&&before<=.55*h&&
+                 after>=0&&after<=.55*h))continue;
+            if(emoji>=0)return false;
+            emoji=j;
+        }
+        if(emoji<0)return false;
+    }
+    *row=(WSRow294){left,input,right,emoji,.5*fmin(h,b.h)};
     return true;
 }
 
-// A confirmed composer has three stable slots even when the framework
-// replaces its anonymous descendants. Positions are relative to bar.bounds.
-enum { WS295_MAIN=1, WS295_LEFT, WS295_RIGHT };
+// Do not bridge the opening with a guessed full-width input while the
+// newly separated button is being replaced or two generations overlap.
+static inline bool wsShortField296(WSBox294 b,double width,double height){
+    double d=width-b.x-b.w;
+    return b.h>=27&&b.x>0&&b.w>=.37*width&&b.w>1.18*b.h&&
+           fabs(b.y+b.h-height)<=5&&d>=1.55*b.x&&d<=2.45*b.x;
+}
+// A board can have a square outer layer and a rounded clipping content
+// view. Missing radii mean a straight rim, never half the panel height.
+static inline double wsBoardRadius296(double content,double outer){
+    if(isfinite(content)&&content>0)return content;
+    return isfinite(outer)&&outer>0?outer:0;
+}
+
+// Retain the three existing slot IDs when the emoji button separates.
+enum { WS295_MAIN=1, WS295_LEFT, WS295_RIGHT, WS296_EMOJI };
 static inline bool wsBottom295(double width,double height,WSBox294 strip,WSBox294 out[3]){
     // Full-width, bottom-aligned material strip measured in the bar. Only
     // infer the gutters when a hosting layer doesn't expose its children.
@@ -134,7 +162,7 @@ static inline WSBox294 wsFit295(WSBox294 b,int part,double dw,double dh){
         double grow=fmax(-b.h+27,dh);
         b.h+=grow;b.y+=dh-grow;
     }else{
-        if(part==WS295_RIGHT)b.x+=dw;
+        if(part==WS295_RIGHT||part==WS296_EMOJI)b.x+=dw;
         b.y+=dh;
     }
     return b;

@@ -303,7 +303,8 @@ static void wsReport291(NSMutableString *out){
     unsigned long hits=0,loads=0,input=0,side=0,tool=0;
     unsigned long swaps=0,resumed=0,grouped=0,bound=0,inputSnow=0,sideSnow=0;
     unsigned long direct=0,strip=0,tier=0,attached=0,video=0,skipped=0;
-    unsigned long land[3]={0};
+    unsigned long land[WS296_EMOJI]={0},emoji=0,boards=0,boardHits=0;
+    double boardRadius=0;
     if(wsManager291)for(WCDSnowOverlay291 *v in wsManager291->_overlays){
         for(int j=0;j<WSN_COUNT;j++)count+=v->_world->particles[j].active;
         for(int j=0;j<WSN_SURFACES;j++){
@@ -314,9 +315,11 @@ static void wsReport291(NSMutableString *out){
             bound+=role==WS293_INPUT||role==WS293_SIDE;
             grouped+=face.grouped;
             direct+=face.method==1;strip+=face.method==2;tier+=face.method==3;
-            if(face.part>=1&&face.part<=3)land[face.part-1]+=s->contacts;
+            if(face.part>=1&&face.part<=WS296_EMOJI)land[face.part-1]+=s->contacts;
             attached+=[v locallyAttached:j];
             if(!s->visible)continue;
+            emoji+=face.part==WS296_EMOJI;
+            if(role==WS296_BOARD){boards++;boardRadius=s->radius;boardHits+=s->contacts;}
             inputSnow+=role==WS293_INPUT&&s->loaded;
             sideSnow+=role==WS293_SIDE&&s->loaded;
             loads+=s->loaded;
@@ -341,4 +344,6 @@ static void wsReport291(NSMutableString *out){
         swaps,resumed,grouped,bound,inputSnow,sideSnow];
     if(m)[out appendFormat:@"snow295 direct=%lu strip=%lu tier=%lu local=%lu inputHits=%lu leftHits=%lu rightHits=%lu video=%lu skipped=%lu\n",
         direct,strip,tier,attached,land[0],land[1],land[2],video,skipped];
+    if(m)[out appendFormat:@"snow296 emoji=%lu emojiHits=%lu boards=%lu boardRadius=%.2f boardHits=%lu\n",
+        emoji,land[WS296_EMOJI-1],boards,boardRadius,boardHits];
 }

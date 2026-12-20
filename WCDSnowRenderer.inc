@@ -383,8 +383,14 @@ static BOOL wsBoundaries291;
         BOOL tracking=[port isKindOfClass:UIScrollView.class]&&
             (((UIScrollView *)port).dragging||((UIScrollView *)port).decelerating);
         BOOL moving=movingKeyboard||(!tracking&&s->loaded);
-        if(face.part==WS295_MAIN&&!movingKeyboard&&
-           !CGSizeEqualToSize(face.measured,face.anchor.bounds.size))_nextDiscovery=0;
+        if(face.part==WS295_MAIN&&!movingKeyboard){
+            // Text/voice can switch without changing the bar bounds. Check
+            // one known child, not its entire hierarchy, between discoveries.
+            UIView *field=face.target;
+            BOOL replaced=face.method==1&&(!field.window||field.hidden||field.alpha<.02||
+                fabs(field.bounds.size.width-face.fieldWidth)>.5*face.rect.size.height);
+            if(replaced||!CGSizeEqualToSize(face.measured,face.anchor.bounds.size))_nextDiscovery=0;
+        }
         CGRect f=wsReadRect291(face,self,canvas,cache,moving,&radius,&alpha,&clip);
         if(CGRectIsNull(f)||(raised&&CGRectContainsPoint(keyboard,CGPointMake(CGRectGetMidX(f),CGRectGetMinY(f))))){
             _snowClip[k].hidden=YES; continue;
@@ -393,6 +399,10 @@ static BOOL wsBoundaries291;
         // Subpixel noise from scrolling is translation, not a new contour.
         if(fabs(f.size.width-s->width)<.25)f.size.width=s->width;
         if(fabs(radius-s->radius)<.25)radius=s->radius;
+        // A 30 Hz paint can otherwise show the old long path across a new
+        // gap for one refresh. Keep the mass, rebuild only the changed rim.
+        if((face.part||face.role==WS296_BOARD)&&s->loaded&&
+           (s->width!=f.size.width||s->radius!=radius))_snow[k].path=nil;
         wsGeometry(w,s,f.origin.x,f.origin.y,f.size.width,radius);
         if(!s->visible){_snowClip[k].hidden=YES;continue;}
         s->visibleMin=MAX(s->visibleMin,CGRectGetMinX(clip));
