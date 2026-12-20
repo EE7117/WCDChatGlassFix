@@ -12,7 +12,7 @@ screen=read('WCDPlusScreen253.inc')
 loc=read('WCDPlusLocation259.inc')
 report=read('WCDAttachment249.inc')
 workflow=read('.github/workflows/build.yml')
-assert 'WCDGlass117 0.5.277 diagnostic' in read('Tweak.m')
+assert 'WCDGlass117 0.5.278 diagnostic' in read('Tweak.m')
 assert 'location277 shared=' in report and 'location277 shared=' in workflow
 for removed in ('WCD.location275.firstFrame','provisional275','direct276','plusFirstFrame275',
                 'plusTapExit276','plusTapFold276','plusRevealTime276','awaiting275','tapRow275'):
@@ -21,7 +21,7 @@ for token in ('CAAnimation','plusPlay275','plusStart259','syncBackdrop','addAnim
               'dispatch_', 'schedule]', 'sendAction:', 'removeAnimation', 'layoutIfNeeded'):
     assert token not in tap,token
 assert screen.count('plusStart259(')==1 and screen.count('[self startLocation277:')==2
-assert loc.count('plusPlay275(')==2 and 'plusContract261(page,source,header)' in loc
+assert loc.count('plusPlay275(')==3 and 'plusContract261(page,source,header)' in loc
 assert not any(k in loc for k in ('releasedRow277','releasedAt277','touch.phase','UITouch','plusTap'))
 entry=screen.split('- (void)startLocation277:',1)[1].split('\n}',1)[0]
 assert entry.index('plusStart259(')<entry.index('self.handoff=effect')<entry.index('self.releasedRow277')

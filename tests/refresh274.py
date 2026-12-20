@@ -13,7 +13,7 @@ location=(root/'WCDPlusLocation259.inc').read_text()
 screen=(root/'WCDPlusScreen253.inc').read_text()
 flow=(root/'.github/workflows/build.yml').read_text()
 assert '#import "WCDProfileRefresh274.inc"' in main
-assert 'WCDGlass117 0.5.277 diagnostic' in main
+assert 'WCDGlass117 0.5.278 diagnostic' in main
 assert 'profileGlyph274' in main and 'location274 direct=' in (root/'WCDAttachment249.inc').read_text()
 assert 'profileGlyph274' in flow and 'location274 direct=' in flow
 

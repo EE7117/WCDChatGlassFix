@@ -14,7 +14,7 @@ choose=menu.split('- (void)choose:')[1].split('- (void)presentationControllerDid
 dismiss=menu.split('- (void)presentationControllerDidDismiss:')[1].split('- (void)viewDidDisappear:')[0]
 finish=menu.split('- (void)finish:')[1].split('- (void)expand663:')[0]
 begin=menu.split('- (void)beginLinkCancel220 {')[1].split('- (UIButton *)linkCancelButton220')[0]
-assert 'WCDGlass117 0.5.277 diagnostic' in src
+assert 'WCDGlass117 0.5.278 diagnostic' in src
 assert 'menu.linkScene220=scene;' in src
 assert 'link220 original=' in (root/'WCDLinkPopover217.inc').read_text()
 assert all(token in begin for token in ['self.linkEpoch218++','self.linkParked218=NO','self.linkQueued218=NO','self.linkCancelling220=YES'])

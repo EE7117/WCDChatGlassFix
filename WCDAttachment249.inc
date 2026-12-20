@@ -14,7 +14,13 @@ static double plusMatchMs274,plusHideMs274;
 static unsigned long plusTapCount275,plusTapMatched277,plusOtherMatched277;
 static unsigned long plusGuards277,plusInterrupted277;
 static unsigned long plusParked275,plusResumed275,plusLost275;
+static unsigned long plusMorphRoots278,plusMorphLeaves278,plusMorphPairs278,plusMorphJoined278,plusMorphAmbiguous278,plusMorphErrors278;
+static double plusMenuMs278;
+static BOOL plusLastJoined278;
 static void attachmentReport249(NSMutableString *out){
+    [out appendFormat:@"location278 roots=%lu leaves=%lu pairs=%lu joined=%lu ambiguous=%lu errors=%lu menuMs=%.1f lastJoined=%d\n",
+        plusMorphRoots278,plusMorphLeaves278,plusMorphPairs278,plusMorphJoined278,plusMorphAmbiguous278,plusMorphErrors278,
+        plusMenuMs278,!!plusLastJoined278];
     [out appendFormat:@"location277 shared=%lu tap=%lu other=%lu guarded=%lu interrupted=%lu\n",
         plusTapMatched277+plusOtherMatched277,plusTapMatched277,plusOtherMatched277,plusGuards277,plusInterrupted277];
     [out appendFormat:@"location275 taps=%lu parked=%lu resumed=%lu lost=%lu\n",

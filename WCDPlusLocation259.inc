@@ -266,25 +266,111 @@ static void plusAttachTitle261(UIView *source,UIView *header,NSString *name){
     [header.layer addAnimation:slide forKey:plusTitle261];
     plusTitles261++;
 }
-static BOOL plusPlay275(WCDPlusHandoff259 *effect,UIView *back,UIView *origin,
+static BOOL plusPlay275(WCDPlusHandoff259 *effect,UIView *page,BOOL primary,
                         UIView *source,UIView *header,CFTimeInterval now){
-    UIView *page=back.superview;
     CABasicAnimation *out=plusContract261(page,source,header);
     if(!out)return NO;
-    if(back==origin)out.delegate=effect;
+    if(primary)out.delegate=effect;
     [effect play:out layer:page.layer key:plusOut259 at:now];
 
-    // Fade the outer list as a unit. The inner UIView alone left
+    // Fade the surface as a unit. Fading the inner cells alone leaves
     // a full-height glass rectangle under the new submenu.
     CABasicAnimation *fade=[CABasicAnimation animationWithKeyPath:@"opacity"];
     fade.additive=YES;fade.fromValue=@0;fade.toValue=@(-1);
     fade.duration=plusExitDuration273;
     fade.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
     fade.removedOnCompletion=NO;fade.fillMode=kCAFillModeBoth;
-    if(back==origin)fade.delegate=effect;
+    if(primary)fade.delegate=effect;
     [effect play:fade layer:page.layer key:plusExit274 at:now];
     return YES;
 }
+
+// During a plus-to-menu morph UIKit can render the glass separately from
+// the list. In the opening trace the window has a pair of morph leaves:
+// the 250 x 272 menu at its actual position, and a contracted 48 x 48
+// button. The closing trace has a tiny menu and a full-size button.
+// Compare model geometry, allowing for the parent's .97 stack transform.
+static BOOL plusMorphFit278(CGRect page,CGRect glass,CGRect button,CGRect peer){
+    if(!goodRect(page)||!goodRect(glass)||!goodRect(button)||!goodRect(peer)||
+       page.size.width<120||page.size.height<80||button.size.width<20||button.size.height<20)return NO;
+    return fabs(glass.size.width-page.size.width)<=page.size.width*.05&&
+        fabs(glass.size.height-page.size.height)<=page.size.height*.05&&
+        fabs(CGRectGetMidX(glass)-CGRectGetMidX(page))<=MAX(10,page.size.width*.05)&&
+        fabs(CGRectGetMidY(glass)-CGRectGetMidY(page))<=MAX(10,page.size.height*.05)&&
+        peer.size.width<=button.size.width*.55&&peer.size.height<=button.size.height*.55&&
+        fabs(CGRectGetMidX(peer)-CGRectGetMidX(button))<=button.size.width*.85&&
+        fabs(CGRectGetMidY(peer)-CGRectGetMidY(button))<=button.size.height*.85;
+}
+// Follow the two native transform wrappers only. No traversal into app
+// content, no reliance on the ordering of the two branches.
+static UIView *plusMorphContent278(UIView *container){
+    UIView *node=container;
+    for(int depth=0;depth<2;depth++){
+        if(node.subviews.count!=1)return nil;
+        node=node.subviews.firstObject;
+        NSString *name=NSStringFromClass(node.class);
+        if(node.hidden||![name containsString:@"MorphAnimationContainerView"]||
+           ![name hasSuffix:@"TransformView"])return nil;
+    }
+    return node;
+}
+static UIView *plusMorphLeaf278(UIView *branch){
+    if(branch.hidden||![NSStringFromClass(branch.class) isEqualToString:@"UIKit._UIMorphAnimationContainerView"])return nil;
+    UIView *node=plusMorphContent278(branch);
+    if(node.subviews.count!=1)return nil;
+    UIView *leaf=plusChild253(node,@"UIKit.MagicMorphView");
+    if(!leaf||leaf.subviews.count||leaf.layer.sublayers.count>4)return nil;
+    for(CALayer *child in leaf.layer.sublayers)
+        if([NSStringFromClass(child.class) isEqualToString:@"AnimationKit.MagicMorphLayer"])return leaf;
+    return nil;
+}
+static UIView *plusOpening278(UIView *page,UIButton *button){
+    UIWindow *base=page.window;
+    if(!base||button.window!=base||base.subviews.count>64)return nil;
+    CGRect pageBox=[page convertRect:page.bounds toView:base];
+    CGRect buttonBox=[button convertRect:button.bounds toView:base];
+    UIView *match=nil;
+    for(UIView *root in base.subviews){
+        if(root.hidden||![NSStringFromClass(root.class) isEqualToString:@"UIKit._UIMorphAnimationContainerView"])continue;
+        plusMorphRoots278++;
+        NSArray<UIView *> *pair=plusMorphContent278(root).subviews;
+        if(pair.count!=2)continue;
+        UIView *a=plusMorphLeaf278(pair.firstObject),*b=plusMorphLeaf278(pair.lastObject);
+        if(!a||!b||a==b)continue;
+        plusMorphLeaves278++;
+        UIView *glass=a.bounds.size.width>b.bounds.size.width?a:b;
+        UIView *peer=glass==a?b:a;
+        if(glass.window!=base||peer.window!=base||
+           fabs(peer.bounds.size.width-button.bounds.size.width)>2||
+           fabs(peer.bounds.size.height-button.bounds.size.height)>2||
+           !plusMorphFit278(pageBox,[glass convertRect:glass.bounds toView:base],
+                            buttonBox,[peer convertRect:peer.bounds toView:base]))continue;
+        if(match){plusMorphAmbiguous278++;return nil;}
+        match=glass;
+    }
+    return match;
+}
+
+// The extra surface is temporary. Give it exactly the primary page's
+// timeline, without another completion delegate, timer or visibility write.
+// The usual motion lease removes only our two additive animation keys.
+static void plusJoinOpening278(WCDPlusHandoff259 *effect,UIButton *button){
+    if(effect.backs.count!=1||!button||effect.foldEnd<=effect.arrival274)return;
+    UIView *back=effect.backs.keyEnumerator.nextObject;
+    UIView *page=back?[effect.backs objectForKey:back]:nil;
+    if(!page||back.superview!=page||page.hidden||page.superview!=effect.front.superview.superview||
+       effect.header.window!=page.window||effect.source277.window!=page.window||
+       objc_getAssociatedObject(effect.header,&plusLease259)!=effect||
+       objc_getAssociatedObject(page.layer,&plusMotion261)!=effect)return;
+    UIView *glass=plusOpening278(page,button);
+    if(!glass||objc_getAssociatedObject(glass.layer,&plusMotion261))return;
+    plusMorphPairs278++;
+    if(plusPlay275(effect,glass,NO,effect.source277,effect.header,effect.arrival274)){
+        plusMorphJoined278++;
+        plusLastJoined278=YES;
+    }
+}
+
 static WCDPlusHandoff259 *plusStart259(UIView *source,UIView *header,UIView *front,
                                        NSArray<UIView *> *parents){
     if(!header.window||front.window!=header.window||source.window!=header.window||
@@ -320,7 +406,7 @@ static WCDPlusHandoff259 *plusStart259(UIView *source,UIView *header,UIView *fro
             UIView *page=back.superview;
             [effect.backs setObject:page forKey:back];
             if(reduced)continue;
-            if(!plusPlay275(effect,back,origin,source,header,now)){[effect finish];return nil;}
+            if(!plusPlay275(effect,page,back==origin,source,header,now)){[effect finish];return nil;}
         }
         if(!reduced){
             plusFolds261++;

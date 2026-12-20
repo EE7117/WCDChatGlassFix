@@ -59,7 +59,7 @@ static void plusRestoreRow258(UIView *content){
 @property(nonatomic,strong) WCDPlusHandoff259 *handoff;
 @property(nonatomic,weak) UITouch *contact275;
 @property(nonatomic,weak) UIView *pressedRow275,*releasedRow277;
-@property(nonatomic) CFTimeInterval releasedAt277;
+@property(nonatomic) CFTimeInterval releasedAt277,opened278;
 @property(nonatomic) CGPoint down275;
 @property(nonatomic) NSTimeInterval stamp275;
 @property(nonatomic,weak) WCDPlusBinding252 *binding;
@@ -249,6 +249,12 @@ static void plusWindow258(UIView *content,SEL cmd){
     WCDPlusHandoff259 *effect=plusStart259(source,header,front,parents);
     if(!effect)return;
     self.handoff=effect;
+    plusMenuMs278=MAX(0,effect.arrival274-self.opened278)*1000;
+    plusLastJoined278=NO;
+    // A transition surface is optional. Its absence or a changed UIKit
+    // hierarchy must not cancel the already running list handoff.
+    @try{plusJoinOpening278(effect,self.binding.button);}
+    @catch(__unused NSException *e){plusMorphErrors278++;}
     CFTimeInterval age=effect.arrival274-self.releasedAt277;
     if(source==self.releasedRow277&&age>=0&&age<.4)plusTapMatched277++;
     else plusOtherMatched277++;
@@ -353,6 +359,7 @@ static void plusWindow258(UIView *content,SEL cmd){
     if(!plusScreens253)plusScreens253=[NSMapTable weakToWeakObjectsMapTable];
     WCDPlusScreen253 *prior=[plusScreens253 objectForKey:base];
     [prior.handoff finish];
+    self.opened278=CACurrentMediaTime();
     [plusScreens253 setObject:self forKey:base];
     plusCentered258=0;
     if(!plusContentWindow258){

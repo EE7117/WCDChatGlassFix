@@ -8,7 +8,7 @@ main=(root/'Tweak.m').read_text()
 inbox=(root/'WCDMomentsInbox253.inc').read_text()
 menu=(root/'WCDPlusScreen253.inc').read_text()
 attach=(root/'WCDPlusNative252.inc').read_text()
-assert 'WCDGlass117 0.5.277 diagnostic' in main
+assert 'WCDGlass117 0.5.278 diagnostic' in main
 assert 'WCDMomentsInbox253.inc' in main and 'WCDPlusScreen253.inc' in attach
 assert '@"WCNewCommentListViewController",@"WCCommentListViewController"};' in main
 assert '@"WCSnsDetailTableView",@"WCTableView",@"MMTableView",@"MMTableView"};' in main
