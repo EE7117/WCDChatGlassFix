@@ -30,6 +30,26 @@ static BOOL swipeFollow286(CGFloat travel,CGFloat model,double now,double idleUn
     return now<idleUntil||fabs(travel-model)>.25;
 }
 
+// A native position animation runs on the render server. The mask's
+// position is already in the model's coordinates, so cancel only the
+// animation's displacement, respecting both absolute and additive inputs.
+static CGFloat swipeDelta287(CGFloat value,CGFloat destination,BOOL additive){
+    return additive?-value:destination-value;
+}
+
+static BOOL swipeRest287(CGFloat model,CGFloat shown,BOOL paired){
+    return !paired&&fabs(model)<=.25&&(!isfinite(shown)||fabs(shown)<=.25);
+}
+
+// Only the first and last rows share a curved edge with the card.
+static CGRect swipeInterior287(CGRect band,CGRect card,BOOL *top,BOOL *bottom){
+    CGFloat first=CGRectGetMinY(card)+1.5,last=CGRectGetMaxY(card)-1.5;
+    *top=first>=CGRectGetMinY(band);
+    *bottom=last<=CGRectGetMaxY(band);
+    CGFloat y=MAX(first,CGRectGetMinY(band)),end=MIN(last,CGRectGetMaxY(band));
+    return CGRectMake(band.origin.x,y,band.size.width,MAX(0,end-y));
+}
+
 static CGRect recentBand285(CGRect viewport,CGRect card,CGFloat margin,CGFloat *ramp){
     *ramp=0;
     if(!goodRect(viewport)||!goodRect(card)||!isfinite(margin)||

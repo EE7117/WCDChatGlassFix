@@ -17,14 +17,14 @@ static unsigned long entryMounts192,entryRepairs192,entryFailures192;
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.286: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.287: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.286. Read preferences once on the main thread.
+// WCDGlass117 0.5.287. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -484,6 +484,8 @@ static BOOL pressFeedback669(CAAnimation *animation,NSUInteger depth){
 // all native actions on other views keep their original routes.
 static char WCD184RetiredLayer;
 static __thread BOOL WCD184Watching;
+static __thread BOOL swipeWatching287;
+static void swipeAnimation287(CALayer *layer,CABasicAnimation *source,NSString *key);
 static void layerAnimation(CALayer *layer, SEL cmd, CAAnimation *animation, NSString *key) {
     if(WCD184Watching&&[animation isKindOfClass:CAPropertyAnimation.class]){
         NSString *path=((CAPropertyAnimation *)animation).keyPath;
@@ -512,6 +514,8 @@ static void layerAnimation(CALayer *layer, SEL cmd, CAAnimation *animation, NSSt
         }
     }
     originalAnimation(layer,cmd,animation,key);
+    if(swipeWatching287&&[animation isKindOfClass:CABasicAnimation.class])
+        swipeAnimation287(layer,(CABasicAnimation *)animation,key);
     messageObserveMediaAnimation613(layer);
 }
 static void suppress(UIView *view, NSMutableArray<UIView *> *sources) {
@@ -3534,7 +3538,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.286";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.287";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3542,7 +3546,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.286 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.287 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
     [out appendFormat:@"%@\n%@\n",WCD182FontReport(),WCD183Report()];
@@ -31940,6 +31944,10 @@ static NSUInteger swipeProbes286,swipeNoCard286,swipeNoContent286,swipeStarts286
 @end
 
 @class WCGSwipeMenu605;
+static char SwipePosition287,SwipeTail287;
+static NSString *const SwipeCounter287=@"WCD.swipe287.position";
+static NSMapTable<CALayer *,WCGSwipeMenu605 *> *swipeRows287;
+static NSUInteger swipeWrites287,swipePairs287,swipeTails287,swipeFallback287;
 static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling);
 @interface WCGSwipeMenu605 : NSObject
 @property(nonatomic,weak) CADisplayLink *settle285;
@@ -31948,8 +31956,15 @@ static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling);
 @property(nonatomic) CGFloat lastModel286;
 @property(nonatomic,weak) UITableView *table286;
 @property(nonatomic,weak) UIView *surface286;
+@property(nonatomic,weak) CALayer *foreground287;
+@property(nonatomic,copy) NSString *motionKey287;
+@property(nonatomic) CGFloat modelX287;
+@property(nonatomic) CFTimeInterval closingUntil287;
+@property(nonatomic) BOOL syncing287;
 - (void)armFade286;
 - (void)stopFade285;
+- (void)finishFade287;
+- (void)bindForeground287:(CALayer *)layer;
 @property(nonatomic,weak) UIView *host;
 @property(nonatomic,weak) UITableViewCell *cell;
 @property(nonatomic,weak) UIView *gradientView;
@@ -31965,32 +31980,95 @@ static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling);
 @end
 @implementation WCGSwipeMenu605
 - (void)armFade286 {
-    if(_settle285||_retired606||!_cell.window||!_host.window||_host.hidden)return;
+    if(_settle285||_retired606||!_cell.window||(!_closingUntil287&&(!_host.window||_host.hidden)))return;
     CADisplayLink *link=[CADisplayLink displayLinkWithTarget:self selector:@selector(settleRow285:)];
     _settle285=link;
     _lastModel286=NAN;
     swipeStarts286++;
     [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
+- (void)bindForeground287:(CALayer *)layer {
+    CALayer *old=_foreground287;
+    if(layer==old)return;
+    if(old){
+        @try{[old removeObserver:self forKeyPath:@"position" context:&SwipePosition287];}
+        @catch(__unused NSException *exception){}
+        if([swipeRows287 objectForKey:old]==self)[swipeRows287 removeObjectForKey:old];
+    }
+    _foreground287=nil;
+    if(layer){
+        if(!swipeRows287)swipeRows287=[NSMapTable weakToWeakObjectsMapTable];
+        @try{
+            [layer addObserver:self forKeyPath:@"position" options:0 context:&SwipePosition287];
+            _foreground287=layer;
+            [swipeRows287 setObject:self forKey:layer];
+        }@catch(__unused NSException *exception){swipeFallback287++;}
+    }
+    swipeWatching287=swipeRows287.count>0;
+}
 - (void)stopFade285 {
     [_settle285 invalidate];_settle285=nil;
-    _surface286=nil;
+    [self bindForeground287:nil];
+    _surface286=nil;_closingUntil287=0;
+    if(_motionKey287)[_fade285.mask removeAnimationForKey:SwipeCounter287];
+    _motionKey287=nil;
     [_fade285 clear];
+    if(objc_getAssociatedObject(_cell,&SwipeTail287)==self)
+        objc_setAssociatedObject(_cell,&SwipeTail287,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
-- (void)settleRow285:(CADisplayLink *)link {
+// The last MenuButton can disappear before the foreground returns. Transfer
+// only the visual lifetime to the original cell until it reaches rest.
+- (void)finishFade287 {
     UITableViewCell *cell=_cell;
-    if(link!=_settle285){[link invalidate];return;}
-    if(_retired606||!cell.window||_host.hidden||!isWithin(_host,cell)||!isWithin(cell,_table286)||
-       objc_getAssociatedObject(cell,&SwipeCellKey605)!=self||!On176(G_home_slide)||
-       UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){
+    if(_closingUntil287&&On176(G_home_slide))return;
+    if(_retired606||!cell.window||!_fade285.owner||!On176(G_home_slide)||
+       objc_getAssociatedObject(cell,&SwipeCellKey605)!=self||!isWithin(cell,_table286)){
         [self stopFade285];return;
     }
-    [CATransaction begin];[CATransaction setDisableActions:YES];
-    @try{swipeFade285(self,CGRectZero,YES);}
-    @catch(__unused NSException *exception){[self stopFade285];}
-    @finally{[CATransaction commit];}
+    _closingUntil287=CACurrentMediaTime()+.70;
+    objc_setAssociatedObject(cell,&SwipeTail287,self,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    swipeTails287++;
+    [self armFade286];
 }
-- (void)dealloc { [_bar removeFromSuperview]; }
+- (void)syncForeground287:(BOOL)tick {
+    if(_syncing287)return;
+    UITableViewCell *cell=_cell;
+    BOOL closing=_closingUntil287>0;
+    if(_retired606||!cell.window||!isWithin(cell,_table286)||!On176(G_home_slide)||
+       UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||
+       (closing?(objc_getAssociatedObject(cell,&SwipeTail287)!=self||CACurrentMediaTime()>=_closingUntil287):
+                (objc_getAssociatedObject(cell,&SwipeCellKey605)!=self))){
+        [self stopFade285];return;
+    }
+    if(!closing&&(_host.hidden||!isWithin(_host,cell))){
+        [self finishFade287];
+        if(!_closingUntil287)return;
+    }
+    _syncing287=YES;
+    [CATransaction begin];[CATransaction setDisableActions:YES];
+    @try{
+        if(!tick)[self armFade286];
+        swipeFade285(self,CGRectZero,YES);
+    }@catch(__unused NSException *exception){[self stopFade285];}
+    @finally{[CATransaction commit];_syncing287=NO;}
+}
+- (void)observeValueForKeyPath:(NSString *)key ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if(context!=&SwipePosition287){
+        [super observeValueForKeyPath:key ofObject:object change:change context:context];return;
+    }
+    if(!NSThread.isMainThread||object!=_foreground287||_syncing287)return;
+    // Same transaction as the native drag. Do not wait for a menu layout.
+    swipeWrites287++;
+    [self syncForeground287:NO];
+}
+- (void)settleRow285:(CADisplayLink *)link {
+    if(link!=_settle285){[link invalidate];return;}
+    [self syncForeground287:YES];
+}
+- (void)dealloc {
+    if(NSThread.isMainThread)[self bindForeground287:nil];
+    [_bar removeFromSuperview];
+}
 @end
 
 static __weak WCGSwipeMenu605 *visibleSwipeMenu605;
@@ -32014,7 +32092,7 @@ static void swipeMenuRestore605(WCGSwipeMenu605 *record){
     if(!record)return;
     UIView *host=record.host;
     UITableViewCell *cell=record.cell;
-    [record stopFade285];
+    [record finishFade287];
     [record.bar removeFromSuperview];
     swipeReleaseCarrier605(record);
     if(host.layer.mask==record.paintMask606)host.layer.mask=record.nativeMask606;
@@ -32030,7 +32108,12 @@ static void swipeMenuRestore605(WCGSwipeMenu605 *record){
 
 static void swipeMenuClearCell606(UITableViewCell *cell){
     NSHashTable *hosts=objc_getAssociatedObject(cell,&SwipeCellHostsKey606);
-    for(WCGSwipeMenu605 *record in hosts.allObjects)swipeMenuRestore605(record);
+    for(WCGSwipeMenu605 *record in hosts.allObjects){
+        [record stopFade285];
+        swipeMenuRestore605(record);
+    }
+    WCGSwipeMenu605 *tail=objc_getAssociatedObject(cell,&SwipeTail287);
+    [tail stopFade285];
 }
 
 static void swipeMenuRemoveButton605(UIButton *button){
@@ -32047,7 +32130,7 @@ static void swipeMenuRemoveButton605(UIButton *button){
         if(current.retired606)return;
         for(UIView *child in host.subviews)
             if(!child.hidden&&[child isKindOfClass:NSClassFromString(@"MenuButton")]&&goodRect(child.frame))return;
-        [current stopFade285];
+        [current finishFade287];
     });
 }
 
@@ -32078,6 +32161,58 @@ static CGRect swipeCardFrame285(WCGSwipeMenu605 *record,UITableView *table){
     return CGRectZero;
 }
 
+static CGFloat swipeValue287(id value,BOOL point){
+    if(point){
+        if(![value isKindOfClass:NSValue.class]||strcmp([value objCType],@encode(CGPoint)))return NAN;
+        return [value CGPointValue].x;
+    }
+    return [value isKindOfClass:NSNumber.class]?[value doubleValue]:NAN;
+}
+
+// Reuse the existing animation callback only for a registered row layer.
+// Install a matching inverse displacement on our own gradient in the same
+// transaction. No change to the native animation, key, delegate or view.
+static void swipeAnimation287(CALayer *layer,CABasicAnimation *source,NSString *key){
+    WCGSwipeMenu605 *record=[swipeRows287 objectForKey:layer];
+    if(!record||record.foreground287!=layer||record.retired606||!key.length)return;
+    BOOL point=[source.keyPath isEqualToString:@"position"];
+    if(!point&&![source.keyPath isEqualToString:@"position.x"])return;
+    CALayer *mask=record.fade285.mask;
+    if(!mask||layer.mask!=mask||source.duration<=0||source.duration>.7||
+       source.autoreverses||source.repeatCount>0||source.repeatDuration>0||source.speed<=0)return;
+    @try{
+        CGFloat dest=layer.position.x;
+        CGFloat start=swipeValue287(source.fromValue,point);
+        CGFloat end=swipeValue287(source.toValue,point);
+        if(!isfinite(end))end=source.additive?0:dest;
+        if(!isfinite(start)){
+            CGFloat by=swipeValue287(source.byValue,point);
+            if(isfinite(by))start=end-by;
+            else if(!source.additive&&layer.presentationLayer)start=layer.presentationLayer.position.x;
+        }
+        CGFloat delta=swipeDelta287(start,dest,source.additive);
+        if(!isfinite(delta)||fabs(delta)<=.25||fabs(delta)>layer.bounds.size.width||
+           fabs(swipeDelta287(end,dest,source.additive))>.5)return;
+        CABasicAnimation *inverse=[source copy];
+        if(!inverse||inverse==source)return;
+        inverse.delegate=nil;
+        inverse.keyPath=@"position.x";
+        inverse.byValue=nil;
+        inverse.fromValue=@(delta);
+        inverse.toValue=@0;
+        inverse.additive=YES;
+        inverse.removedOnCompletion=YES;
+        [CATransaction begin];[CATransaction setDisableActions:YES];
+        @try{
+            mask.position=CGPointMake(record.modelX287,mask.position.y);
+            [mask addAnimation:inverse forKey:SwipeCounter287];
+            record.motionKey287=key;
+            [record armFade286];
+            swipePairs287++;
+        }@finally{[CATransaction commit];}
+    }@catch(__unused NSException *exception){swipeFallback287++;}
+}
+
 static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling){
     UITableViewCell *cell=record.cell;
     // Some cells expose a nested content view. Clip the moving direct child,
@@ -32103,6 +32238,15 @@ static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling){
         if(settling)[record stopFade285];else [record.fade285 clear];
         return;
     }
+    if(record.foreground287!=content.layer){
+        if(record.foreground287){
+            if(settling){[record stopFade285];return;}
+            [record.fade285.mask removeAnimationForKey:SwipeCounter287];
+            record.motionKey287=nil;
+            [record.fade285 clear];
+        }
+        [record bindForeground287:content.layer];
+    }
     CGFloat model=CGRectGetMinX(row)-CGRectGetMinX(foreground),ramp=0;
     CFTimeInterval now=CACurrentMediaTime();
     if(!isfinite(record.lastModel286)||fabs(model-record.lastModel286)>.01){
@@ -32110,21 +32254,50 @@ static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling){
         record.idleUntil286=now+.12;
         record.until285=now+.65;
     }
-    BOOL spring=UIView.inheritedAnimationDuration>0||[content.layer animationForKey:@"position"]||
-                [content.layer animationForKey:@"position.x"]||[content.layer animationForKey:@"transform"];
-    CALayer *shown=spring?content.layer.presentationLayer:nil;
-    CGFloat actual=shown&&goodRect(shown.frame)?CGRectGetMinX(row)-CGRectGetMinX(shown.frame):model;
-    CGFloat travel=swipeTravel286(model,actual,spring,now<record.until285);
-    if(settling&&!swipeFollow286(travel,model,now,record.idleUntil286)){
-        [record.settle285 invalidate];record.settle285=nil;
+    BOOL paired=record.motionKey287&&now<record.until285&&[content.layer animationForKey:record.motionKey287]&&
+        [record.fade285.mask animationForKey:SwipeCounter287]&&content.layer.mask==record.fade285.mask;
+    if(!paired&&record.motionKey287){
+        [record.fade285.mask removeAnimationForKey:SwipeCounter287];
+        record.motionKey287=nil;
     }
-    CGRect band=swipeBand285(row,card,travel,&ramp);
+    // A return can be visible after the last button and position key vanish.
+    // Sample even then. During a direct drag commit the model immediately.
+    BOOL spring=paired||[content.layer animationForKey:@"position"]||
+                [content.layer animationForKey:@"position.x"]||[content.layer animationForKey:@"transform"];
+    BOOL returning=fabs(model)<=.25;
+    CALayer *shown=(spring||returning)?content.layer.presentationLayer:nil;
+    CGFloat actual=shown&&goodRect(shown.frame)?CGRectGetMinX(row)-CGRectGetMinX(shown.frame):model;
+    CGFloat travel=swipeTravel286(model,actual,spring||returning,now<record.until285);
+    BOOL rest=swipeRest287(model,actual,paired)||(returning&&now>=record.until285);
+    if(record.closingUntil287){
+        if(rest&&now>=record.idleUntil286){[record stopFade285];return;}
+    }else if(settling&&!paired&&!swipeFollow286(travel,model,now,record.idleUntil286)){
+        [record.settle285 invalidate];record.settle285=nil;
+        if(rest)[record bindForeground287:nil];
+    }
+    // Keep a feather while the paired motion crosses zero, without
+    // masking a row moving in the opposite direction.
+    CGFloat distance=rest?0:(paired?MAX(.26,travel):travel);
+    CGRect band=swipeBand285(row,card,distance,&ramp);
     if(!goodRect(band)){[record.fade285 clear];return;}
+    BOOL top=NO,bottom=NO;
+    band=swipeInterior287(band,card,&top,&bottom);
     if(settling)swipeMoved286++;
     if(!record.fade285)record.fade285=[WCDCardFade285 new];
     CGRect local=[cell convertRect:band toView:content];
-    local.origin.x+=travel-model;
+    record.modelX287=CGRectGetMidX(local);
+    if(!paired)local.origin.x+=travel-model;
     [record.fade285 apply:content band:local ramp:ramp recent:NO];
+    CALayer *mask=record.fade285.mask;
+    if(!mask||content.layer.mask!=mask)return;
+    CACornerMask corners=(top?kCALayerMinXMinYCorner:0)|(bottom?kCALayerMinXMaxYCorner:0);
+    CGFloat radius=corners?MAX(0,[objc_getAssociatedObject(record.surface286,&ContactSelectionRadius560) doubleValue]-1.5):0;
+    if(mask.cornerRadius!=radius||mask.maskedCorners!=corners){
+        mask.maskedCorners=corners;
+        mask.cornerCurve=kCACornerCurveContinuous;
+        mask.cornerRadius=radius;
+        mask.masksToBounds=radius>0;
+    }
 }
 
 static CAGradientLayer *swipeGradientLayer605(UIView *view){
@@ -32223,11 +32396,11 @@ static void swipeMenuSync605(UIView *host){
         if(record.retired606)return;
         record.bar.hidden=host.hidden;
     }
-    if(host.hidden){[record stopFade285];return;}
+    if(host.hidden){[record finishFade287];return;}
     CGRect row=cell.bounds,menu=[host convertRect:host.bounds toView:cell];
     if(!goodRect(menu)||menu.size.width<24||menu.size.width>row.size.width+1||
        fabs(menu.size.height-row.size.height)>4||CGRectGetMaxX(menu)<CGRectGetMaxX(row)-22||
-       CGRectGetMinX(menu)<=CGRectGetMinX(row)){[record stopFade285];return;}
+       CGRectGetMinX(menu)<=CGRectGetMinX(row)){[record finishFade287];return;}
     NSMutableArray<UIButton *> *buttons=[NSMutableArray arrayWithCapacity:3];
     BOOL nativeStrip=NO;
     for(UIView *view in host.subviews){
@@ -32235,7 +32408,7 @@ static void swipeMenuSync605(UIView *host){
         nativeStrip=YES;
         if(!view.hidden&&goodRect(view.frame)&&pinText(view).length)[buttons addObject:(UIButton *)view];
     }
-    if(!nativeStrip||buttons.count>6){[record stopFade285];return;}
+    if(!nativeStrip||buttons.count>6){[record finishFade287];return;}
     [buttons sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIButton *a,UIButton *b){
         CGFloat left=CGRectGetMinX(a.frame),right=CGRectGetMinX(b.frame);
         return left<right?NSOrderedAscending:left>right?NSOrderedDescending:NSOrderedSame;
@@ -32243,6 +32416,8 @@ static void swipeMenuSync605(UIView *host){
     updating=YES;
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{
+        WCGSwipeMenu605 *tail=objc_getAssociatedObject(cell,&SwipeTail287);
+        if(tail&&tail!=record)[tail stopFade285];
         if(!record){
             WCGSwipeMenu605 *outgoing=objc_getAssociatedObject(cell,&SwipeCellKey605);
             if(outgoing){
@@ -32274,17 +32449,21 @@ static void swipeMenuSync605(UIView *host){
             swipeMenuMounts605++;
         }
         UIButton *leading=buttons.firstObject;
-        if(!leading){[record stopFade285];return;}
+        if(!leading){[record finishFade287];return;}
         UIView *gradient=swipeGradient605(cell,record,leading);
         CAGradientLayer *gradientLayer=swipeGradientLayer605(gradient);
         UIView *carrier=gradientLayer?gradient:cell;
         CGRect anchor=gradientLayer?gradient.bounds:[leading convertRect:leading.bounds toView:cell];
+        if(record.closingUntil287){
+            record.closingUntil287=0;
+            if(tail==record)objc_setAssociatedObject(cell,&SwipeTail287,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
         record.table286=table;
         CGRect card=swipeCardFrame285(record,table);
         CGFloat inset=goodRect(card)?CGRectGetMaxX(row)-CGRectGetMaxX(card):0;
         if(inset<0||inset>24)inset=0; // Only the action bar uses the right inset limit.
         CGRect frame=swipeBarFrame605(anchor,gradientLayer!=nil,host.bounds.size.width-inset);
-        if(!goodRect(frame)||frame.size.height<24||frame.size.width<36){[record stopFade285];return;}
+        if(!goodRect(frame)||frame.size.height<24||frame.size.width<36){[record finishFade287];return;}
         swipeFade285(record,card,NO);
         if(!record.glass){
             BOOL flat=flatListMaterials592()||UIAccessibilityIsReduceTransparencyEnabled();
@@ -32336,7 +32515,7 @@ static void swipeMenuSync605(UIView *host){
             [record.options removeObjectForKey:button];
             [option.view removeFromSuperview];
         }
-    }@catch(__unused NSException *exception){swipeMenuRestore605(record);}
+    }@catch(__unused NSException *exception){[record stopFade285];swipeMenuRestore605(record);}
     @finally{[CATransaction commit];updating=NO;}
 }
 
@@ -32348,6 +32527,8 @@ static void swipeMenuReport606(NSMutableString *out){
     [out appendFormat:@"swipe286 probes=%lu noCard=%lu noContent=%lu starts=%lu movingFrames=%lu wakes=%lu tracking=%d\n",
         (unsigned long)swipeProbes286,(unsigned long)swipeNoCard286,(unsigned long)swipeNoContent286,
         (unsigned long)swipeStarts286,(unsigned long)swipeMoved286,(unsigned long)swipeWakes286,record.settle285!=nil];
+    [out appendFormat:@"swipe287 writes=%lu paired=%lu tails=%lu fallback=%lu\n",
+        (unsigned long)swipeWrites287,(unsigned long)swipePairs287,(unsigned long)swipeTails287,(unsigned long)swipeFallback287];
     [out appendFormat:@"swipeMenu606 row=%@ actions=%lu paintMasked=%d gradientCarrier=%d mounts=%lu restores=%lu\n",
         NSStringFromClass(record.cell.class)?:@"-",(unsigned long)record.options.count,
         record.paintMask606&&record.host.layer.mask==record.paintMask606,record.gradientLayer!=nil,
@@ -35707,7 +35888,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.286";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.287";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

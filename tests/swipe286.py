@@ -36,7 +36,8 @@ assert install.count('prior)(view,sel,next);') == 2
 assert src.count('swipeCarrierInstall286(gradient,@selector(') == 2
 assert 'static void swipeMenuInstall605(void){' in src
 for token in ('_retired606', '!cell.window', '!isWithin(cell,_table286)', 'UIApplicationStateActive', '[self stopFade285]'):
-    assert token in function(src, '- (void)settleRow285:(CADisplayLink *)link {')
+    assert token in function(src, '- (void)syncForeground287:(BOOL)tick {')
+assert '[self syncForeground287:YES]' in function(src, '- (void)settleRow285:(CADisplayLink *)link {')
 device = function(src, 'static void homeDevicePress286(')
 for token in ('G_home_device', 'G_global_press', 'HomeSessionCardsKey561', 'wcdSingleRow246(',
               'button.superview!=cell.contentView', 'contactSelectionClip560(button,cell,state)',

@@ -22,8 +22,10 @@ for token in ('static CGRect swipeCardFrame285(', 'candidate.table==table', 'isW
               '[record.settle285 invalidate]', '[_settle285 invalidate]', 'cell,&SwipeCellKey605)!=self',
               'swipeMenuRestore605(current)', 'edge285 swipe=', 'swipeFade285(record,card,NO)'):
     assert token in swipe, token
-assert 'cell.layer.mask=' not in swipe and 'content.layer.mask=' not in swipe
-assert '[record stopFade285]' in swipe.split('static void swipeMenuRestore605(')[1].split('\n}')[0]
+assert not re.search(r'\b(?:cell|content)\.layer\.mask\s*=(?!=)', swipe)
+assert '[record finishFade287]' in swipe.split('static void swipeMenuRestore605(')[1].split('\n}')[0]
+assert '[self stopFade285]' in swipe.split('- (void)finishFade287 {')[1].split('\n}')[0]
+assert '[tail stopFade285]' in swipe.split('static void swipeMenuClearCell606(')[1].split('\n}')[0]
 assert 'swipeMenuClearCell606(cell)' in main
 assert 'if(picker&&!cards){[s.recentFade clear];return;}' in fwd
 assert fwd.index('if(cards)forwardCards212(')<fwd.index('if(picker)forwardFade285(page,s,visibleRecent)')
