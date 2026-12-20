@@ -17,14 +17,14 @@ static unsigned long entryMounts192,entryRepairs192,entryFailures192;
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.275: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.276: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.275. Read preferences once on the main thread.
+// WCDGlass117 0.5.276. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -3532,7 +3532,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.275";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.276";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3540,7 +3540,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.275 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.276 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
     [out appendFormat:@"%@\n%@\n",WCD182FontReport(),WCD183Report()];
@@ -29194,7 +29194,8 @@ static UIView *flutterSearchHost666(UIViewController *page,NSArray<UIView *> *pl
 @property(nonatomic) NSUInteger transitionEpoch;
 @property(nonatomic,weak) UIViewController *settledProfile274;
 @property(nonatomic,weak) UINavigationItem *glyphPending274,*glyphOwner275;
-@property(nonatomic,strong) id glyphLink275;
+@property(nonatomic,weak) UIBarButtonItem *glyphFirst276,*glyphSecond276;
+@property(nonatomic) BOOL glyphBusy276;
 @property(nonatomic) CFTimeInterval glyphUntil275;
 @property(nonatomic) NSUInteger created;
 @property(nonatomic) NSUInteger reused;
@@ -29979,7 +29980,7 @@ static void globalReset544(WCDGlobalGlassBar544 *state){
     [state.popGesture removeTarget:state action:@selector(popStateChanged:)];
     state.popGesture=nil;
     state.transitionItem=nil;
-    if(state.glyphOwner275||state.glyphLink275)profileStop275(state);
+    profileStop275(state);
     state.settledProfile274=nil;
     state.glyphPending274=nil;
     state.prepared264=nil;
@@ -30451,7 +30452,7 @@ static void returnPrepare670(UIViewController *page,BOOL pressed){
     state.transitioning=YES;
     state.coordinator=coordinator;
     state.transitionItem=item;
-    if(state.glyphOwner275||state.glyphLink275)profileStop275(state);
+    profileStop275(state);
     state.settledProfile274=nil;
     state.glyphPending274=nil;
     NSUInteger epoch=++state.transitionEpoch;
@@ -30662,7 +30663,7 @@ static void returnPrepare670(UIViewController *page,BOOL pressed){
         }
         state.decisions=notes;
         if(!transition&&profilePage525(page)){
-            @try{profileForeground273(state,page);}@catch(__unused NSException *exception){}
+            profileQueue274(page,bar,nil);
         }
         state.fingerprint=globalFingerprint544(state,bar,nav);
         state.measured=YES;
@@ -30745,6 +30746,8 @@ static void globalGlassReport544(UIViewController *page,UINavigationBar *bar,NSM
     [out appendFormat:@"profileGlyph274 settled=%lu queued=%lu probes=%lu verified=%lu replaced=%lu changed=%lu gaps=%lu holds=%lu implicit=%lu\n",
         glyphSettled274,glyphQueued274,glyphProbes274,glyphVerified274,glyphReplaced274,
         glyphChanged274,glyphGaps274,glyphHolds274,glyphImplicit274];
+    [out appendFormat:@"profileGlyph276 queued=%lu merged=%lu stale=%lu checked=%lu pairedAgain=%lu\n",
+        glyphQueued274,glyphMerged276,glyphStale276,glyphChecked276,glyphRematch276];
     [out appendFormat:@"profileGlyph275 armed=%lu ticks=%lu blocked=%lu dim=%lu overflow=%lu sampled=%lu grouped=%lu blurPairs=%lu repeated=%lu\n",
         glyphArmed275,glyphTicks275,glyphBlocked275,glyphDim275,glyphOverflow275,
         glyphSampled275,glyphGrouped275,glyphBlurPairs275,glyphRepeated275];
@@ -35484,7 +35487,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.275";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.276";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

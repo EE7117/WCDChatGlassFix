@@ -12,15 +12,15 @@ bind=read('WCDPlusNative252.inc')
 glyph=read('WCDProfileGlyph273.inc')
 motion=read('WCDProfileMotion275.inc')
 refresh=read('WCDProfileRefresh274.inc')
-assert 'WCDGlass117 0.5.275 diagnostic' in main
+assert 'WCDGlass117 0.5.276 diagnostic' in main
 assert 'profileGlyph275 armed=' in main and 'location275 taps=' in read('WCDAttachment249.inc')
 assert 'profileWatch275(state,page)' in read('WCDBarButtons242.inc')
-for token in ['UIUpdateActionPhase.beforeCATransactionCommit','link.requiresContinuousUpdates=NO',
-              'remaining=6','now+.15','live.glyphLink275!=current','live.transitionEpoch!=epoch',
-              'live.nav.topViewController!=owner','live.bar.topItem!=owner.navigationItem',
+for token in ['state.glyphFirst276=pair.firstObject','state.glyphSecond276=pair.lastObject',
+              'CACurrentMediaTime()+.15','live.glyphBusy276=YES','epoch!=live.transitionEpoch',
+              'live.nav.topViewController!=current','live.bar.topItem!=item',
               'NSProcessInfoThermalStateSerious','profileStop275(live)']:
     assert token in refresh,token
-for token in ['layoutIfNeeded','setNeedsLayout','addSubview:', 'CADisplayLink','removeAllAnimations',
+for token in ['UIUpdateLink','beforeCATransactionCommit','glyphLink275','layoutIfNeeded','setNeedsLayout','addSubview:', 'CADisplayLink','removeAllAnimations',
               'setSharesBackground:', 'emptyBackgroundSet513(', 'dispatch_after(', 'snapshotView']:
     assert token not in glyph+refresh+motion,token
 assert 'if(!bit||(bits&bit)' in motion and 'children.count>2' in motion

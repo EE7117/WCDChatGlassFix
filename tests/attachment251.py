@@ -8,7 +8,7 @@ main=(root/'Tweak.m').read_text()
 menu=(root/'WCDAttachment249.inc').read_text()
 prefs=(root/'WCDPlusLayout250.inc').read_text()
 menu+=(root/'WCDPlusNative252.inc').read_text()
-assert 'WCDGlass117 0.5.275 diagnostic' in main
+assert 'WCDGlass117 0.5.276 diagnostic' in main
 assert 'attachmentTouch663' not in main
 assert 'menuWatchSheet251(base,tap);' in main and 'tap.rowRect663=row;' in main
 assert menu.count('plusLocation251(')==1 and 'On176(G_actions_location)' in menu

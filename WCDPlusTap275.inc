@@ -41,13 +41,13 @@ static void plusLocationEvent275(UIWindow *window,UITouch *touch){
     }
     if(!plusShortTap275(touch.timestamp-screen.stamp275,point.x-screen.down275.x,point.y-screen.down275.y))return;
     // No hidden/model writes before the real submenu is verified. The same
-    // fold as dwell starts on release using the selected row as its anchor.
+    // row anchor as dwell is used on release, on a single tap clock.
     WCDPlusHandoff259 *tap=[WCDPlusHandoff259 new];
-    tap.tapRow275=row;tap.awaiting275=YES;
+    tap.tapRow275=row;tap.awaiting275=YES;tap.direct276=YES;
     tap.backs=[NSMapTable weakToWeakObjectsMapTable];
     [tap.backs setObject:page forKey:back];
     tap.motion=[NSHashTable weakObjectsHashTable];
-    tap.arrival274=CACurrentMediaTime();tap.foldEnd=tap.arrival274+plusExitDuration273;
+    tap.arrival274=CACurrentMediaTime();tap.foldEnd=tap.arrival274+plusTapExit276;
     @try{
         if(!plusPlay275(tap,back,back,row,row,tap.arrival274)){[tap finish];return;}
         screen.provisional275=tap;plusTapCount275++;
@@ -59,8 +59,9 @@ static void plusLocationEvent275(UIWindow *window,UITouch *touch){
 // Keep the native position, transform, size, animation and action handlers.
 static void plusFirstFrame275(WCDPlusScreen253 *screen,UIView *content){
     WCDPlusHandoff259 *tap=screen.provisional275;
-    if(!tap.awaiting275||tap.revealPage275||![screen active]||
-       CACurrentMediaTime()-tap.arrival274>.080)return;
+    if(!tap.awaiting275||!tap.direct276||tap.revealPage275||![screen active])return;
+    CFTimeInterval start=plusRevealTime276(tap.arrival274,CACurrentMediaTime());
+    if(!start)return;
     UIView *list=content.superview.superview,*top=list.superview.superview;
     UIView *back=tap.backs.keyEnumerator.nextObject,*page=[tap.backs objectForKey:back];
     if(!page||![list isKindOfClass:UICollectionView.class]||top==page||!top.superview||
@@ -69,8 +70,11 @@ static void plusFirstFrame275(WCDPlusScreen253 *screen,UIView *content){
        [top.layer animationForKey:plusReveal275])return;
     CAKeyframeAnimation *enter=[CAKeyframeAnimation animationWithKeyPath:@"opacity"];
     enter.additive=YES;
-    enter.values=@[@(-1),@(-1),@0];enter.keyTimes=@[@0,@.34,@1];
-    enter.duration=.05;enter.removedOnCompletion=YES;
+    enter.values=@[@(-1),@0];enter.keyTimes=@[@0,@1];
+    enter.beginTime=[top.layer convertTime:start fromLayer:nil];
+    enter.duration=plusTapRise276;
+    enter.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    enter.fillMode=kCAFillModeBackwards;enter.removedOnCompletion=YES;
     [top.layer addAnimation:enter forKey:plusReveal275];
     tap.revealPage275=top;plusReveals275++;
 }

@@ -10,7 +10,10 @@ assert 'deviceLogin260 options=' in (root/'WCDDevice194.inc').read_text()
 assert 'WCDPlusHandoff259 : NSObject <CAAnimationDelegate>' in source
 assert 'fade.delegate=effect;' in source
 assert 'out.delegate=effect;' in source and 'animationDidStop:' in source
-assert 'if(!completed||!NSThread.isMainThread||!self.backs)return;' in source
+assert 'if(!NSThread.isMainThread||!self.backs)return;' in source
+cancel=source.split('if(!completed){',1)[1].split('\n    }',1)[0]
+assert 'self.direct276&&!self.awaiting275&&!self.concealed.count' in cancel
+assert 'animation.duration==plusTapExit276' in cancel and 'return;' in cancel
 assert 'CACurrentMediaTime()<self.foldEnd' in source
 assert 'if(reduced)continue;' in source and '[effect syncBackdrop];' in source
 assert 'effect.foldEnd=now+(reduced?0:plusExitDuration273);' in source

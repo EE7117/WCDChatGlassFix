@@ -7,7 +7,7 @@ root=Path(__file__).resolve().parents[1]
 loc=(root/'WCDPlusLocation259.inc').read_text()
 screen=(root/'WCDPlusScreen253.inc').read_text()
 native=(root/'WCDPlusNative252.inc').read_text()
-assert 'WCDGlass117 0.5.275 diagnostic' in (root/'Tweak.m').read_text()
+assert 'WCDGlass117 0.5.276 diagnostic' in (root/'Tweak.m').read_text()
 assert 'location259 arrows=' in (root/'WCDAttachment249.inc').read_text()
 assert 'screen.locationName=name;' in native
 assert '[UIMenu menuWithTitle:name image:icon identifier:nil options:0 children:@[send,share]]' in native

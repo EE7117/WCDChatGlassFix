@@ -13,7 +13,7 @@ location=(root/'WCDPlusLocation259.inc').read_text()
 screen=(root/'WCDPlusScreen253.inc').read_text()
 flow=(root/'.github/workflows/build.yml').read_text()
 assert '#import "WCDProfileRefresh274.inc"' in main
-assert 'WCDGlass117 0.5.275 diagnostic' in main
+assert 'WCDGlass117 0.5.276 diagnostic' in main
 assert 'profileGlyph274' in main and 'location274 direct=' in (root/'WCDAttachment249.inc').read_text()
 assert 'profileGlyph274' in flow and 'location274 direct=' in flow
 
@@ -30,7 +30,7 @@ assert 'profileQueue274(vc,bar,view)' in main
 assert queue.count('dispatch_async(')==1
 for token in ('host!=items.firstObject.customView&&host!=items.lastObject.customView',
               'epoch!=live.transitionEpoch','live.glyphPending274!=item','live.bar.topItem!=item',
-              'live.nav.topViewController!=current','!host&&!visualBarLayout518',
+              'live.nav.topViewController!=current','live.transitioning||visualBarLayout518||visualFinishing',
               'live.nav.transitionCoordinator.isAnimated','current.transitionCoordinator.isAnimated'):
     assert token in queue,token
 for token in ('removeAllAnimations', 'layoutIfNeeded','snapshotView','dispatch_after','CADisplayLink',

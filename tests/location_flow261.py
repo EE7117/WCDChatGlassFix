@@ -5,7 +5,7 @@ import re, subprocess, sys
 root=Path(__file__).resolve().parents[1]
 s=(root/'WCDPlusLocation259.inc').read_text()
 screen=(root/'WCDPlusScreen253.inc').read_text()
-assert 'WCDGlass117 0.5.275 diagnostic' in (root/'Tweak.m').read_text()
+assert 'WCDGlass117 0.5.276 diagnostic' in (root/'Tweak.m').read_text()
 assert 'location261 folds=' in (root/'WCDAttachment249.inc').read_text()
 assert 'plusAttachTitle261(screen.sourceRow,content,screen.locationName)' in screen
 assert 'screen.matched&&[screen active]' in screen
@@ -22,7 +22,7 @@ assert 'anim.beginTime=[layer convertTime:now fromLayer:nil]' in s
 assert re.findall(r'play:(\w+) layer:(\w+).layer key:(\w+) at:now',s)==[
     ('out','page','plusOut259'),('fade','page','plusExit274')]
 assert 'fade.additive=YES;' in s and 'fade.toValue=@(-1)' in s
-assert 'fade.duration=plusExitDuration273' in s and 'fade.fillMode=kCAFillModeBoth' in s
+assert 'fade.duration=effect.direct276?plusTapExit276:plusExitDuration273' in s and 'fade.fillMode=kCAFillModeBoth' in s
 assert 'back==front||page==front.superview' in s and 'if(back==origin)fade.delegate=effect;' in s
 assert all(k not in s for k in ('plusIn259','plusOpacity259','plusArrival259,@','[front.layer addAnimation:',
                                  'snapshotView','afterScreenUpdates','removeAllAnimations','dispatch_after'))

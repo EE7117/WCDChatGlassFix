@@ -11,6 +11,19 @@ static const CFTimeInterval plusCollapseDuration261=.20;
 // The old list's outer contour can outlive its internal effect and cells.
 // Give the entire outgoing page one deadline from the heading's arrival.
 static const CFTimeInterval plusExitDuration273=.075;
+// Direct taps have a release timestamp. Keep the fold, fade and entrance
+// on that clock, even when UIKit attaches the second list a frame late.
+static const CFTimeInterval plusTapExit276=.055;
+static const CFTimeInterval plusTapFold276=.090;
+static const CFTimeInterval plusTapEnter276=.034;
+static const CFTimeInterval plusTapRise276=.045;
+static double plusRevealTime276(double released,double now){
+    // The tail of the fold crossfades into the title. If UIKit
+    // is late, start at the current point in the curve, never replay it.
+    if(!isfinite(released)||!isfinite(now)||released<=0||now<released||
+       now>=released+plusTapEnter276+plusTapRise276)return 0;
+    return released+plusTapEnter276;
+}
 static double plusStartClock274(double arrival,double observed){
     return isfinite(arrival)&&arrival>0&&arrival<=observed?arrival:observed;
 }
@@ -109,7 +122,7 @@ static CGFloat plusIconCenter261(UIView *row){
 // menu even if the deferred menu provider has since been replaced.
 @interface WCDPlusHandoff259 : NSObject <CAAnimationDelegate>
 @property(nonatomic,weak) UIView *header,*front,*tapRow275,*revealPage275;
-@property(nonatomic) BOOL awaiting275;
+@property(nonatomic) BOOL awaiting275,direct276;
 @property(nonatomic,strong) NSMapTable<UIView *,UIView *> *backs;
 @property(nonatomic,strong) NSHashTable<CALayer *> *motion;
 @property(nonatomic,strong) NSHashTable<UIView *> *concealed;
@@ -154,13 +167,24 @@ static CGFloat plusIconCenter261(UIView *row){
     if(first&&self.concealed.count){
         plusCollapsed260++;
         plusHideMs274=(CACurrentMediaTime()-self.arrival274)*1000;
+        if(self.direct276)plusDirectHideMs276=plusHideMs274;
     }
 }
 - (void)animationDidStop:(CAAnimation *)animation finished:(BOOL)completed{
-    if(!completed||!NSThread.isMainThread||!self.backs)return;
+    if(!NSThread.isMainThread||!self.backs)return;
+    if(!completed){
+        // UIKit can replace the parent animation as it takes ownership of
+        // the submenu. Never restore or conceal an unconfirmed selection.
+        if(self.direct276&&!self.awaiting275&&!self.concealed.count&&
+           animation.duration==plusTapExit276){
+            self.foldEnd=0;plusInterrupted276++;
+            @try{[self syncBackdrop];}@catch(__unused NSException *e){[self finish];}
+        }
+        return;
+    }
     // A Core Animation completion can run just before the local clock
     // reaches the last sample. Do not defer until the 200 ms fold callback.
-    if(animation.duration==plusExitDuration273)plusFadeStops274++;
+    if(animation.duration==(self.direct276?plusTapExit276:plusExitDuration273))plusFadeStops274++;
     self.foldEnd=0;
     @try{[self syncBackdrop];}@catch(__unused NSException *e){[self finish];}
 }
@@ -235,6 +259,12 @@ static BOOL plusPlay275(WCDPlusHandoff259 *effect,UIView *back,UIView *origin,
     UIView *page=back.superview;
     CABasicAnimation *out=plusContract261(page,source,header);
     if(!out)return NO;
+    if(effect.direct276){
+        // By the time the title can show, contract the whole contour into
+        // the selected row. No change to the native dwell curve or anchor.
+        out.duration=plusTapFold276;
+        out.timingFunction=[CAMediaTimingFunction functionWithControlPoints:.20 :.28 :.25 :1];
+    }
     if(back==origin)out.delegate=effect;
     [effect play:out layer:page.layer key:plusOut259 at:now];
 
@@ -242,7 +272,7 @@ static BOOL plusPlay275(WCDPlusHandoff259 *effect,UIView *back,UIView *origin,
     // a full-height glass rectangle under the new submenu.
     CABasicAnimation *fade=[CABasicAnimation animationWithKeyPath:@"opacity"];
     fade.additive=YES;fade.fromValue=@0;fade.toValue=@(-1);
-    fade.duration=plusExitDuration273;
+    fade.duration=effect.direct276?plusTapExit276:plusExitDuration273;
     fade.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
     fade.removedOnCompletion=NO;fade.fillMode=kCAFillModeBoth;
     if(back==origin)fade.delegate=effect;
@@ -256,7 +286,7 @@ static WCDPlusHandoff259 *plusStart259(UIView *source,UIView *header,UIView *fro
        ![header isDescendantOfView:front]||front.hidden||!parents.count||
        UIAccessibilityIsVoiceOverRunning())return nil;
     UIView *origin=nil;
-    BOOL adopting=tap.awaiting275&&tap.tapRow275==source&&parents.count==1&&
+    BOOL adopting=tap.awaiting275&&tap.direct276&&tap.tapRow275==source&&parents.count==1&&
         [tap.backs objectForKey:parents.firstObject]==parents.firstObject.superview&&
         objc_getAssociatedObject(parents.firstObject.superview.layer,&plusMotion261)==tap;
     for(UIView *back in parents){
@@ -279,6 +309,23 @@ static WCDPlusHandoff259 *plusStart259(UIView *source,UIView *header,UIView *fro
         objc_setAssociatedObject(header,&plusLease259,tap,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         plusMatchMs274=(observed-now)*1000;
         plusLeadMs275=(observed-tap.arrival274)*1000;
+        // A stopped animation may have completed while the title was
+        // unverified. Hide now in that case, not at the next batch check.
+        CALayer *old=origin.superview.layer;
+        if(![old animationForKey:plusExit274]||![old animationForKey:plusOut259]){
+            tap.foldEnd=0;plusInterrupted276++;
+        }
+        if(observed>=tap.foldEnd){
+            plusCaught276++;
+            [tap syncBackdrop];
+        }
+        // UIKit may substitute the transient front list. Retain the
+        // verified outgoing page's lease; never replay a late entrance.
+        if(tap.revealPage275==front.superview)plusSynced276++;
+        else if(tap.revealPage275){
+            [tap.revealPage275.layer removeAnimationForKey:plusReveal275];
+            tap.revealPage275=nil;
+        }
         plusAdopted275++;plusTransitionCount259++;plusFolds261++;
         return tap;
     }

@@ -45,13 +45,14 @@ static BOOL profileRange273(double from,double to,double duration,int blur,int a
     return blur?(from>=2&&fabs(to)<.01):(fabs(from)<.05&&fabs(to-1)<.01);
 }
 static BOOL profileMotion273(CABasicAnimation *anim,BOOL blur){
-    if(![anim isKindOfClass:CABasicAnimation.class]||anim.autoreverses||
+    if(![anim isKindOfClass:CABasicAnimation.class]||[anim isKindOfClass:CASpringAnimation.class]||
+       ![anim.keyPath isKindOfClass:NSString.class]||anim.autoreverses||
        anim.repeatCount>0||anim.repeatDuration>0||anim.speed!=1||
        ![anim.fromValue isKindOfClass:NSNumber.class]||anim.byValue)return NO;
     // Missing toValue resolves to the visible model opacity checked below.
     // Never infer a filter endpoint, a relative value or a spring.
     BOOL implicit=!anim.toValue&&!blur&&!anim.additive&&[anim.keyPath isEqualToString:@"opacity"];
-    if([anim isKindOfClass:CASpringAnimation.class]||(!implicit&&![anim.toValue isKindOfClass:NSNumber.class]))return NO;
+    if(!implicit&&![anim.toValue isKindOfClass:NSNumber.class])return NO;
     double from=[anim.fromValue doubleValue],to=implicit?1:[anim.toValue doubleValue];
     if(!profileRange273(from,to,anim.duration,blur,anim.additive))return NO;
     if(blur)return [anim.keyPath hasPrefix:@"filters."]&&[anim.keyPath hasSuffix:@".inputRadius"]&&
@@ -124,12 +125,27 @@ static void profileBridge274(UIImageView *a,UIImageView *b,id left,id right){
         [b.layer removeAnimationForKey:glyphHoldKey274];
     }
 }
+static BOOL profileRenewal276(WCDGlobalGlassBar544 *state,UINavigationItem *owner){
+    if(!owner||state.glyphOwner275!=owner||CACurrentMediaTime()>=state.glyphUntil275)return NO;
+    NSArray<UIBarButtonItem *> *pair=owner.rightBarButtonItems;
+    return pair.count==2&&state.glyphFirst276==pair.firstObject&&state.glyphSecond276==pair.lastObject;
+}
+// Animation keys have no stable ordering. A local extra key on one side
+// must not mask the matching pair on a different foreground ancestor.
+static BOOL profileTwin276(unsigned kind,unsigned depth,double duration,double start,
+                           unsigned otherKind,unsigned otherDepth,double otherDuration,double otherStart){
+    return (kind&WCDAlpha275)&&kind==otherKind&&depth==otherDepth&&
+        profilePaired273(duration,otherDuration,start,otherStart);
+}
+static BOOL profileMatch276(WCDGlyphMotion273 *a,WCDGlyphMotion273 *b){
+    return a&&b&&profileTwin276(a.kind,a.depth,a.duration,a.begin,b.kind,b.depth,b.duration,b.begin);
+}
 static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *page){
     glyphProbes274++;
     if(!profileIdle273(state,page)||visualBarLayout518)return;
     UINavigationItem *owner=page.navigationItem;
     NSArray<UIBarButtonItem *> *items=owner.rightBarButtonItems;
-    if(profileFlags268(items)!=0)return;
+    if(items.count!=2||profileFlags268(items)!=0)return;
     UIView *plate=nil;
     UIImageView *icons[2]={nil,nil};
     id previous[2]={nil,nil};
@@ -183,7 +199,7 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
         profileBridge274(icons[0],icons[1],previous[0],previous[1]);
     // A pure paired blur-in can replace a fade when the model is already
     // opaque. Limit that case to a confirmed repeat on the same page.
-    BOOL renewal=state.glyphOwner275==owner&&CACurrentMediaTime()<state.glyphUntil275;
+    BOOL renewal=profileRenewal276(state,owner);
     if(!fades[0].layer||!fades[1].layer){
         if(renewal&&!fades[0]&&!fades[1]&&blurs[0]&&blurs[1]&&blurs[0].depth==blurs[1].depth&&
            profilePaired273(blurs[0].duration,blurs[1].duration,blurs[0].begin,blurs[1].begin)){
@@ -191,6 +207,24 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
             glyphBlurPairs275++;
         }
         return;
+    }
+    if(renewal&&!profileMatch276(fades[0],fades[1])){
+        // Include the original candidates in the exchange. No more than
+        // five candidates per side; unmatched animations stay in place.
+        BOOL found=NO;
+        for(NSUInteger x=0;x<=extra[0].count&&!found;x++){
+            WCDGlyphMotion273 *a=x?extra[0][x-1]:fades[0];
+            for(NSUInteger y=0;y<=extra[1].count;y++){
+                WCDGlyphMotion273 *b=y?extra[1][y-1]:fades[1];
+                if(!profileMatch276(a,b))continue;
+                if(x)extra[0][x-1]=fades[0];
+                if(y)extra[1][y-1]=fades[1];
+                fades[0]=a;fades[1]=b;
+                found=YES;glyphRematch276++;
+                break;
+            }
+        }
+        if(!found)return;
     }
     if(fades[0].kind!=fades[1].kind||fades[0].depth!=fades[1].depth)return;
     if(!profilePaired273(fades[0].duration,fades[1].duration,fades[0].begin,fades[1].begin))return;
