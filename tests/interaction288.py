@@ -48,9 +48,10 @@ require(src, 'titleBacking288(self.bounds,radius,self.titleAnchor288)', 'glass.t
 assert src.count('titleBacking288((CGRect){CGPointZero,frame.size},height/2,title)') == 2
 require(feed, 'i==1?titleBacking288(bounds,frame.size.height/2,canvas):nil', 'feedChrome205(view,map',
         'wcgSearchStyleSurface573(bounds,frame.size.height/2,NULL)')
-require(title, 'weakToWeakObjectsMapTable', 'nativeSurface246(frame,radius)', 'anchor.window!=window',
+require(title, 'weakToWeakObjectsMapTable', 'nativeHost246(bounds,radius)', 'anchor.window!=window',
         'UITouchPhaseBegan','UITouchPhaseEnded','UITouchPhaseCancelled', 'v.tracking!=touch',
-        'candidate.renderer.highlighted=YES', 'v.renderer.highlighted=inside', '[v reset246]',
+        'candidate.tracking=touch', 'candidate.inside=YES', 'v.inside=inside', 'v.tracking=nil',
+        'if(!v.direct)[v press289:inside animated:YES]', 'titleRelease289(ending',
         'p.hidden||p.alpha<.02', 'if(!touch.view||nativeTracking246)return')
 hook = body(src, 'static void messageInstallMediaTouch615(void){')
 assert hook.index('prior)(window,sel,event);', hook.index('plusTouch252(window,touch)')) < hook.index('titleAfterEvent288(window,touch)')

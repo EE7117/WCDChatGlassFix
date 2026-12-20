@@ -32,17 +32,19 @@ jobs:
             -framework CoreText \
             -framework UniformTypeIdentifiers \
             -Wl,-install_name,@rpath/WCDChatGlassFix.dylib \
-            Tweak.m -o dist/WCDGlass117-0.5.288.dylib
-          file dist/WCDGlass117-0.5.288.dylib
+            Tweak.m -o dist/WCDGlass117-0.5.289.dylib
+          file dist/WCDGlass117-0.5.289.dylib
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          xcrun lipo dist/WCDGlass117-0.5.288.dylib -verify_arch arm64
-          strings dist/WCDGlass117-0.5.288.dylib > dist/strings.txt
-          grep -F 'WCDGlass117 0.5.288 diagnostic' dist/strings.txt
+          xcrun lipo dist/WCDGlass117-0.5.289.dylib -verify_arch arm64
+          strings dist/WCDGlass117-0.5.289.dylib > dist/strings.txt
+          grep -F 'WCDGlass117 0.5.289 diagnostic' dist/strings.txt
           grep -F 'edge285 swipe=' dist/strings.txt
           grep -F 'swipe286 probes=' dist/strings.txt
           grep -F 'swipe287 writes=' dist/strings.txt
           grep -F 'swipe288 returns=' dist/strings.txt
           grep -F 'title288 mounted=' dist/strings.txt
+          grep -F 'title289 direct=' dist/strings.txt
+          grep -F 'swipe289 fixed=' dist/strings.txt
           grep -F 'devicePress286 clipped=' dist/strings.txt
           grep -F 'fold285 button=' dist/strings.txt
           grep -F 'location274 direct=' dist/strings.txt
@@ -66,13 +68,13 @@ jobs:
             exit 1
           fi
           versions="$(grep -Eo 'WCDGlass117 [0-9]+\.[0-9]+\.[0-9]+ diagnostic' dist/strings.txt)"
-          test "$versions" = 'WCDGlass117 0.5.288 diagnostic'
+          test "$versions" = 'WCDGlass117 0.5.289 diagnostic'
           rm dist/strings.txt
-          shasum -a 256 dist/WCDGlass117-0.5.288.dylib
+          shasum -a 256 dist/WCDGlass117-0.5.289.dylib
       - name: Upload dylib
         uses: actions/upload-artifact@v4
         with:
-          name: WCDGlass117-0.5.288-${{ github.run_id }}-${{ github.run_attempt }}
-          path: dist/WCDGlass117-0.5.288.dylib
+          name: WCDGlass117-0.5.289-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/WCDGlass117-0.5.289.dylib
           if-no-files-found: error
           retention-days: 14

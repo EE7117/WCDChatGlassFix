@@ -17,14 +17,14 @@ static unsigned long entryMounts192,entryRepairs192,entryFailures192;
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.288: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.289: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.288. Read preferences once on the main thread.
+// WCDGlass117 0.5.289. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -975,7 +975,34 @@ static UIControl *globalForeground544(UIView *host);
 }
 - (void)layoutSubviews {
     [super layoutSubviews];if(self.backend&&!CGRectEqualToRect(self.backend.frame,self.bounds))self.backend.frame=self.bounds;
-    if(!CGRectEqualToRect(self.contentView.frame,self.bounds))self.contentView.frame=self.bounds;
+    if(self.contentView.superview==self&&!CGRectEqualToRect(self.contentView.frame,self.bounds))self.contentView.frame=self.bounds;
+}
+@end
+// Only the plugin's own text copies enter the live effect. Keep all
+// transition geometry on the original outer shell, including parked titles.
+@interface WCDTextGlass289 : WCGGlassSurface
+- (void)syncMaterial289;
+@end
+@implementation WCDTextGlass289
+- (void)syncMaterial289 {
+    WCDTitleSurface289 *surface=[self.backend isKindOfClass:WCDTitleSurface289.class]?(id)self.backend:nil;
+    UIView *parent=surface?surface.material.contentView:self;
+    if(self.contentView.superview!=parent){
+        self.contentView.autoresizingMask=surface?UIViewAutoresizingNone:UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        [parent addSubview:self.contentView];
+        surface.ink=self.contentView;
+        [surface applyGeometry289];
+    }
+    BOOL enabled=surface.interactiveMaterial&&self.titleAnchor288.superview==self.superview&&
+        [self.titleAnchor288 isKindOfClass:UILabel.class]&&!self.titleAnchor288.userInteractionEnabled;
+    if(self.userInteractionEnabled!=enabled)self.userInteractionEnabled=enabled;
+    if(surface.userInteractionEnabled!=enabled)surface.userInteractionEnabled=enabled;
+}
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    CGRect b=self.bounds;
+    if(![super pointInside:point withEvent:event]||!title176()||!On176(G_master)||
+       !titleInside288(b.size.width,b.size.height,point.x-b.origin.x,point.y-b.origin.y))return NO;
+    return titleDirectHost289(self.superview,self.titleAnchor288,self);
 }
 @end
 static WCGGlassSurface *newGlass(NSInteger tag,CGRect frame,CGFloat radius) {
@@ -1057,20 +1084,21 @@ static BOOL renderTitle(UIView *root,id owner,const void *glassKey,const void *s
     if(!goodRect(rect))return NO;
     WCGGlassSurface *glass=objc_getAssociatedObject(owner,glassKey);
     if(!glass){
-        glass=[[WCGGlassSurface alloc] initWithFrame:rect];
+        glass=[[WCDTextGlass289 alloc] initWithFrame:rect];
         glass.tag=GlassTag;glass.titleAnchor288=labels.firstObject;
         if(![glass configureRadius:h/2])return NO;
         objc_setAssociatedObject(owner,glassKey,glass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }else if(glass.titleAnchor288!=labels.firstObject){
         if(titleTracking288==glass.backend)titleReset288();
         glass.titleAnchor288=labels.firstObject;
-        if([glass.backend isKindOfClass:WCDNativeSurface246.class])
-            [titleAnchors288 setObject:labels.firstObject forKey:(WCDNativeSurface246 *)glass.backend];
+        if([glass.backend isKindOfClass:WCDTitleSurface289.class])
+            [titleAnchors288 setObject:labels.firstObject forKey:(WCDTitleSurface289 *)glass.backend];
     }
     if(glass.superview!=root)[root addSubview:glass];
     keepAboveOriginal(root,glass);
     if(!CGRectEqualToRect(glass.frame,rect))glass.frame=rect;
     if(fabs(glass.appliedRadius-h/2)>.25)applyRadiusConfig(glass,h/2);
+    if([glass isKindOfClass:WCDTextGlass289.class])[(WCDTextGlass289 *)glass syncMaterial289];
     NSMutableArray<UILabel *> *copies=[NSMutableArray array];for(UIView *v in glass.contentView.subviews)if([v isKindOfClass:UILabel.class])[copies addObject:(UILabel *)v];
     while(copies.count<labels.count){UILabel *l=[UILabel new];l.userInteractionEnabled=NO;l.isAccessibilityElement=NO;[glass.contentView addSubview:l];[copies addObject:l];}
     while(copies.count>labels.count){[copies.lastObject removeFromSuperview];[copies removeLastObject];}
@@ -3550,7 +3578,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.288";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.289";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3558,7 +3586,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.288 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.289 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
     [out appendFormat:@"%@\n%@\n",WCD182FontReport(),WCD183Report()];
@@ -3575,6 +3603,9 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"title288 mounted=%lu down=%lu out=%lu back=%lu ended=%lu active=%d\n",
         (unsigned long)titleMounts288,(unsigned long)titleDown288,(unsigned long)titleOut288,
         (unsigned long)titleBack288,(unsigned long)titleEnd288,titleTracking288.tracking!=nil];
+    [out appendFormat:@"title289 direct=%lu bridge=%lu outsideHost=%lu unavailable=%lu\n",
+        (unsigned long)titleDirect289,(unsigned long)titleBridge289,(unsigned long)titleMiss289,
+        (unsigned long)titleUnavailable289];
     [out appendFormat:@"settings176 master=%d top=%d chat=%d palette=%d%d%d%d generation=%lu\n",On176(G_master),On176(G_global_top),On176(G_bubble),!!palette176[0],!!palette176[1],!!palette176[2],!!palette176[3],(unsigned long)revision176];
     [out appendFormat:@"edgeBack657 began=%lu left=%lu right=%lu cancelled=%lu\n",
         (unsigned long)edgeStarts657,(unsigned long)edgeLeft657,(unsigned long)edgeRight657,(unsigned long)edgeCancels657];
@@ -4564,7 +4595,7 @@ static void foldApply(UINavigationBar *bar,UIViewController *vc,NSArray<UIView *
     if(!title176())removeGlass(bar);else if(label){
         BOOL had=objc_getAssociatedObject(bar,&GlassKey)!=nil;CGFloat y=rowCenter(bar,views,NO),width=MIN(bar.bounds.size.width*.55,MAX(38,textSize(label).width+28));
         if(!had&&width>=38){UIView *backend=titleBacking288(CGRectMake(0,0,width,38),19,label)?:wcgSearchStyleSurface573(CGRectMake(0,0,width,38),19,NULL);
-            if(backend){WCGGlassSurface *g=[[WCGGlassSurface alloc]initWithFrame:CGRectMake(CGRectGetMidX(bar.bounds)-width/2,y-19,width,38)];g.tag=GlassTag;g.titleAnchor288=label;g.backend=backend;g.appliedRadius=19;backend.frame=g.bounds;backend.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;[g insertSubview:backend atIndex:0];objc_setAssociatedObject(bar,&GlassKey,g,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}}
+            if(backend){WCGGlassSurface *g=[[WCDTextGlass289 alloc]initWithFrame:CGRectMake(CGRectGetMidX(bar.bounds)-width/2,y-19,width,38)];g.tag=GlassTag;g.titleAnchor288=label;g.backend=backend;g.appliedRadius=19;backend.frame=g.bounds;backend.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;[g insertSubview:backend atIndex:0];objc_setAssociatedObject(bar,&GlassKey,g,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}}
         if(objc_getAssociatedObject(bar,&GlassKey)&&renderTitle(bar,bar,&GlassKey,&TitleSourcesKey,@[label],CGRectGetMidX(bar.bounds),y,bar.bounds.size.width*.55,NO)&&!had)foldTitleMounts++;
     }
     foldBackWithNodes(bar,vc,views);
@@ -25920,7 +25951,7 @@ static BOOL libraryTitle641(UIViewController *page,UINavigationBar *bar){
         NSUInteger budget=48;
         if(cardExistingGlass(title,0,&budget))return YES;
         glass=titleBacking288(f,20,title)?:contactCardsNewGlass531(f,20);
-        if([glass isKindOfClass:WCDNativeSurface246.class])glass.tag=CardTag;
+        if([glass isKindOfClass:WCDTitleSurface289.class])glass.tag=CardTag;
         if(!glass)return YES;
         [title insertSubview:glass atIndex:0];
         objc_setAssociatedObject(page,&SettingsTitleGlassKey529,glass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -31959,6 +31990,7 @@ static void contactSelectionInstall560(void){
     }
 }
 #import "WCDCardFade285.inc"
+#import "WCDSwipeViewport289.inc"
 
 static char SwipeMenuKey605,SwipeCellKey605,SwipeCellHostsKey606;
 static NSUInteger swipeMenuMounts605,swipeMenuRestores605;
@@ -32006,6 +32038,8 @@ static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling);
 @property(nonatomic,weak) CAGradientLayer *gradientLayer;
 @property(nonatomic,strong) NSArray *gradientColors;
 @property(nonatomic,strong) WCDCardFade285 *fade285;
+@property(nonatomic,strong) WCDSwipeViewport289 *viewport289;
+@property(nonatomic) BOOL canFix289;
 @property(nonatomic,strong) CALayer *paintMask606;
 @property(nonatomic,strong) CALayer *nativeMask606;
 @property(nonatomic) BOOL retired606;
@@ -32049,6 +32083,7 @@ static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling);
     if(_motionKey287)[_fade285.mask removeAnimationForKey:SwipeCounter287];
     _motionKey287=nil;
     [_fade285 clear];
+    [_viewport289 clear];_viewport289=nil;
     if(objc_getAssociatedObject(_cell,&SwipeTail287)==self)
         objc_setAssociatedObject(_cell,&SwipeTail287,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -32057,7 +32092,7 @@ static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling);
 - (void)finishFade287 {
     UITableViewCell *cell=_cell;
     if(_closingUntil287&&On176(G_home_slide))return;
-    if(_retired606||!cell.window||!_fade285.owner||!On176(G_home_slide)||
+    if(_retired606||!cell.window||(!_fade285.owner&&!_viewport289.owner)||!On176(G_home_slide)||
        objc_getAssociatedObject(cell,&SwipeCellKey605)!=self||!isWithin(cell,_table286)){
         [self stopFade285];return;
     }
@@ -32216,6 +32251,12 @@ static void swipeAnimation287(CALayer *layer,CABasicAnimation *source,NSString *
     if(!record||record.foreground287!=layer||record.retired606||!key.length)return;
     BOOL point=[source.keyPath isEqualToString:@"position"];
     if(!point&&![source.keyPath isEqualToString:@"position.x"])return;
+    if(record.viewport289.owner){
+        record.viewport289.quiet=0;
+        record.until285=CACurrentMediaTime()+.70;
+        [record armFade286];
+        return;
+    }
     CALayer *mask=record.fade285.mask;
     if(!mask||layer.mask!=mask||source.duration<=0||source.duration>.7||
        source.autoreverses||source.repeatCount>0||source.repeatDuration>0||source.speed<=0)return;
@@ -32268,6 +32309,71 @@ static void swipeAnimation287(CALayer *layer,CABasicAnimation *source,NSString *
     }@catch(__unused NSException *exception){swipeFallback287++;}
 }
 
+// Prefer the same fixed-coordinate clipping principle as recent forwarding.
+// The shared list glass must be external, the action strip must be well
+// beyond the feather and a third party's mask must never be overwritten.
+static BOOL swipeFixed289(WCGSwipeMenu605 *record,UIView *content,CGRect card,CGFloat model,CFTimeInterval now){
+    UITableViewCell *cell=record.cell;
+    WCDSwipeViewport289 *view=record.viewport289;
+    CALayer *owner=cell.layer;
+    if(!record.canFix289||!record.surface286||isWithin(record.surface286,cell)||
+       !CATransform3DIsIdentity(owner.transform)||(owner.mask&&owner.mask!=view.mask)||
+       (content.layer.mask&&content.layer.mask!=record.fade285.mask))return NO;
+    CGRect row=cell.bounds;
+    BOOL top=NO,bottom=NO;
+    CGRect band=swipeViewportBand289(row,card,&top,&bottom);
+    if(!goodRect(band))return NO;
+    CACornerMask corners=(top?kCALayerMinXMinYCorner:0)|(bottom?kCALayerMinXMaxYCorner:0);
+    CGFloat radius=corners?MAX(0,[objc_getAssociatedObject(record.surface286,&ContactSelectionRadius560) doubleValue]-1.5):0;
+    if(!view){
+        if(record.motionKey287)[record.fade285.mask removeAnimationForKey:SwipeCounter287];
+        record.motionKey287=nil;record.returnUntil288=0;
+        [record.fade285 clear];
+        view=[WCDSwipeViewport289 new];record.viewport289=view;
+        view.feather=swipeFeather289(model,0,0);
+        view.lastTick=now;
+    }
+    if(model>.25){
+        if(view.returning)fixedInterrupts289++;
+        view.returning=NO;view.quiet=0;
+    }else if(fabs(model)<=.25&&record.travel288>.25&&!view.returning){
+        view.returning=YES;swipeReturns288++;
+    }
+    if(record.displayTick288){
+        fixedTicks289++;
+        CALayer *shown=content.layer.presentationLayer;
+        CGRect live=shown?shown.frame:CGRectZero;
+        CGFloat actual=goodRect(live)?CGRectGetMinX(row)-CGRectGetMinX(live):NAN;
+        BOOL animating=[content.layer animationForKey:@"position"]||
+            [content.layer animationForKey:@"position.x"]||[content.layer animationForKey:@"transform"];
+        CGFloat offset=isfinite(actual)?actual:MAX(model,record.travel288);
+        view.feather=swipeFeather289(offset,view.feather,now-view.lastTick);
+        view.lastTick=now;
+        if(view.returning)swipeSamples288++;
+        unsigned quiet=view.quiet;
+        BOOL rest=swipeQuiet289(model,actual,animating,view.feather,&quiet);
+        view.quiet=quiet;
+        BOOL idle=now>=record.idleUntil286;
+        if((rest&&idle)||(now>=record.until285&&model<=.25)){
+            if(rest){fixedRest289++;if(view.returning)swipeSettled288++;}
+            if(record.closingUntil287){[record stopFade285];return YES;}
+            // An idle strip may be reused without another menu layout. Keep
+            // its position observer, never a display link or a mask at rest.
+            [view clear];record.viewport289=nil;record.travel288=0;
+            [record.settle285 invalidate];record.settle285=nil;
+            return YES;
+        }
+        if(model>.25&&idle&&!record.closingUntil287&&
+           ((!animating&&isfinite(actual)&&fabs(model-actual)<=.25&&
+             fabs(view.feather-swipeFeather289(model,0,0))<.01)||now>=record.until285)){
+            [record.settle285 invalidate];record.settle285=nil;
+        }
+        record.travel288=MAX(0,offset);
+    }else if(model>.25)record.travel288=model;
+    [view install:owner row:row band:band radius:radius corners:corners];
+    return YES;
+}
+
 static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling){
     UITableViewCell *cell=record.cell;
     // Some cells expose a nested content view. Clip the moving direct child,
@@ -32299,6 +32405,7 @@ static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling){
             [record.fade285.mask removeAnimationForKey:SwipeCounter287];
             record.motionKey287=nil;
             record.returnUntil288=0;record.travel288=0;
+            [record.viewport289 clear];record.viewport289=nil;
             [record.fade285 clear];
         }
         [record bindForeground287:content.layer];
@@ -32309,6 +32416,10 @@ static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling){
         record.lastModel286=model;
         record.idleUntil286=now+.12;
         record.until285=now+.65;
+    }
+    if(swipeFixed289(record,content,card,model,now))return;
+    if(record.viewport289){
+        [record.viewport289 clear];record.viewport289=nil;
     }
     BOOL returning=fabs(model)<=.25;
     if(!returning)record.returnUntil288=0;
@@ -32499,6 +32610,15 @@ static void swipeMenuSync605(UIView *host){
         WCGSwipeMenu605 *priorRow=tail?:objc_getAssociatedObject(cell,&SwipeCellKey605);
         CGFloat carry=priorRow!=record&&priorRow.table286==table&&priorRow.foreground287==cell.contentView.layer&&
             priorRow.fade285.owner==priorRow.foreground287?priorRow.travel288:0;
+        WCDSwipeViewport289 *handoff=nil;
+        if(!record&&priorRow.table286==table&&priorRow.cell==cell&&priorRow.viewport289.owner==cell.layer&&
+           cell.layer.mask==priorRow.viewport289.mask&&priorRow.foreground287==cell.contentView.layer){
+            handoff=priorRow.viewport289;
+            priorRow.viewport289=nil;
+            carry=priorRow.travel288;
+            handoff.quiet=0;
+            fixedTransfers289++;
+        }
         if(tail&&tail!=record)[tail stopFade285];
         if(!record){
             WCGSwipeMenu605 *outgoing=objc_getAssociatedObject(cell,&SwipeCellKey605);
@@ -32512,6 +32632,7 @@ static void swipeMenuSync605(UIView *host){
             record.host=host;
             record.cell=cell;
             record.travel288=carry;
+            record.viewport289=handoff;
             record.paintMask606=[CALayer layer];
             // Mask the separate native paint strip, not its alpha or hit area.
             // A zero-alpha mask also covers replacement buttons and layer paint.
@@ -32547,6 +32668,8 @@ static void swipeMenuSync605(UIView *host){
         if(inset<0||inset>24)inset=0; // Only the action bar uses the right inset limit.
         CGRect frame=swipeBarFrame605(anchor,gradientLayer!=nil,host.bounds.size.width-inset);
         if(!goodRect(frame)||frame.size.height<24||frame.size.width<36){[record finishFade287];return;}
+        CGRect action=[carrier convertRect:frame toView:cell];
+        record.canFix289=goodRect(card)&&goodRect(action)&&CGRectGetMinX(action)>CGRectGetMinX(card)+48;
         swipeFade285(record,card,NO);
         if(!record.glass){
             BOOL flat=flatListMaterials592()||UIAccessibilityIsReduceTransparencyEnabled();
@@ -32606,7 +32729,8 @@ static void swipeMenuReport606(NSMutableString *out){
     WCGSwipeMenu605 *record=visibleSwipeMenu605;
     [out appendFormat:@"edge285 swipe=%lu recent=%lu released=%lu occupied=%lu active=%d\n",
         (unsigned long)swipeFades285,(unsigned long)forwardFades285,(unsigned long)fadeReleases285,
-        (unsigned long)fadeConflicts285,record.fade285.owner.mask==record.fade285.mask&&record.fade285.mask!=nil];
+        (unsigned long)fadeConflicts285,(record.fade285.owner.mask==record.fade285.mask&&record.fade285.mask!=nil)||
+        (record.viewport289.owner.mask==record.viewport289.mask&&record.viewport289.mask!=nil)];
     [out appendFormat:@"swipe286 probes=%lu noCard=%lu noContent=%lu starts=%lu movingFrames=%lu wakes=%lu tracking=%d\n",
         (unsigned long)swipeProbes286,(unsigned long)swipeNoCard286,(unsigned long)swipeNoContent286,
         (unsigned long)swipeStarts286,(unsigned long)swipeMoved286,(unsigned long)swipeWakes286,record.settle285!=nil];
@@ -32614,6 +32738,9 @@ static void swipeMenuReport606(NSMutableString *out){
         (unsigned long)swipeWrites287,(unsigned long)swipePairs287,(unsigned long)swipeTails287,(unsigned long)swipeFallback287];
     [out appendFormat:@"swipe288 returns=%lu samples=%lu settled=%lu\n",
         (unsigned long)swipeReturns288,(unsigned long)swipeSamples288,(unsigned long)swipeSettled288];
+    [out appendFormat:@"swipe289 fixed=%lu handoff=%lu rest=%lu ticks=%lu reverse=%lu\n",
+        (unsigned long)fixedMounts289,(unsigned long)fixedTransfers289,(unsigned long)fixedRest289,
+        (unsigned long)fixedTicks289,(unsigned long)fixedInterrupts289];
     [out appendFormat:@"swipeMenu606 row=%@ actions=%lu paintMasked=%d gradientCarrier=%d mounts=%lu restores=%lu\n",
         NSStringFromClass(record.cell.class)?:@"-",(unsigned long)record.options.count,
         record.paintMask606&&record.host.layer.mask==record.paintMask606,record.gradientLayer!=nil,
@@ -35975,7 +36102,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.288";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.289";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

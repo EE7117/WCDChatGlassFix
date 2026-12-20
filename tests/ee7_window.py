@@ -150,7 +150,7 @@ assert 'WCDChatGlassFix.Settings.176' in main and 'WCDChatGlassFix.DiagnosticHid
 assert 'WCDChatGlassFix.DiagnosticPosition' in main
 assert 'MWEnabled179||self.busy||self.mode!=MWFull' in src
 assert 'if(!MWEnabled179||!s.startQueued||s.launchToken!=token)return;' in src
-assert 'WCDGlass117 0.5.288 diagnostic' in main
+assert 'WCDGlass117 0.5.289 diagnostic' in main
 stop=src.split('static void MWSetEnabled179(BOOL enabled){', 1)[1]
 assert 'session.launchToken++;session.startQueued=NO' in stop
 assert '[session.entry removeFromSuperview]' in stop
