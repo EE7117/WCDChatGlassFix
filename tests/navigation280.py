@@ -15,14 +15,14 @@ profile=read('WCDProfileGlyph273.inc')
 bridge=read('WCDProfileVisibility279.inc')
 queue=read('WCDProfileRefresh274.inc')
 flow=read('.github/workflows/build.yml')
-for marker in ('WCDGlass117 0.5.280 diagnostic','home280 primed=', 'profileGlyph280 early='):
+for marker in ('WCDGlass117 0.5.281 diagnostic','home280 primed=', 'profileGlyph280 early='):
     assert marker in src and marker in flow
 for token in ('record.returnOwner280==owner','record.returnPlate280==plate',
               'record.returnBacking280==backing','pass!=record.returnPass280','backing.presentationLayer',
               'unsigned budget=16','depth>=3','homePlusLayerVisible(button,root)','wcdProof280(good,'):
     assert token in home,token
-for token in ('if(returning&&!independent&&!retained&&!group&&!r.glass.hidden',
-              'state.plusPass280++;homePlusSync(h,page,state);','if(nativeDraws&&!ready)',
+for token in ('if(returning&&!independent&&!retained&&!group&&',
+              'state.plusPass280++;homePlusSync(h,page,state);','wcdYield281(nativeDraws&&!emptyBackgroundGet513(standalone),painted,aligned,ready,r.glass.hidden)',
               'homePlusScheduleChecks(host,vc,s)','profileBoundary280(current,shown);'):
     assert token in src,token
 bar=src.split('static void barLayout(UINavigationBar *self, SEL cmd) {')[1].split('\n}',1)[0]

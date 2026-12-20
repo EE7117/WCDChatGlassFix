@@ -38,6 +38,7 @@ static void profileQueue274(UIViewController *page,UINavigationBar *bar,UIView *
            live.nav.transitionCoordinator.isAnimated||current.transitionCoordinator.isAnimated){
             glyphStale276++;return;
         }
+        @try{profileArtwork281(live,current);}@catch(__unused NSException *e){}
         live.glyphBusy276=YES;
         @try{
             glyphChecked276++;

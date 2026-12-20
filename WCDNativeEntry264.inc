@@ -112,6 +112,7 @@ static BOOL blocked265(WCDGlobalBacking544 proof,UIViewController *page,UIView *
     return proof.legacy!=1||!backup||backup.superview!=host||backup.hidden;
 }
 #import "WCDProfileSplit268.inc"
+#import "WCDOwnedButtons281.inc"
 // Check the whole side before any write. A peer already in its target
 // state is valid and does not need a restoration token.
 static BOOL entryCandidate264(WCDGlobalGlassBar544 *state,UIViewController *page,
@@ -267,6 +268,7 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
                 if(boundary)state.first265++;
                 state.measured=NO;
             }
+            if(split||tab)bindButtons281(state,page,items,split);
         }
     }@catch(__unused NSException *exception){state.measured=NO;}
     @finally{[CATransaction commit];state.priming666=NO;}

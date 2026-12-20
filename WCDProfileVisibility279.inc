@@ -51,13 +51,23 @@ static BOOL profileDrop279(int renewed,double age,int hiddenA,int hiddenB,double
     if(hiddenA)return alphaA>=.99&&alphaB>=.99;
     return alphaA<=.10&&alphaB<=.10&&fabs(alphaA-alphaB)<=.02;
 }
+static int profileCarrier281(CALayer *layer){
+    if(!layer||layer.hidden)return 0;
+    if(layer.opacity<=.10)return 1;
+    CALayer *live=layer.presentationLayer;
+    if(!live||live.hidden||!live.superlayer||live.superlayer.hidden||live.superlayer.opacity<.99||
+       [layer animationForKey:glyphVisibilityKey279])return 0;
+    return wcdCarrier281(layer.opacity,live.opacity);
+}
 static void profileKeepPair279(WCDGlobalGlassBar544 *state,UIViewController *page,
-                               UIImageView *a,UIImageView *b,CALayer *left,CALayer *right,unsigned depth){
+                               UIImageView *a,UIImageView *b,CALayer *left,CALayer *right,unsigned depth,BOOL presented){
     glyphPaired279++;glyphDepth279=depth;
     CFTimeInterval now=CACurrentMediaTime();
     double age=state.settledProfile274==page&&state.glyphSettledAt279>0?now-state.glyphSettledAt279:-1;
-    if(!profileDrop279(profileRenewal276(state,page.navigationItem),age,
-                       left.hidden,right.hidden,left.opacity,right.opacity)||
+    CALayer *x=presented?left.presentationLayer:left,*y=presented?right.presentationLayer:right;
+    if(!x||!y||(presented&&(profileCarrier281(left)!=2||profileCarrier281(right)!=2))||
+       !profileDrop279(profileRenewal276(state,page.navigationItem),age,
+                       x.hidden,y.hidden,x.opacity,y.opacity)||
        !a||!b||a==b||a.window!=state.bar.window||b.window!=a.window||
        a.isAnimating||b.isAnimating||a.highlighted||b.highlighted||
        (!a.image&&!a.layer.contents)||(!b.image&&!b.layer.contents)||
@@ -88,5 +98,6 @@ static void profileKeepPair279(WCDGlobalGlassBar544 *state,UIViewController *pag
     hold.beginTime=[right convertTime:now fromLayer:nil];
     [right addAnimation:hold forKey:glyphVisibilityKey279];
     glyphBridged279++;
+    if(presented)liveGlyph281++;
     if(hidden)glyphHidden279++;
 }

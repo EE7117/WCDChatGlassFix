@@ -148,6 +148,7 @@ static void profileInspect280(WCDGlobalGlassBar544 *state,UIViewController *page
     NSArray<UIBarButtonItem *> *items=owner.rightBarButtonItems;
     if(items.count!=2||profileFlags268(items)!=0){profileRelease279(state);return;}
     CALayer *dim[2]={nil,nil};
+    BOOL presented[2]={NO,NO};
     unsigned depths[2]={0,0};
     BOOL multiple=NO;
     UIView *plate=nil;
@@ -180,8 +181,15 @@ static void profileInspect280(WCDGlobalGlassBar544 *state,UIViewController *page
         icons[i]=(UIImageView *)icon;
         CALayer *layer=(icon?:control).layer;
         for(unsigned depth=0;layer&&layer!=plate.layer&&depth<8;depth++,layer=layer.superlayer){
-            if(layer.hidden||layer.opacity<.99){
+            // UIKit may restore the model in the same turn as the drop.
+            // Only the verified foreground immediately inside its own
+            // independent platter can provide presentation-only evidence.
+            BOOL live=depth==6&&layer.superlayer==plate.layer&&icon&&!layer.hidden&&
+                [NSStringFromClass([layer.delegate class]) isEqualToString:@"SwiftUI._UIInheritedView"]&&
+                profileCarrier281(layer)==2;
+            if(layer.hidden||layer.opacity<.99||live){
                 if(dim[i])multiple=YES;
+                presented[i]=live;
                 dim[i]=layer;depths[i]=depth;
                 continue;
             }
@@ -210,15 +218,15 @@ static void profileInspect280(WCDGlobalGlassBar544 *state,UIViewController *page
             // Only the observed 279 opacity drop directly inside each
             // independent platter. Never walk or remove animations here.
             if(!icon||!dim[i]||depths[i]!=6||dim[i].superlayer!=plate.layer||
-               dim[i].hidden||dim[i].opacity>.10||
+               dim[i].hidden||(!presented[i]&&dim[i].opacity>.10)||
                ![NSStringFromClass([dim[i].delegate class]) isEqualToString:@"SwiftUI._UIInheritedView"])return;
         }else if(!dim[i])previous[i]=profileSampleGlyph274(entry,control,icons[i]);
     }
     if(dim[0]||dim[1]){
         if(!boundary)glyphDim275++;
-        if(!multiple&&dim[0]&&dim[1]&&dim[0]!=dim[1]&&depths[0]==depths[1]){
+        if(!multiple&&dim[0]&&dim[1]&&dim[0]!=dim[1]&&depths[0]==depths[1]&&presented[0]==presented[1]){
             unsigned long installed=glyphBridged279;
-            profileKeepPair279(state,page,icons[0],icons[1],dim[0],dim[1],depths[0]);
+            profileKeepPair279(state,page,icons[0],icons[1],dim[0],dim[1],depths[0],presented[0]);
             if(boundary&&installed!=glyphBridged279)glyphEarly280++;
         }else{glyphUnmatched279++;profileRelease279(state);}
         return;
@@ -298,7 +306,7 @@ static void profileBoundary280(WCDGlobalGlassBar544 *state,UIViewController *pag
         for(UIBarButtonItem *button in pair){
             UIView *carrier=button.customView;
             for(unsigned i=0;i<4&&carrier;i++)carrier=carrier.superview;
-            if(!carrier||carrier.layer.opacity>.10||carrier.hidden||
+            if(!carrier||carrier.hidden||!profileCarrier281(carrier.layer)||
                ![NSStringFromClass(carrier.class) isEqualToString:@"SwiftUI._UIInheritedView"])return;
         }
         if(profileFlags268(pair)==0)profileInspect280(state,page,YES);

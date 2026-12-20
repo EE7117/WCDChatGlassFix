@@ -1,3 +1,10 @@
+static WCDHomeLanding281 *homeBindLanding281(WCGCardState *state,id hold,UIBarButtonItem *item,UINavigationBar *bar){
+    WCDHomeLanding281 *ticket=[WCDHomeLanding281 new];
+    ticket.hold=hold;ticket.item=item;ticket.host=item.customView;ticket.bar=bar;ticket.window=bar.window;
+    state.plusCheckToken++;state.plusCheckPending=NO;
+    state.return281=ticket;homeArmed281++;
+    return ticket;
+}
 // Only visit a small part of the already identified compact background.
 // All coordinates here are presentation coordinates. A material sublayer
 // may be offset or clipped even though the parent covers the button.
@@ -24,8 +31,8 @@ static BOOL homeMaterial280(CALayer *layer,CALayer *button,CALayer *root,
     return NO;
 }
 static BOOL homeProof280(WCGCompactPlus635 *record,UIView *host,UIView *plate,CALayer *backing,
-                         UINavigationBar *bar,NSUInteger pass){
-    id owner=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
+                         UINavigationBar *bar,NSUInteger pass,WCDHomeLanding281 *ticket,BOOL *painted,BOOL *aligned){
+    id owner=ticket?:objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
     BOOL same=owner&&record.returnOwner280==owner&&record.returnPlate280==plate&&
               backing&&record.returnBacking280==backing;
     BOOL good=NO;
@@ -39,6 +46,12 @@ static BOOL homeProof280(WCGCompactPlus635 *record,UIView *host,UIView *plate,CA
                 good=goodRect(target)&&homeMaterial280(live,button,root,target,1,0,&budget);
             }
         }@catch(__unused NSException *e){good=NO;}
+    }
+    *painted=good;
+    if(good){
+        CGRect actual=CGRectZero,model=CGRectZero;
+        *aligned=plusPresentation515(host,&actual,&model)&&plusRectNear515(actual,model)&&plusIconReady515(host);
+        good=*aligned;
     }
     CFTimeInterval now=CACurrentMediaTime();
     int step=wcdProof280(good,same,pass!=record.returnPass280,now-record.returnAt280);

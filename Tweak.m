@@ -17,14 +17,14 @@ static unsigned long entryMounts192,entryRepairs192,entryFailures192;
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.280: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.281: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.280. Read preferences once on the main thread.
+// WCDGlass117 0.5.281. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -2238,6 +2238,8 @@ static NSUInteger homePairedCaches636,homePairedYields636,homePairWaits636,homeG
 static NSUInteger homeSingle637,homePaired637,homeNativeEnds637,homeNativeCancels637;
 static NSUInteger homeEarly279,homeCover279,homeHandoff279,roomMounts279,roomHosted279;
 static unsigned long homePrimed280,homeLost280,homeConfirmed280,homeWait280;
+static unsigned long homeArmed281,homeLanding281,homeCancelled281,homeRecovered281,homeBound281;
+static unsigned long homePinned281,splitPinned281,sharePinned281,liveGlyph281,guardMask281,artworkPairs281;
 static NSUInteger referMessage637,referInput637,referReuses637,referRestores637;
 static NSUInteger mediaQuotes654,boardClips654,boardReuses654,boardRestores654;
 static NSUInteger boardPrepared656,boardRecovered656,boardUpdated656,boardReset656;
@@ -2423,7 +2425,17 @@ static void watchPlusCollapse635(WCGCompactPlus635 *record,UIView *plate);
 @property(nonatomic,weak) UIWindow *window;
 @end
 @implementation WCGCategoryCover201 @end
+@interface WCDHomeLanding281 : NSObject
+@property(nonatomic,weak) id hold;
+@property(nonatomic,weak) UIView *host;
+@property(nonatomic,weak) UIBarButtonItem *item;
+@property(nonatomic,weak) UINavigationBar *bar;
+@property(nonatomic,weak) UIWindow *window;
+@property(nonatomic) BOOL landing;
+@end
+@implementation WCDHomeLanding281 @end
 @interface WCGCardState : NSObject
+@property(nonatomic,strong) WCDHomeLanding281 *return281;
 @property(nonatomic,strong) NSMutableArray<WCGCardRecord *> *records;
 @property(nonatomic,weak) UITableView *homeTable;
 @property(nonatomic,weak) UIWindow *homeWindow590;
@@ -2580,6 +2592,7 @@ static void categoryDropEntry202(WCGCardState *state);
 static void cardClear(UIViewController *vc){
     WCGCardState *s=objc_getAssociatedObject(vc,&CardStateKey);NSInteger k=cardKind(vc);
     categoryForget202(s);
+    s.return281=nil;
     if(!s.records.count&&!s.homeHeaderFills584.count)return;s.plusCheckToken++;s.plusCheckPending=NO;s.plusHost=nil;s.scrollPlusHost=nil;s.plusPlate=nil;s.appearToken++;BOOL prior=cardBusy;cardBusy=YES;[CATransaction begin];[CATransaction setDisableActions:YES];
     @try{homeHeaderRestore584(s);for(WCGCardRecord *r in [s.records copy]){cardRestoreRecord(r);if(k)cardRestoreCount[k]++;}[s.records removeAllObjects];}
     @finally{[CATransaction commit];cardBusy=prior;}
@@ -3082,7 +3095,11 @@ static BOOL homePlusNativeModel519(UIView *plate,UIView *host){
         if(named(p,@"NavigationBarPlatterContainer"))break;
     }return NO;
 }
+static BOOL plusRectNear515(CGRect a,CGRect b);
+static BOOL plusPresentation515(UIView *v,CGRect *actual,CGRect *model);
+static BOOL plusIconReady515(UIView *host);
 #import "WCDNavigationPolicy280.h"
+#import "WCDNavigationPolicy281.h"
 #import "WCDHomeReturn280.inc"
 static BOOL homePlusDraws279(UIView *plate,UIView *host,BOOL returning,CALayer **candidate){
     if(!plate||!plate.window||plate.window!=host.window||!isWithin(host,plate)||plate.hidden||plate.layer.hidden||plate.alpha<.80)return NO;
@@ -3154,7 +3171,13 @@ static void homePlusScheduleChecks(UIView *host,UIViewController *vc,WCGCardStat
             WCGCardState *state=weakState;UIView *h=weakHost;UIViewController *page=weakVC;
             if(!state||state.plusCheckToken!=token)return;
             if(h&&page&&state.plusHost==h&&homePlusIsCurrent(h,page)){homePlusFollowups++;state.plusPass280++;homePlusSync(h,page,state);}
-            if(last)state.plusCheckPending=NO;
+            if(last&&state.plusCheckToken==token){
+                state.plusCheckPending=NO;
+                if(state.return281.landing){
+                    state.return281=nil;
+                    homeBound281++;
+                }
+            }
         });
     }
 }
@@ -3279,8 +3302,30 @@ static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){
     // On pop the button can already be clear while the incoming platter
     // still only has its destination geometry. Keep its prewarmed material
     // until the same backing is painted and covers the presented host.
-    BOOL returning=tabControl&&standalone&&!proxyOwns&&!wideModel&&!widePresented&&
-        homeReturnSingle279(vc.navigationController.navigationBar,vc,standalone);
+    UINavigationBar *homeBar=vc.navigationController.navigationBar;
+    BOOL heldSingle=tabControl&&standalone&&!proxyOwns&&!wideModel&&!widePresented&&
+        homeReturnSingle279(homeBar,vc,standalone);
+    WCDHomeLanding281 *ticket=scroll?nil:s.return281;
+    // The actual item may arrive after preparation, or replace the item
+    // cached at push. Rebind only while the verified chat hold is active.
+    if(heldSingle&&(!ticket||ticket.item!=standalone||ticket.host!=host||ticket.window!=host.window||
+                    ticket.bar!=homeBar||ticket.hold!=objc_getAssociatedObject(homeBar,&ChatVisualHoldBarKey))){
+        ticket=homeBindLanding281(s,objc_getAssociatedObject(homeBar,&ChatVisualHoldBarKey),standalone,homeBar);
+    }
+    BOOL returning=heldSingle;
+    if(ticket){
+        id active=objc_getAssociatedObject(homeBar,&ChatVisualHoldBarKey);
+        BOOL same=standalone&&standalone==ticket.item&&standalone.customView==host&&ticket.host==host&&tabControl&&
+            homeBar==ticket.bar&&host.window&&host.window==ticket.window&&homeBar.window==host.window&&
+            homeBar.topItem==vc.navigationItem&&vc.navigationController.topViewController==vc&&
+            !proxyOwns&&homeNativeBar637(vc,homeBar);
+        BOOL busyControl=tabControl.highlighted||tabControl.tracking||!tabControl.enabled;
+        returning=wcdReturn281(same,heldSingle&&ticket.hold==active,ticket.landing,active!=nil,
+                               wideModel||widePresented,busyControl);
+        if(ticket.landing&&(!same||active||wideModel||widePresented||busyControl)){
+            s.return281=nil;ticket=nil;
+        }
+    }
     CALayer *candidate=nil;
     BOOL nativeDraws=!scroll&&homePlusDraws279(plate,host,returning,returning?&candidate:NULL);
     // Prewarm even if UIKit is drawing now; never allocate a replacement at
@@ -3333,15 +3378,19 @@ static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){
     BOOL checkAgain=NO;
     if([r isKindOfClass:WCGCompactPlus635.class]){
         WCGCompactPlus635 *compact=(WCGCompactPlus635 *)r;
-        if(returning&&!independent&&!retained&&!group&&!r.glass.hidden&&
+        if(returning&&!independent&&!retained&&!group&&
            UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&
            !NSProcessInfo.processInfo.lowPowerModeEnabled&&
            NSProcessInfo.processInfo.thermalState<NSProcessInfoThermalStateSerious){
-            BOOL ready=homeProof280(compact,host,plate,candidate,vc.navigationController.navigationBar,s.plusPass280);
-            if(nativeDraws&&!ready){
-                homeWait280++;nativeDraws=NO;
-                checkAgain=compact.returnBacking280!=nil;
+            BOOL painted=NO,aligned=NO;
+            BOOL ready=homeProof280(compact,host,plate,candidate,homeBar,s.plusPass280,ticket,&painted,&aligned);
+            BOOL yield=wcdYield281(nativeDraws&&!emptyBackgroundGet513(standalone),painted,aligned,ready,r.glass.hidden);
+            if(nativeDraws&&!yield)homeWait280++;
+            if(ticket.landing&&yield&&ready){
+                homeRecovered281++;s.return281=nil;
             }
+            nativeDraws=yield;
+            checkAgain=(ticket&&ticket==s.return281&&ticket.landing)||(!yield&&compact.returnBacking280!=nil);
         }else if(compact.returnBacking280)compact.returnBacking280=nil;
     }
     BOOL desiredHidden=group||independent||proxyOwns||(!retained&&nativeDraws);
@@ -3437,6 +3486,7 @@ static void homeAppearPrime(UIViewController *vc){
     for(NSUInteger i=0;i<4;i++)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delays[i]*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
         UIViewController *page=weak;WCGCardState *state=weakState;
         if(!page||!state||state.appearToken!=token||!cardVisiblePage(page))return;
+        if(i==3&&state.return281.landing){state.return281=nil;homeBound281++;}
         cardPrepare(page,YES);
     });
 }
@@ -3573,7 +3623,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.280";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.281";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3581,7 +3631,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.280 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.281 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
     [out appendFormat:@"%@\n%@\n",WCD182FontReport(),WCD183Report()];
@@ -3715,6 +3765,10 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"homePlusScrollMounts=%lu homePlusNavMounts=%lu homeAppearPrimes=%lu homeSearchEarlyMounts=%lu\n",(unsigned long)homePlusScrollMounts,(unsigned long)homePlusNavMounts,(unsigned long)homeAppearPrimes,(unsigned long)homeSearchEarlyMounts];
     [out appendFormat:@"homeSearchFastSkips=%lu homeSearchHeaderChanges=%lu homePlusNativeHandoffs=%lu homePlusCoverageMisses=%lu homePlusFollowups=%lu homePlusPlateChanges=%lu sideWideHostCopies=%lu\n",(unsigned long)homeSearchFastSkips,(unsigned long)homeSearchHeaderChanges,(unsigned long)homePlusNativeHandoffs,(unsigned long)homePlusCoverageMisses,(unsigned long)homePlusFollowups,(unsigned long)homePlusPlateChanges,(unsigned long)sideWideHostCopies];
     [out appendFormat:@"contactsPlusMounts=%lu contactsPlusMisses=%lu contactsPlusHostMisses=%lu chatSteadyMounts=%lu chatSteadyNativeKeeps=%lu chatSteadyEmptyBackings=%lu steadyHandoffs=%lu steadyReleases=%lu\n",(unsigned long)contactsPlusMounts,(unsigned long)contactsPlusMisses,(unsigned long)contactsPlusHostMisses,(unsigned long)chatSteadyMounts,(unsigned long)chatSteadyNativeKeeps,(unsigned long)chatSteadyEmptyBackings,(unsigned long)steadyHandoffs,(unsigned long)steadyReleases];
+    [out appendFormat:@"home281 armed=%lu landing=%lu recovered=%lu bounded=%lu cancelled=%lu pinned=%lu\n",
+        homeArmed281,homeLanding281,homeRecovered281,homeBound281,homeCancelled281,homePinned281];
+    [out appendFormat:@"profileGlyph281 live=%lu hideGuard=%lu shareGuard=%lu setters=%lu fitted=%lu\n",
+        liveGlyph281,splitPinned281,sharePinned281,guardMask281,artworkPairs281];
     [out appendFormat:@"home280 primed=%lu lost=%lu waited=%lu confirmed=%lu\n",
         homePrimed280,homeLost280,homeWait280,homeConfirmed280];
     [out appendFormat:@"nav279 homeEarly=%lu cover=%lu handoff=%lu roomMount=%lu hosted=%lu\n",
@@ -28594,6 +28648,7 @@ static void sideFinish(WCGChatVisualHold *hold,BOOL stayed){
     __weak UINavigationBar *weakBar=bar;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(.35*NSEC_PER_SEC)),dispatch_get_main_queue(),^{sidePruneRetired(weakBar,nil);});
 }
+#import "WCDHomeLanding281.inc"
 static void visualHoldPrepareHome(WCGChatVisualHold *hold,UIViewController *home){
     if(!hold||!visualDestination(home)||!home.isViewLoaded||home==hold.chat)return;
     if(hold.home&&hold.home!=home)return;
@@ -28607,8 +28662,10 @@ static void visualHoldPrepareHome(WCGChatVisualHold *hold,UIViewController *home
     if(hold.nativeHome637&&!hold.emptyPairMode516){
         // Allow the existing item and bar layout callbacks to update only
         // this destination's real host. visualHoldFinish clears the binding.
-        if(objc_getAssociatedObject(hold.bar,&PlusLiveItem520Key)!=home.navigationItem)
+        if(objc_getAssociatedObject(hold.bar,&PlusLiveItem520Key)!=home.navigationItem){
             objc_setAssociatedObject(hold.bar,&PlusLiveItem520Key,home.navigationItem,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            @try{homeArm281(hold,home);}@catch(__unused NSException *e){homeCancelled281++;}
+        }
     }else if(hold.emptyPairMode516&&cardKind(home)&&objc_getAssociatedObject(hold.bar,&PlusLiveItem520Key)!=home.navigationItem){
         objc_setAssociatedObject(hold.bar,&PlusLiveItem520Key,home.navigationItem,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         __weak UIViewController *weakHome=home;__weak UINavigationBar *weakBar=hold.bar;
@@ -28749,6 +28806,8 @@ static void visualHoldFinishNow517(WCGChatVisualHold *hold,BOOL cancelled){
                 if(dest&&b&&navForBar(b).topViewController==dest&&b.topItem==dest.navigationItem&&!objc_getAssociatedObject(b,&ChatVisualHoldBarKey))apply(b,dest);
             });
         }
+        if(hold.nativeHome637&&!hold.emptyPairMode516)
+            @try{homeFinish281(hold,stayed);}@catch(__unused NSException *e){homeCancelled281++;}
         if(!stayed&&cardKind(top))homeAppearPrime(top);
         if(stayed&&vc)objc_setAssociatedObject(vc,&EmptyChatLeavingKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         steadySync511(bar,top);
@@ -28952,15 +29011,23 @@ static char GlobalNavBarStateKey544,GlobalNavSurfaceKey544;
 
 // A visible claim remembers an originally hidden system background.
 // Older, opaque claim tokens still restore a background to visible.
+@class WCDGlobalGlassItem544;
 @interface WCDVisibleClaim242 : NSObject
+@property(nonatomic,weak) WCDGlobalGlassItem544 *entry281,*peer281;
+@property(nonatomic,weak) UIViewController *page281;
 @end
 @implementation WCDVisibleClaim242
 @end
 @interface WCDProfileClaim268 : WCDVisibleClaim242
+@property(nonatomic,weak) UIImageView *icon281;
+@property(nonatomic,weak) UIControl *control281;
+@property(nonatomic) CGRect original281,applied281;
+@property(nonatomic) unsigned fits281;
 @property(nonatomic) unsigned changes;
 @end
 @implementation WCDProfileClaim268
 @end
+static void profileRestoreIcon281(WCDProfileClaim268 *claim);
 static void profileRestore268(UIBarButtonItem *button,WCDProfileClaim268 *claim);
 static BOOL nativeButtonPage242(UIViewController *page);
 @interface WCDGlobalGlassItem544 : NSObject
@@ -28976,7 +29043,12 @@ static BOOL nativeButtonPage242(UIViewController *page);
 @end
 static void globalRestoreBackground546(UIBarButtonItem *button,NSObject *claim){
     if(!button||!claim||objc_getAssociatedObject(button,&GlobalNavBackgroundClaim546)!=claim)return;
+    if([claim isKindOfClass:WCDVisibleClaim242.class]){
+        WCDVisibleClaim242 *binding=(WCDVisibleClaim242 *)claim;
+        binding.entry281=nil;binding.peer281=nil;binding.page281=nil;
+    }
     if([claim isKindOfClass:WCDProfileClaim268.class]){
+        @try{profileRestoreIcon281((WCDProfileClaim268 *)claim);}@catch(__unused NSException *e){}
         profileRestore268(button,(WCDProfileClaim268 *)claim);
         if(objc_getAssociatedObject(button,&GlobalNavBackgroundClaim546)==claim)
             objc_setAssociatedObject(button,&GlobalNavBackgroundClaim546,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -30243,6 +30315,7 @@ static NSString *flutterTransferBackground598(WCDGlobalGlassBar544 *state,WCDGlo
 #import "WCDProfileNative262.inc"
 #import "WCDEntryPolicy265.h"
 #import "WCDNativeEntry264.inc"
+#import "WCDProfileArtwork281.inc"
 #import "WCDProfileGlyph273.inc"
 #import "WCDProfileRefresh274.inc"
 static NSString *globalApplyItem544(WCDGlobalGlassBar544 *state,UIViewController *page,UIBarButtonItem *button,BOOL right,
@@ -30962,8 +31035,10 @@ static void barLayout(UINavigationBar *self, SEL cmd) {
         cardSchedule(page);
     }
     globalGlassObserve544(self,nav);
-    if(profile268&&nav.topViewController==profile268&&!pre.priming666)
+    if(profile268&&nav.topViewController==profile268&&!pre.priming666){
+        @try{profileArtwork281(pre,profile268);}@catch(__unused NSException *e){}
         profileBoundary280(pre,profile268);
+    }
     }@finally{visualBarLayout518=NO;}
 }
 static void chatLayout(UIViewController *self, SEL cmd) {
@@ -34807,6 +34882,7 @@ static void flutterInstall669(void){
 }
 #import "WCDForward212.inc"
 static void installSpecialHooks(void) {
+    installOwnedButtons281();
     forwardInstall212();
     feedInstall205();
     flutterInstall669();
@@ -35581,7 +35657,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.280";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.281";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
