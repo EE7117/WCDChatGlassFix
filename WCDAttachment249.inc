@@ -11,7 +11,12 @@ static NSUInteger plusCollapsed260,plusRestored260;
 static NSUInteger plusFolds261,plusTitles261,plusLate261;
 static NSUInteger plusDirect274,plusElapsed274,plusFadeStops274;
 static double plusMatchMs274,plusHideMs274;
+static unsigned long plusTapCount275,plusAdopted275,plusAborts275,plusReveals275;
+static double plusLeadMs275;
+static unsigned long plusParked275,plusResumed275,plusLost275;
 static void attachmentReport249(NSMutableString *out){
+    [out appendFormat:@"location275 taps=%lu adopted=%lu aborted=%lu reveals=%lu leadMs=%.1f parked=%lu resumed=%lu lost=%lu\n",
+        plusTapCount275,plusAdopted275,plusAborts275,plusReveals275,plusLeadMs275,plusParked275,plusResumed275,plusLost275];
     [out appendFormat:@"location274 direct=%lu elapsed=%lu fadeStops=%lu matchMs=%.1f hideMs=%.1f\n",
         (unsigned long)plusDirect274,(unsigned long)plusElapsed274,(unsigned long)plusFadeStops274,
         plusMatchMs274,plusHideMs274];

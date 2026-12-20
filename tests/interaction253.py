@@ -8,7 +8,7 @@ main=(root/'Tweak.m').read_text()
 inbox=(root/'WCDMomentsInbox253.inc').read_text()
 menu=(root/'WCDPlusScreen253.inc').read_text()
 attach=(root/'WCDPlusNative252.inc').read_text()
-assert 'WCDGlass117 0.5.274 diagnostic' in main
+assert 'WCDGlass117 0.5.275 diagnostic' in main
 assert 'WCDMomentsInbox253.inc' in main and 'WCDPlusScreen253.inc' in attach
 assert '@"WCNewCommentListViewController",@"WCCommentListViewController"};' in main
 assert '@"WCSnsDetailTableView",@"WCTableView",@"MMTableView",@"MMTableView"};' in main
@@ -40,7 +40,13 @@ assert 'screen.secondary=@[send.title,share.title]' in attach and 'screen.levels
 assert attach.index('if(!NSThread.isMainThread||!plusClaim252(')<attach.index('[control sendAction:')
 assert 'updateVisibleMenuWithBlock:' not in menu+attach
 assert 'UIMenuElementAttributesKeepsMenuPresented' not in attach
-assert 'UITouch' not in menu and 'UIAction *location=' not in attach
+# Only remember the identity of a direct contact. No tracking or actions here.
+assert menu.count('UITouch')==1 and '@property(nonatomic,weak) UITouch *contact275;' in menu
+tap=(root/'WCDPlusTap275.inc').read_text()
+assert 'UIAction *location=' not in attach
+for token in ('touchesBegan:', 'touchesEnded:', 'hitTest:', 'sendAction:', 'sendActionsForControlEvents:',
+              'UIGestureRecognizer','addTarget:','install(', 'setEnabled:', 'UIAction', 'UIEvent'):
+    assert token not in tap,token
 print('PASS menu source, location handoff, original controls, page identity, shared surface and background')
 def fun(source,sign):
     a=source.index(sign)

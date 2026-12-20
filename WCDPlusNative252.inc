@@ -99,7 +99,7 @@ static NSArray<UIMenuElement *> *plusPages252(NSArray<UIMenuElement *> *items,NS
 @property(nonatomic,weak) UIWindow *base;
 @property(nonatomic,weak) UIButton *button;
 @property(nonatomic,strong) UIMenu *menu;
-@property(nonatomic) BOOL oldPrimary,oldContext,removed,preparing,retired;
+@property(nonatomic) BOOL oldPrimary,oldContext,removed,preparing,retired,paused275;
 @property(nonatomic) NSInteger oldOrder;
 @property(nonatomic) BOOL fixedOrder;
 @property(nonatomic) NSUInteger generation;
@@ -291,15 +291,43 @@ static UIWindow *plusVisibleSheet252(UIWindowScene *scene){
 - (BOOL)current:(NSUInteger)generation{
     UIButton *button=self.button;
     UIView *tool=self.tool;
-    return !self.retired&&self.generation==generation&&self.base&&self.base==tool.window&&
+    return !self.retired&&!self.paused275&&self.generation==generation&&self.base&&self.base==tool.window&&
         button.window==self.base&&button.menu==self.menu&&button.showsMenuAsPrimaryAction&&
         button.enabled&&!button.hidden&&button.alpha>.01&&button.userInteractionEnabled&&
         [button isDescendantOfView:self.bar]&&self.bar.superview.superview==tool&&
         objc_getAssociatedObject(self.chat,&plusKey252)==self&&plusAllowed249(self.chat,tool);
 }
 - (void)invalidate:(NSNotification *)note{
+    if(self.retired)return;
+    WCDPlusScreen253 *screen=self.base?[plusScreens253 objectForKey:self.base]:nil;
+    if([note.name isEqualToString:UISceneWillDeactivateNotification]&&
+       screen.binding==self&&screen.generation==self.generation&&[screen attached275]){
+        // The system keeps this menu alive in the app switcher. Releasing
+        // the old list here would expose it beneath the active location page.
+        self.paused275=YES;screen.revision++;screen.queued=NO;
+        screen.contact275=nil;screen.pressedRow275=nil;
+        screen.handoff.foldEnd=0;
+        [screen.handoff syncBackdrop];
+        plusParked275++;
+        return;
+    }
+    self.paused275=NO;
     plusEndLocation259(self);
     self.generation++;
+}
+- (void)activate275:(NSNotification *)note{
+    if(!self.paused275||self.retired||note.object!=self.base.windowScene)return;
+    self.paused275=NO;
+    WCDPlusScreen253 *screen=[plusScreens253 objectForKey:self.base];
+    if(screen.binding==self&&objc_getAssociatedObject(self.chat,&plusKey252)==self&&
+       [screen active]&&[screen attached275]){
+        [screen.handoff syncBackdrop];
+        [screen schedule];
+        plusResumed275++;
+        return;
+    }
+    plusLost275++;
+    [self invalidate:note];
 }
 - (NSArray<UIMenuElement *> *)commands:(NSUInteger)generation{
     UIView *panel=plusPrepare252(self.tool);
@@ -384,6 +412,10 @@ static UIWindow *plusVisibleSheet252(UIWindowScene *scene){
     [self reserve];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(invalidate:)
         name:UISceneWillDeactivateNotification object:self.base.windowScene];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(activate275:)
+        name:UISceneDidActivateNotification object:self.base.windowScene];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(invalidate:)
+        name:UISceneDidDisconnectNotification object:self.base.windowScene];
     plusBindings252++;plusPhase252=@"bound";
 }
 - (void)detach{

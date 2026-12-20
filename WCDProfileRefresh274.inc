@@ -37,3 +37,57 @@ static void profileQueue274(UIViewController *page,UINavigationBar *bar,UIView *
         @try{profileForeground273(live,current);}@catch(__unused NSException *exception){}
     });
 }
+
+// Passive, bounded observation of the two foregrounds after a repeated
+// split configuration. UIKit can install the reveal after host layout,
+// without another change to the bar fingerprint. Never request frames.
+static void profileStop275(WCDGlobalGlassBar544 *state){
+    if(@available(iOS 18.0,*)){
+        UIUpdateLink *link=state.glyphLink275;
+        link.enabled=NO;
+    }
+    state.glyphLink275=nil;state.glyphOwner275=nil;state.glyphUntil275=0;
+}
+static void profileWatch275(WCDGlobalGlassBar544 *state,UIViewController *page){
+    if(@available(iOS 18.0,*)){
+        if(!NSThread.isMainThread||state.transitioning||state.nav.topViewController!=page||
+           !profilePage525(page)||!state.bar.window||state.bar.topItem!=page.navigationItem||
+           !profileReady274(state,page)||NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious)return;
+        CFTimeInterval now=CACurrentMediaTime();
+        if(state.glyphOwner275==page.navigationItem&&state.glyphLink275&&now<state.glyphUntil275)return;
+        profileStop275(state);
+        __weak WCDGlobalGlassBar544 *weak=state;
+        __weak UIViewController *target=page;
+        NSUInteger epoch=state.transitionEpoch;
+        __block unsigned remaining=6;
+        UIUpdateLink *link=[UIUpdateLink updateLinkForView:state.bar];
+        link.requiresContinuousUpdates=NO;
+        [link addActionToPhase:UIUpdateActionPhase.beforeCATransactionCommit
+            handler:^(UIUpdateLink *current,__unused UIUpdateInfo *info){
+                WCDGlobalGlassBar544 *live=weak;
+                UIViewController *owner=target;
+                if(!live||live.glyphLink275!=current){current.enabled=NO;return;}
+                if(!owner||live.transitionEpoch!=epoch||live.transitioning||
+                   live.nav.topViewController!=owner||live.glyphOwner275!=live.bar.topItem||
+                   live.bar.topItem!=owner.navigationItem||!live.bar.window||
+                   CACurrentMediaTime()>=live.glyphUntil275||!remaining||
+                   UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||
+                   NSProcessInfo.processInfo.lowPowerModeEnabled||visualGestureActive(live.nav)){
+                    profileStop275(live);return;
+                }
+                remaining--;
+                unsigned long prior=glyphPairs273+glyphBlurPairs275;
+                if(!visualBarLayout518&&!live.priming666&&!live.reconciling596&&
+                   !live.nav.transitionCoordinator.isAnimated&&!owner.transitionCoordinator.isAnimated){
+                    glyphTicks275++;
+                    @try{profileForeground273(live,owner);}@catch(__unused NSException *exception){remaining=0;}
+                }
+                if(!remaining||prior!=glyphPairs273+glyphBlurPairs275)profileStop275(live);
+            }];
+        state.glyphUntil275=now+.15;
+        state.glyphOwner275=page.navigationItem;
+        state.glyphLink275=link;
+        link.enabled=YES;
+        glyphArmed275++;
+    }
+}

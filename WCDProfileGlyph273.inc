@@ -34,6 +34,8 @@ static BOOL profileIdle273(WCDGlobalGlassBar544 *state,UIViewController *page){
 @property(nonatomic,strong) CALayer *layer;
 @property(nonatomic,copy) NSString *key;
 @property(nonatomic) double duration,begin;
+@property(nonatomic) unsigned depth,kind;
+@property(nonatomic) BOOL implicit;
 @end
 @implementation WCDGlyphMotion273
 @end
@@ -59,6 +61,7 @@ static BOOL profileMotion273(CABasicAnimation *anim,BOOL blur){
 static BOOL profilePaired273(double d1,double d2,double start1,double start2){
     return fabs(d1-d2)<.025&&fabs(start1-start2)<.034;
 }
+#import "WCDProfileMotion275.inc"
 // Keep only weak identity evidence, never a screenshot or a cached bitmap.
 @interface WCDGlyphSample274 : NSObject
 @property(nonatomic,weak) UIControl *control;
@@ -131,11 +134,12 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
     UIImageView *icons[2]={nil,nil};
     id previous[2]={nil,nil};
     WCDGlyphMotion273 *fades[2]={nil,nil},*blurs[2]={nil,nil};
+    NSMutableArray<WCDGlyphMotion273 *> *extra[2]={nil,nil};
     for(unsigned i=0;i<2;i++){
         UIBarButtonItem *item=items[i];
         WCDGlobalGlassItem544 *entry=globalItem544(state,item);
         if(!profileOwner268(entry,item,owner)||entry.host!=item.customView||
-           !profileNativeSlot262(page,state.bar,item,YES))return;
+           !profileNativeSlot262(page,state.bar,item,YES)){glyphBlocked275++;return;}
         UIView *next=tracePlate(item.customView,state.bar);
         if(!next||next==plate)return;
         plate=next;
@@ -150,18 +154,24 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
         icons[i]=(UIImageView *)icon;
         CALayer *layer=(icon?:control).layer;
         for(unsigned depth=0;layer&&layer!=plate.layer&&depth<8;depth++,layer=layer.superlayer){
-            if(layer.hidden||layer.opacity<.99)return;
+            if(layer.hidden||layer.opacity<.99){glyphDim275++;return;}
             NSArray *names=layer.animationKeys;
-            if(names.count>8)return;
+            if(names.count>16){glyphOverflow275++;return;}
             for(NSString *key in names){
-                CABasicAnimation *a=(id)[layer animationForKey:key];
-                BOOL blur=profileMotion273(a,YES);
-                if(!blur&&!profileMotion273(a,NO))continue;
-                if(blur?blurs[i]:fades[i])return;
+                CAAnimation *a=[layer animationForKey:key];
+                unsigned kind=profileMotion275(a);
+                if(!kind)continue;
                 WCDGlyphMotion273 *m=[WCDGlyphMotion273 new];
-                m.layer=layer;m.key=key;m.duration=a.duration;
+                m.layer=layer;m.key=key;m.duration=a.duration;m.depth=depth;m.kind=kind;
+                m.implicit=[a isKindOfClass:CABasicAnimation.class]&&!((CABasicAnimation *)a).toValue;
                 m.begin=a.beginTime?[layer convertTime:a.beginTime toLayer:nil]:0;
-                if(blur)blurs[i]=m;else fades[i]=m;
+                if((kind&WCDAlpha275)&&!fades[i])fades[i]=m;
+                else if(kind==WCDBlur275&&!blurs[i])blurs[i]=m;
+                else{
+                    if(!extra[i])extra[i]=[NSMutableArray array];
+                    if(extra[i].count>=4){glyphOverflow275++;return;}
+                    [extra[i] addObject:m];
+                }
             }
         }
         if(layer!=plate.layer)return;
@@ -171,15 +181,35 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
     if(icons[0]&&icons[1]&&!icons[0].layer.contents&&!icons[1].layer.contents)glyphGaps274++;
     if(!fades[0]&&!fades[1]&&!blurs[0]&&!blurs[1])
         profileBridge274(icons[0],icons[1],previous[0],previous[1]);
-    if(!fades[0].layer||!fades[1].layer)return;
+    // A pure paired blur-in can replace a fade when the model is already
+    // opaque. Limit that case to a confirmed repeat on the same page.
+    BOOL renewal=state.glyphOwner275==owner&&CACurrentMediaTime()<state.glyphUntil275;
+    if(!fades[0].layer||!fades[1].layer){
+        if(renewal&&!fades[0]&&!fades[1]&&blurs[0]&&blurs[1]&&blurs[0].depth==blurs[1].depth&&
+           profilePaired273(blurs[0].duration,blurs[1].duration,blurs[0].begin,blurs[1].begin)){
+            for(unsigned i=0;i<2;i++)[blurs[i].layer removeAnimationForKey:blurs[i].key];
+            glyphBlurPairs275++;
+        }
+        return;
+    }
+    if(fades[0].kind!=fades[1].kind||fades[0].depth!=fades[1].depth)return;
     if(!profilePaired273(fades[0].duration,fades[1].duration,fades[0].begin,fades[1].begin))return;
     for(unsigned i=0;i<2;i++){
-        CABasicAnimation *fade=(id)[fades[i].layer animationForKey:fades[i].key];
-        if(!fade.toValue)glyphImplicit274++;
+        if(fades[i].implicit)glyphImplicit274++;
+        if(fades[i].kind&WCDBlur275)glyphBlur273++;
         [fades[i].layer removeAnimationForKey:fades[i].key];
         if(blurs[i].layer&&profilePaired273(fades[i].duration,blurs[i].duration,fades[i].begin,blurs[i].begin)){
             [blurs[i].layer removeAnimationForKey:blurs[i].key];
             glyphBlur273++;
+        }
+    }
+    if(renewal)for(WCDGlyphMotion273 *a in extra[0]){
+        if(!profilePaired273(a.duration,fades[0].duration,a.begin,fades[0].begin))continue;
+        for(WCDGlyphMotion273 *b in extra[1]){
+            if(a.kind!=b.kind||a.depth!=b.depth||!profilePaired273(a.duration,b.duration,a.begin,b.begin))continue;
+            [a.layer removeAnimationForKey:a.key];[b.layer removeAnimationForKey:b.key];
+            glyphRepeated275++;
+            break;
         }
     }
     glyphPairs273++;

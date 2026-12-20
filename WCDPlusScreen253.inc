@@ -56,7 +56,11 @@ static void plusRestoreRow258(UIView *content){
 @interface WCDPlusScreen253 : NSObject
 @property(nonatomic,copy) NSString *locationName;
 @property(nonatomic,weak) UIView *sourceRow,*locationHeader,*locationFront,*pendingTitle274;
-@property(nonatomic,strong) WCDPlusHandoff259 *handoff;
+@property(nonatomic,strong) WCDPlusHandoff259 *handoff,*provisional275;
+@property(nonatomic,weak) UITouch *contact275;
+@property(nonatomic,weak) UIView *pressedRow275;
+@property(nonatomic) CGPoint down275;
+@property(nonatomic) NSTimeInterval stamp275;
 @property(nonatomic,weak) WCDPlusBinding252 *binding;
 @property(nonatomic,copy) NSArray<NSArray<NSString *> *> *levels;
 @property(nonatomic,copy) NSArray<NSString *> *secondary;
@@ -64,6 +68,7 @@ static void plusRestoreRow258(UIView *content){
 @property(nonatomic) BOOL queued,matched,subpage;
 - (BOOL)active;
 - (void)begin;
+- (BOOL)attached275;
 - (void)attachLocation274:(UIView *)header menu:(UIView *)menu;
 - (UIView *)activeMenu274;
 - (void)schedule;
@@ -71,8 +76,14 @@ static void plusRestoreRow258(UIView *content){
 
 static void plusEndLocation259(WCDPlusBinding252 *binding){
     WCDPlusScreen253 *screen=binding.base?[plusScreens253 objectForKey:binding.base]:nil;
+    if(screen.binding==binding){
+        [screen.provisional275 finish];screen.provisional275=nil;
+        screen.contact275=nil;screen.pressedRow275=nil;
+        screen.revision++;screen.queued=NO;
+    }
     if(screen.binding==binding)[screen.handoff finish];
 }
+#import "WCDPlusTap275.inc"
 
 // Coalesce window attachment signals. Never request a layout from a layout
 // callback, and never depend on the lifetime of a previous menu container.
@@ -91,6 +102,7 @@ static void plusWindow258(UIView *content,SEL cmd){
             }
         }
         WCDPlusScreen253 *screen=base?[plusScreens253 objectForKey:base]:nil;
+        if(screen.provisional275.awaiting275)plusFirstFrame275(screen,content);
         if(screen.locationName&&[NSStringFromClass(content.superview.class) isEqualToString:@"_UIContextMenuSubmenuTitleView"]&&
            !objc_getAssociatedObject(content,&plusArrival259)){
             objc_setAssociatedObject(content,&plusArrival259,@(CACurrentMediaTime()),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -115,11 +127,24 @@ static void plusWindow258(UIView *content,SEL cmd){
     WCDPlusBinding252 *binding=self.binding;
     UIWindow *base=binding.base;
     UIButton *button=binding.button;
-    return binding&&!binding.retired&&binding.generation==self.generation&&base&&button&&
+    return binding&&!binding.retired&&!binding.paused275&&binding.generation==self.generation&&base&&button&&
         [plusScreens253 objectForKey:base]==self&&base==button.window&&button.menu==binding.menu&&
         binding.chat.viewIfLoaded.window==base&&binding.tool.window==base&&
         base.windowScene.activationState==UISceneActivationStateForegroundActive&&On176(G_actions_plus)&&
         (!binding.chat.navigationController||binding.chat.navigationController.topViewController==binding.chat);
+}
+// A scene transition does not necessarily dismiss the UIKit menu.
+// Preserve only the exact title, list, menu and ownership we already verified.
+- (BOOL)attached275{
+    WCDPlusHandoff259 *effect=self.handoff;
+    UIView *header=effect.header,*front=effect.front;
+    UICollectionView *list=(UICollectionView *)header.superview.superview;
+    return effect.backs&&header&&front&&header.window==self.binding.base&&
+        !header.hidden&&!front.hidden&&!front.superview.hidden&&
+        [list isKindOfClass:UICollectionView.class]&&list.superview==front&&
+        front.superview.superview&&front.superview.superview==[self activeMenu274]&&
+        objc_getAssociatedObject(header,&plusLease259)==effect&&
+        plusHeader259(list,self.locationName)==header;
 }
 - (void)alignPage:(UIView *)page parents:(NSMutableArray<UIView *> *)parents{
     UIView *wrapper=plusChild253(page,@"UIView");
@@ -219,7 +244,7 @@ static void plusWindow258(UIView *content,SEL cmd){
 // source and the native Location title without waiting for either action
 // cell. No layout requests or visible-cell queries during didMoveToWindow.
 - (void)attachLocation274:(UIView *)header menu:(UIView *)menu{
-    UIView *source=self.sourceRow;
+    UIView *source=self.provisional275.tapRow275?:self.sourceRow;
     if(!menu||!source||!header||self.handoff.backs||!self.matched||!self.locationName||
        ![self.levels.firstObject containsObject:self.locationName]||self.secondary.count!=2||
        UIAccessibilityIsReduceMotionEnabled()||UIAccessibilityIsVoiceOverRunning()||
@@ -239,7 +264,11 @@ static void plusWindow258(UIView *content,SEL cmd){
     for(UIView *other in menu.subviews)
         if(other!=top&&other!=page&&!other.hidden&&
            [NSStringFromClass(other.class) isEqualToString:@"_UIContextMenuListView"])return;
-    self.handoff=plusStart259(source,header,front,@[back]);
+    self.handoff=plusStart259(source,header,front,@[back],self.provisional275);
+    if(self.handoff&&self.provisional275){
+        if(self.handoff!=self.provisional275)[self.provisional275 finish];
+        self.provisional275=nil;
+    }
     if(self.handoff){self.pendingTitle274=nil;plusDirect274++;}
 }
 - (void)alignVisible{
@@ -247,7 +276,7 @@ static void plusWindow258(UIView *content,SEL cmd){
     UIView *menu=[self activeMenu274];
     // UIKit sometimes attaches the heading before its label is populated.
     // Retry with the existing coalesced batch and the last verified row.
-    if(self.pendingTitle274&&self.sourceRow&&!self.handoff.backs)
+    if(self.pendingTitle274&&(self.sourceRow||self.provisional275.tapRow275)&&!self.handoff.backs)
         [self attachLocation274:self.pendingTitle274 menu:menu];
     self.sourceRow=nil;self.locationHeader=nil;self.locationFront=nil;
     NSMutableArray<UIView *> *parents=[NSMutableArray array];
@@ -268,7 +297,11 @@ static void plusWindow258(UIView *content,SEL cmd){
         [self.handoff finish];
     }
     if(self.locationFront&&self.locationHeader&&self.sourceRow){
-        self.handoff=plusStart259(self.sourceRow,self.locationHeader,self.locationFront,parents);
+        self.handoff=plusStart259(self.sourceRow,self.locationHeader,self.locationFront,parents,self.provisional275);
+        if(self.handoff&&self.provisional275){
+            if(self.handoff!=self.provisional275)[self.provisional275 finish];
+            self.provisional275=nil;
+        }
         if(!self.handoff)plusFallbackCount259++;
     }
 }
@@ -287,7 +320,11 @@ static void plusWindow258(UIView *content,SEL cmd){
             WCDPlusScreen253 *screen=weak;
             if(!screen||screen.revision!=revision)return;
             screen.queued=NO;
-            @try{[screen alignVisible];}@catch(__unused NSException *e){screen.revision++;}
+            @try{[screen alignVisible];}
+            @catch(__unused NSException *e){screen.revision++;}
+            if((delay.integerValue==400||revision!=screen.revision)&&screen.provisional275.awaiting275){
+                [screen.provisional275 finish];screen.provisional275=nil;
+            }
         });
     }
 }
@@ -296,6 +333,7 @@ static void plusWindow258(UIView *content,SEL cmd){
     if(!base)return;
     if(!plusScreens253)plusScreens253=[NSMapTable weakToWeakObjectsMapTable];
     WCDPlusScreen253 *prior=[plusScreens253 objectForKey:base];
+    [prior.provisional275 finish];
     [prior.handoff finish];
     [plusScreens253 setObject:self forKey:base];
     plusCentered258=0;
@@ -305,5 +343,8 @@ static void plusWindow258(UIView *content,SEL cmd){
             install(cls,@selector(didMoveToWindow),(IMP)plusWindow258,(IMP *)&plusContentWindow258);
     }
     [self schedule];
+}
+- (void)dealloc{
+    if(NSThread.isMainThread)[_provisional275 finish];
 }
 @end

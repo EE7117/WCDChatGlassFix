@@ -36,6 +36,7 @@ static BOOL nativePair246(NSArray *items,UIBarButtonItem *button,UINavigationBar
 }
 static BOOL profileConfigure268(WCDGlobalGlassItem544 *entry,UIBarButtonItem *button,UIView *host);
 static BOOL profileIdle273(WCDGlobalGlassBar544 *state,UIViewController *page);
+static void profileWatch275(WCDGlobalGlassBar544 *state,UIViewController *page);
 static unsigned long glyphRefresh273;
 // One restore token for the early request and subsequent reconciliation.
 static WCDGlobalGlassItem544 *nativeReveal264(WCDGlobalGlassBar544 *state,UIViewController *page,
@@ -58,7 +59,11 @@ static WCDGlobalGlassItem544 *nativeReveal264(WCDGlobalGlassBar544 *state,UIView
                 // Only a repeat configuration on the already displayed page.
                 __block BOOL ok=NO;
                 [UIView performWithoutAnimation:^{ok=profileConfigure268(entry,button,host);}];
-                if(ok){glyphRefresh273++;return entry;}
+                if(ok){
+                    glyphRefresh273++;
+                    @try{profileWatch275(state,page);}@catch(__unused NSException *e){}
+                    return entry;
+                }
             }else if(profileConfigure268(entry,button,host))return entry;
         }else{
             emptyBackgroundSet513(button,NO);

@@ -5,6 +5,7 @@ static NSString *const plusOut259=@"WCD.location259.out";
 static NSString *const plusExit274=@"WCD.location274.page";
 static NSString *const plusTitle261=@"WCD.location261.title";
 static char plusMotion261;
+static NSString *const plusReveal275=@"WCD.location275.firstFrame";
 static char plusAccessory259,plusLease259,plusArrival259,plusHidden260;
 static const CFTimeInterval plusCollapseDuration261=.20;
 // The old list's outer contour can outlive its internal effect and cells.
@@ -107,7 +108,8 @@ static CGFloat plusIconCenter261(UIView *row){
 // Attached to the native submenu heading. Removing it restores the original
 // menu even if the deferred menu provider has since been replaced.
 @interface WCDPlusHandoff259 : NSObject <CAAnimationDelegate>
-@property(nonatomic,weak) UIView *header,*front;
+@property(nonatomic,weak) UIView *header,*front,*tapRow275,*revealPage275;
+@property(nonatomic) BOOL awaiting275;
 @property(nonatomic,strong) NSMapTable<UIView *,UIView *> *backs;
 @property(nonatomic,strong) NSHashTable<CALayer *> *motion;
 @property(nonatomic,strong) NSHashTable<UIView *> *concealed;
@@ -173,6 +175,8 @@ static CGFloat plusIconCenter261(UIView *row){
         [layer removeAnimationForKey:plusExit274];
     }
     self.motion=nil;
+    [self.revealPage275.layer removeAnimationForKey:plusReveal275];
+    self.revealPage275=nil;
     if(self.concealed.count){
         [UIView performWithoutAnimation:^{
             for(UIView *view in self.concealed){
@@ -184,7 +188,8 @@ static CGFloat plusIconCenter261(UIView *row){
         self.concealed=nil;
         plusRestored260++;
     }
-    plusReturnCount259++;
+    if(self.awaiting275){self.awaiting275=NO;plusAborts275++;}
+    else plusReturnCount259++;
     if(header&&objc_getAssociatedObject(header,&plusLease259)==self){
         [header.layer removeAnimationForKey:plusTitle261];
         objc_setAssociatedObject(header,&plusLease259,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -225,25 +230,58 @@ static void plusAttachTitle261(UIView *source,UIView *header,NSString *name){
     [header.layer addAnimation:slide forKey:plusTitle261];
     plusTitles261++;
 }
-static WCDPlusHandoff259 *plusStart259(UIView *source,UIView *header,UIView *front,NSArray<UIView *> *parents){
+static BOOL plusPlay275(WCDPlusHandoff259 *effect,UIView *back,UIView *origin,
+                        UIView *source,UIView *header,CFTimeInterval now){
+    UIView *page=back.superview;
+    CABasicAnimation *out=plusContract261(page,source,header);
+    if(!out)return NO;
+    if(back==origin)out.delegate=effect;
+    [effect play:out layer:page.layer key:plusOut259 at:now];
+
+    // Fade the outer list as a unit. The inner UIView alone left
+    // a full-height glass rectangle under the new submenu.
+    CABasicAnimation *fade=[CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.additive=YES;fade.fromValue=@0;fade.toValue=@(-1);
+    fade.duration=plusExitDuration273;
+    fade.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    fade.removedOnCompletion=NO;fade.fillMode=kCAFillModeBoth;
+    if(back==origin)fade.delegate=effect;
+    [effect play:fade layer:page.layer key:plusExit274 at:now];
+    return YES;
+}
+static WCDPlusHandoff259 *plusStart259(UIView *source,UIView *header,UIView *front,
+                                       NSArray<UIView *> *parents,WCDPlusHandoff259 *tap){
     if(!header.window||front.window!=header.window||source.window!=header.window||
        objc_getAssociatedObject(header,&plusLease259)||
        ![header isDescendantOfView:front]||front.hidden||!parents.count||
        UIAccessibilityIsVoiceOverRunning())return nil;
     UIView *origin=nil;
+    BOOL adopting=tap.awaiting275&&tap.tapRow275==source&&parents.count==1&&
+        [tap.backs objectForKey:parents.firstObject]==parents.firstObject.superview&&
+        objc_getAssociatedObject(parents.firstObject.superview.layer,&plusMotion261)==tap;
     for(UIView *back in parents){
         UIView *page=back.superview;
         if(back==front||page==front.superview||back.window!=front.window||
            !page.superview||page.superview!=front.superview.superview||
            ![NSStringFromClass(page.class) isEqualToString:@"_UIContextMenuListView"]||
-           !goodRect(back.bounds)||!goodRect(page.bounds)||back.layer.opacity<.99||
-           objc_getAssociatedObject(page.layer,&plusMotion261))return nil;
+           !goodRect(back.bounds)||!goodRect(page.bounds)||
+           (!adopting&&(back.layer.opacity<.99||objc_getAssociatedObject(page.layer,&plusMotion261))))return nil;
         if([source isDescendantOfView:back])origin=back;
     }
-    if(!origin||front.layer.opacity<.99)return nil;
+    if(!origin||(!adopting&&front.layer.opacity<.99))return nil;
     CFTimeInterval observed=CACurrentMediaTime();
     CFTimeInterval began=[objc_getAssociatedObject(header,&plusArrival259) doubleValue];
     CFTimeInterval now=plusStartClock274(began,observed);
+    if(adopting){
+        // The primary page is already folding. Transfer its lease without
+        // restarting its animations or restoring it for an intermediate frame.
+        tap.header=header;tap.front=front;tap.awaiting275=NO;
+        objc_setAssociatedObject(header,&plusLease259,tap,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        plusMatchMs274=(observed-now)*1000;
+        plusLeadMs275=(observed-tap.arrival274)*1000;
+        plusAdopted275++;plusTransitionCount259++;plusFolds261++;
+        return tap;
+    }
     BOOL early=observed-now<=1.0/30;
     BOOL elapsed=observed>=now+plusExitDuration273;
     BOOL reduced=UIAccessibilityIsReduceMotionEnabled()||elapsed;
@@ -259,20 +297,7 @@ static WCDPlusHandoff259 *plusStart259(UIView *source,UIView *header,UIView *fro
             UIView *page=back.superview;
             [effect.backs setObject:page forKey:back];
             if(reduced)continue;
-            CABasicAnimation *out=plusContract261(page,source,header);
-            if(!out){[effect finish];return nil;}
-            if(back==origin)out.delegate=effect;
-            [effect play:out layer:page.layer key:plusOut259 at:now];
-
-            // Fade the outer list as a unit. The inner UIView alone left
-            // a full-height glass rectangle under the new submenu.
-            CABasicAnimation *fade=[CABasicAnimation animationWithKeyPath:@"opacity"];
-            fade.additive=YES;fade.fromValue=@0;fade.toValue=@(-1);
-            fade.duration=plusExitDuration273;
-            fade.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-            fade.removedOnCompletion=NO;fade.fillMode=kCAFillModeBoth;
-            if(back==origin)fade.delegate=effect;
-            [effect play:fade layer:page.layer key:plusExit274 at:now];
+            if(!plusPlay275(effect,back,origin,source,header,now)){[effect finish];return nil;}
         }
         if(!reduced){
             plusFolds261++;
