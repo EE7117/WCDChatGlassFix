@@ -8,11 +8,12 @@ native=(root/'WCDPlusNative252.inc').read_text()
 assert 'location260 collapsed=' in (root/'WCDAttachment249.inc').read_text()
 assert 'deviceLogin260 options=' in (root/'WCDDevice194.inc').read_text()
 assert 'WCDPlusHandoff259 : NSObject <CAAnimationDelegate>' in source
+assert 'fade.delegate=effect;' in source
 assert 'out.delegate=effect;' in source and 'animationDidStop:' in source
 assert 'if(!completed||!NSThread.isMainThread||!self.backs)return;' in source
 assert 'CACurrentMediaTime()<self.foldEnd' in source
 assert 'if(reduced)continue;' in source and '[effect syncBackdrop];' in source
-assert 'effect.foldEnd=now+(reduced?0:plusCollapseDuration261);' in source
+assert 'effect.foldEnd=now+(reduced?0:plusExitDuration273);' in source
 assert 'front.superview,*menu=top.superview' in source
 assert 'page==top||page.superview!=menu||back.window!=front.window' in source
 assert 'objc_getAssociatedObject(header,&plusLease259)!=self' in source
@@ -51,8 +52,12 @@ def visible(n,hidden):
         if n in hidden:return False
         n=tree.get(n)
     return True
-duration=float(re.search(r'plusCollapseDuration261=([.0-9]+);',source)[1])
+duration=float(re.search(r'plusExitDuration273=([.0-9]+);',source)[1])
 end=round(duration*1000)
+assert 0 < end <= 80
+for hz in (60, 90, 120):
+    # Maximum display intervals until the parent wrapper is transparent.
+    assert (end*hz+999)//1000 <= {60:5,90:7,120:9}[hz]
 cases=0
 for mask in range(4):
     original={x for i,x in enumerate([197,199]) if mask&(1<<i)}

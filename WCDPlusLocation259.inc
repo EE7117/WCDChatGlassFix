@@ -2,11 +2,14 @@
 // move the sheet. Only a verified outgoing page and its backdrop are retired.
 static NSString *const plusArrow259=@"WCD.location259.accessory";
 static NSString *const plusOut259=@"WCD.location259.out";
-static NSString *const plusInk261=@"WCD.location261.rows";
+static NSString *const plusExit273=@"WCD.location273.wrapper";
 static NSString *const plusTitle261=@"WCD.location261.title";
 static char plusMotion261;
 static char plusAccessory259,plusLease259,plusArrival259,plusHidden260;
 static const CFTimeInterval plusCollapseDuration261=.20;
+// A direct tap reveals the first submenu row while the old glass is still
+// full height. Retire the wrapper (effect AND rows) inside that first beat.
+static const CFTimeInterval plusExitDuration273=.075;
 
 // In both observed orientations the arrow's untransformed bounds are
 // 9.33 x 12.67pt. The 32pt location icon is at the opposite edge.
@@ -115,7 +118,7 @@ static CGFloat plusIconCenter261(UIView *row){
     anim.beginTime=[layer convertTime:now fromLayer:nil];
     [layer addAnimation:anim forKey:key];
 }
-// Only retire the page when it is already inside the submenu heading.
+// Keep model visibility intact until the outgoing wrapper has faded.
 - (void)conceal:(UIView *)view{
     if(!view||view.hidden)return;
     id owner=objc_getAssociatedObject(view,&plusHidden260);
@@ -233,7 +236,7 @@ static WCDPlusHandoff259 *plusStart259(UIView *source,UIView *header,UIView *fro
     effect.header=header;effect.front=front;
     effect.backs=[NSMapTable weakToWeakObjectsMapTable];
     effect.motion=[NSMapTable weakToStrongObjectsMapTable];
-    effect.foldEnd=now+(reduced?0:plusCollapseDuration261);
+    effect.foldEnd=now+(reduced?0:plusExitDuration273);
     @try{
         objc_setAssociatedObject(header,&plusLease259,effect,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         for(UIView *back in parents){
@@ -245,17 +248,17 @@ static WCDPlusHandoff259 *plusStart259(UIView *source,UIView *header,UIView *fro
             if(back==origin)out.delegate=effect;
             [effect play:out layer:page.layer key:plusOut259 at:now];
 
-            // Fade only the old rows, relative to UIKit's own dimming.
-            // Never fade the live glass or delay the submenu's native reveal.
-            UIView *list=plusChild253(back,@"UICollectionView");
-            if(list){
-                CABasicAnimation *ink=[CABasicAnimation animationWithKeyPath:@"opacity"];
-                ink.additive=YES;ink.fromValue=@0;ink.toValue=@(-1);
-                ink.duration=plusCollapseDuration261*.62;
-                ink.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-                ink.removedOnCompletion=NO;ink.fillMode=kCAFillModeBoth;
-                [effect play:ink layer:list.layer key:plusInk261 at:now];
-            }
+            // UIKit composites the old material separately from UICollectionView.
+            // Fade their common wrapper once, leaving the front page and its
+            // native touch tracking alone. The outer fold is also a completion
+            // fallback if UIKit replaces the wrapper animation.
+            CABasicAnimation *fade=[CABasicAnimation animationWithKeyPath:@"opacity"];
+            fade.additive=YES;fade.fromValue=@0;fade.toValue=@(-1);
+            fade.duration=plusExitDuration273;
+            fade.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+            fade.removedOnCompletion=NO;fade.fillMode=kCAFillModeBoth;
+            if(back==origin)fade.delegate=effect;
+            [effect play:fade layer:back.layer key:plusExit273 at:now];
         }
         if(!reduced){
             plusFolds261++;
