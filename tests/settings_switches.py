@@ -19,7 +19,7 @@ def enum(name):
 
 catalog = source.split("dispatch_once(&once,^{catalog=@[", 1)[1].split("];", 1)[0]
 keys = re.findall(r'@\[@"([a-z_]+)",', catalog)
-assert len(set(keys)) == len(keys) == 97
+assert len(set(keys)) == len(keys) == 99
 assert keys == re.findall(r"G_(\w+)", enum("WCGOption176"))[:-1]
 assert "wallet_identity" not in keys and "身份信息" not in catalog
 assert "G_wallet_identity" not in source
@@ -33,7 +33,7 @@ route = function("BOOL pageOn176(UIViewController *page){")
 assert route.index("walletOption177(") < route.index("if(!customRoutes176)")
 assert "option!=G_count&&On176(option)" in route
 assert "if(!customRoutes176)return pageOn176(page);" in function("BOOL topPage176(UIViewController *page){")
-routes=source[source.index("static NSString *const prefKey176"):]
+routes=source[source.index("static NSString *const prefKey176"):]+(Path(__file__).resolve().parents[1]/"WCDPublish299.inc").read_text()
 for key in keys:
     assert re.search(r"\bG_" + key + r"\b", routes), key
 assert '@"light.in",@"light.out",@"dark.in",@"dark.out"' in function("NSString *colorKey176")
@@ -122,6 +122,8 @@ static void check(void){
         }
     }
     assert(title176()==On176(G_global_title) && sides176()==On176(G_global_sides));
+    assert(bubble176(WCGMessageContact299,YES,NO)==On176(G_bubble_card));
+    assert(bubble176(WCGMessageContact299,NO,NO)==On176(G_bubble_card));
     assert(bubble176(WCGMessageAudio184,YES,NO)==On176(G_bubble_audio));
     assert(bubble176(WCGMessageAudio184,NO,NO)==On176(G_bubble_audio));
     assert(bubble176(WCGMessageText608,YES,NO)==On176(G_bubble_incoming));
@@ -178,7 +180,7 @@ int main(void){
         unsigned i=seed%G_count;
         stored[i]=!stored[i]; check();
     }
-    puts("PASS 10 groups, 86 options, 100000 switch-state changes, 16 colour combinations, 64 voice tint, 128 reply tint cases");
+    puts("PASS 10 groups, 88 options, 100000 switch-state changes, 16 colour combinations, 64 voice tint, 128 reply tint cases");
     return 0;
 }
 """

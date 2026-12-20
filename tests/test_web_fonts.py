@@ -31,13 +31,20 @@ def extract(name):
                             capture_output=True,text=True,check=True).stdout
     return json.loads(compiled)
 
-begin,part,stop=map(extract,('Begin','Part','Stop'))
+start,begin,part,stop=map(extract,('Start','Begin','Part','Stop'))
+assert 'WKUserScriptInjectionTimeAtDocumentStart' in reader and 'forMainFrameOnly:YES' in reader
+assert 'message.frameInfo.mainFrame' in reader and 'message.webView' in reader
+assert 'addScriptMessageHandlerWithReply:pulse contentWorld:WCD183World()' in reader
+assert 'removeScriptMessageHandlerForName:' in reader and 'removeAllUserScripts' not in reader
+assert 'estimatedProgress<' not in reader and '!document.body' not in begin
+assert 'signal.postMessage(1)' in start and 'setTimeout(end,650)' in start
+assert 'payload' not in start and 'document.documentElement' in begin
 assert 'new FontFace(' in begin and 'document.fonts.delete' in begin and 'new MutationObserver(' in begin
 assert 's.token!==token' in part and 's.document!==document' in part
 assert 's.token===token' in stop
 assert 'data:font' not in begin+part and 'font-size' not in begin and 'font-weight' not in begin
 subprocess.run(['node','-e','for (let s of process.argv.slice(1)) new (async()=>{}).constructor(s);',
-                begin,part,stop],check=True)
+                start,begin,part,stop],check=True)
 
 fixture=r'''
 #include "WCDFontSFNT.h"
@@ -142,6 +149,40 @@ def run_browser(engine,face):
         assert original==raster()
         assert before==[family(q) for q in ('#nest','code','.iconfont','#strong','button')]
         assert 'WCDGlass117Text183' not in family('#added')
+        # Offline main-frame reproduction. Validate before body exists, while
+        # the font is arriving, and on timeout/removal/error, without a network.
+        page.set_content(html)
+        setup=start
+        page.evaluate("""()=>{window.webkit={messageHandlers:{wcdFontReady299:{
+          postMessage:n=>Promise.resolve(n===1)}}};}""")
+        check=lambda:page.locator('#sample').evaluate("el=>getComputedStyle(el).webkitTextFillColor")
+        normal=check()
+        invoke(page,setup)
+        assert check()!=normal
+        assert invoke(page,begin,revision=7,token='pre')=='begin'
+        assert invoke(page,part,token='pre',offset=0,total=3,payload='YWJj')=='failed'
+        assert check()==normal
+        invoke(page,setup)
+        assert check()!=normal
+        page.evaluate("()=>dispatchEvent(new Event('pagehide'))")
+        assert check()==normal
+        invoke(page,setup)
+        page.wait_for_function("()=>!globalThis.__wcd299",timeout=2000)
+        assert check()==normal
+        page.evaluate("()=>{window.hold=document.body;hold.remove()}")
+        assert invoke(page,begin,revision=9,token='early')=='begin'
+        page.evaluate("()=>document.documentElement.appendChild(hold)")
+        for i in range(0,len(face),768*1024):
+            piece=face[i:i+768*1024]
+            if i+len(piece)==len(face):
+                invoke(page,setup)
+                assert check()!=normal
+            status=invoke(page,part,token='early',offset=i,total=len(face),payload=base64.b64encode(piece).decode())
+        assert check()==normal
+        assert status=='applied' and 'WCDGlass117Text183' in family('#sample')
+        assert invoke(page,begin,revision=0,token='off')=='removed'
+        assert check()==normal
+        print("PASS document before body, first paint, failure, pagehide, timeout, removal")
         assert not errors,errors
         browser.close()
 

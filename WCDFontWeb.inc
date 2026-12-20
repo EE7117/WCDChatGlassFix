@@ -1,5 +1,6 @@
 // Typography for WeChat's in-app browser. No navigation delegate replacement,
-// network loads, document reloads, message handlers or scripts in the page world.
+// network loads, document reloads or scripts in the page world. A document-start
+// pulse carries only a constant in our own isolated world, never page data.
 #import "WCDFontSFNT.h"
 
 #define WCD183JS(...) @#__VA_ARGS__
@@ -7,16 +8,45 @@
 // One transfer per main-frame document and font revision. Only the isolated
 // content world holds the temporary bytes. FontFace receives an ArrayBuffer,
 // never a file path, data URL or inline stylesheet containing the font.
+// The document can be on screen well before body/estimatedProgress is ready.
+// Suppress just article glyph paint until the real FontFace and cascade are
+// installed. No whole-webview fade, page mutation or timer on ordinary sites.
+static NSString *const WCD183StartJS=WCD183JS(
+    (()=>{
+        const signal=globalThis.webkit?.messageHandlers?.wcdFontReady299;
+        if(!signal||!document.documentElement||!globalThis.FontFace||!document.fonts||
+           !["text/html","application/xhtml+xml"].includes(document.contentType))return;
+        const answer=signal.postMessage(1);
+        if(globalThis.__wcd299||
+           globalThis.__wcd183?.face||!CSSStyleSheet.prototype.replaceSync||
+           !("adoptedStyleSheets" in document))return;
+        const mask=new CSSStyleSheet();
+        mask.replaceSync(":is(#js_article,#js_content,#activity-name,#js_name,.rich_media_area_primary,.rich_media_content,.rich_media_title,article h1,article p):not([contenteditable]){-webkit-text-fill-color:transparent!important;text-shadow:none!important;}");
+        document.adoptedStyleSheets=[...document.adoptedStyleSheets,mask];
+        const end=()=>{
+            clearTimeout(timer);
+            document.adoptedStyleSheets=document.adoptedStyleSheets.filter(x=>x!==mask);
+            removeEventListener("pagehide",end);
+            if(globalThis.__wcd299===end)delete globalThis.__wcd299;
+        };
+        const timer=setTimeout(end,650);
+        globalThis.__wcd299=end;
+        addEventListener("pagehide",end,{once:true});
+        answer.then(active=>{if(!active)end();},end);
+    })();
+);
+
 static NSString *const WCD183BeginJS=WCD183JS(
     const old=globalThis.__wcd183;
     if(!revision){
         if(old)old.remove();
+        globalThis.__wcd299?.();
         return "removed";
     }
-    if(!document.documentElement||!document.body)return "wait";
+    if(!document.documentElement)return "wait";
     if(!["text/html","application/xhtml+xml"].includes(document.contentType))return "skip";
     if(old&&old.document===document&&old.revision===revision&&old.face&&
-       document.fonts.has(old.face)&&old.visible())return "kept";
+       document.fonts.has(old.face)&&old.visible()){globalThis.__wcd299?.();return "kept";}
     if(old)old.remove();
     if(!globalThis.FontFace||!document.fonts)return "unsupported";
     const s={token,revision,document,offset:0,bytes:null,face:null,sheet:null,node:null,watch:null};
@@ -75,7 +105,7 @@ static NSString *const WCD183BeginJS=WCD183JS(
             (document.head||document.documentElement).appendChild(s.node);
             if(!s.node.sheet)throw Error("style");
         }
-        visit(document.body);
+        visit(document.documentElement);
         s.watch=new MutationObserver(changes=>{
             let removed=false;
             for(const change of changes){
@@ -92,6 +122,7 @@ static NSString *const WCD183BeginJS=WCD183JS(
             }
         });
         s.watch.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["style"]});
+        globalThis.__wcd299?.();
         return f.status==="loaded"&&s.visible()?"applied":"failed";
     };
     return "begin";
@@ -117,13 +148,14 @@ static NSString *const WCD183PartJS=WCD183JS(
         return await s.install();
     }catch(e){
         s.remove();
+        if(!globalThis.__wcd183)globalThis.__wcd299?.();
         return "failed";
     }
 );
 
 static NSString *const WCD183StopJS=WCD183JS(
     const s=globalThis.__wcd183;
-    if(s&&s.token===token&&!s.face)s.remove();
+    if(s&&s.token===token&&!s.face){s.remove();globalThis.__wcd299?.();}
     return "stopped";
 );
 #undef WCD183JS
@@ -177,7 +209,8 @@ static BOOL WCD183AttachedHook;
 @property(nonatomic,copy) NSString *status;
 @property(nonatomic) unsigned revision;
 @property(nonatomic) NSUInteger observers;
-@property(nonatomic) BOOL queued,busy,again,early;
+@property(nonatomic) BOOL queued,busy,again,early,preparing;
+- (void)check;
 - (void)request;
 - (void)cancel;
 - (void)watch:(WKWebView *)web;
@@ -218,7 +251,7 @@ static NSArray<NSString *> *WCD183Keys(void) {
         dispatch_async(dispatch_get_main_queue(),^{[self request];});
         return;
     }
-    if([key isEqualToString:@"estimatedProgress"]&&(_early||_web.estimatedProgress<.25))return;
+    if([key isEqualToString:@"estimatedProgress"]&&_early)return;
     if([key isEqualToString:@"loading"]&&_web.loading)_early=NO;
     [self request];
 }
@@ -234,6 +267,7 @@ static NSArray<NSString *> *WCD183Keys(void) {
     }
 }
 - (void)finish:(NSString *)result {
+    if([result isEqualToString:@"wait"])_early=NO;
     _status=result;
     if([result isEqualToString:@"applied"])WCD183Applied++;
     else if([result isEqualToString:@"kept"])WCD183Kept++;
@@ -248,7 +282,7 @@ static NSArray<NSString *> *WCD183Keys(void) {
 }
 - (BOOL)current:(NSString *)token {
     if(!_busy||![_token isEqualToString:token])return NO;
-    if(!_web||(_revision&&(!_web.window||!fontEnabled180()||_revision!=atomic_load(&WCD182Revision)))){
+    if(!_web||(_revision&&((!_web.window&&!_preparing)||!fontEnabled180()||_revision!=atomic_load(&WCD182Revision)))){
         [self cancel];
         return NO;
     }
@@ -287,8 +321,7 @@ static NSArray<NSString *> *WCD183Keys(void) {
     unsigned revision=fontEnabled180()?atomic_load(&WCD182Revision):0;
     if(_busy&&revision!=_revision)[self cancel];
     if(_busy){_again=YES;return;}
-    if(revision&&(!web.window||UIApplication.sharedApplication.applicationState==UIApplicationStateBackground))return;
-    if(revision&&web.loading&&web.estimatedProgress<.25)return;
+    if(revision&&((!web.window&&!_preparing)||UIApplication.sharedApplication.applicationState==UIApplicationStateBackground))return;
     _early=YES;
     _revision=revision;
     _busy=YES;
@@ -314,10 +347,13 @@ static NSArray<NSString *> *WCD183Keys(void) {
 }
 @end
 
+static void WCD299Prime(WKWebView *web);
 static void WCD183Attach(WKWebView *web,BOOL moved) {
     if(!web||!NSThread.isMainThread)return;
     WCD183Reader *reader=objc_getAssociatedObject(web,&WCD183WebKey);
-    if(!web.window){if(moved)[reader cancel];return;}
+    if((moved||!reader)&&web.window)WCD299Prime(web);
+    if(!web.window&&moved){reader.preparing=NO;[reader cancel];return;}
+    if(web.window)reader.preparing=NO;
     if(!reader){
         if(!fontEnabled180()||!WCD183World()||
            ![web respondsToSelector:@selector(callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:)])return;
@@ -326,10 +362,101 @@ static void WCD183Attach(WKWebView *web,BOOL moved) {
         if(!WCD183Readers)WCD183Readers=[NSHashTable weakObjectsHashTable];
         [WCD183Readers addObject:reader];
         [reader watch:web];
-        [reader request];
+        if(web.window)[reader request];
     }else if(moved)[reader request];
 }
 
+static NSUInteger WCD299Starts,WCD299Preloads;
+static char WCD299PrimeKey;
+static NSHashTable<WKUserContentController *> *WCD299Controllers;
+@interface WCD299Pulse : NSObject<WKScriptMessageHandlerWithReply>
+@property(nonatomic,strong) WKUserScript *start;
+@property(nonatomic) BOOL armed;
+@end
+@implementation WCD299Pulse
+- (void)userContentController:(WKUserContentController *)controller
+      didReceiveScriptMessage:(WKScriptMessage *)message replyHandler:(void (^)(id,NSString *))reply {
+    WKWebView *web=message.webView;
+    if(!_armed||!fontEnabled180()||![message.body isEqual:@1]||!message.frameInfo.mainFrame||
+       ![web isKindOfClass:NSClassFromString(@"YYWKWebView")]||
+       web.configuration.userContentController!=controller||
+       UIApplication.sharedApplication.applicationState==UIApplicationStateBackground){
+        reply(@NO,nil);return;
+    }
+    WCD183Attach(web,NO);
+    WCD183Reader *reader=objc_getAssociatedObject(web,&WCD183WebKey);
+    if(!reader){reply(@NO,nil);return;}
+    WCD299Starts++;
+    reader.preparing=!web.window;
+    if(reader.preparing)WCD299Preloads++;
+    // A fresh main document invalidates pending chunks from the previous one.
+    // The new document has no state belonging to that token.
+    reader.token=nil;reader.busy=NO;reader.again=NO;
+    reply(@YES,nil);
+    [reader check];
+}
+@end
+static void WCD299SetPulse(WKUserContentController *controller,BOOL enabled){
+    if(!controller||!WCD183World())return;
+    WCD299Pulse *pulse=objc_getAssociatedObject(controller,&WCD299PrimeKey);
+    @try{
+        if(!enabled){
+            if(pulse.armed)[controller removeScriptMessageHandlerForName:@"wcdFontReady299" contentWorld:WCD183World()];
+            pulse.armed=NO;
+            return;
+        }
+        if(!pulse){
+            Class script=NSClassFromString(@"WKUserScript");
+            if(![script instancesRespondToSelector:@selector(initWithSource:injectionTime:forMainFrameOnly:inContentWorld:)])return;
+            pulse=[WCD299Pulse new];
+            pulse.start=[[script alloc] initWithSource:WCD183StartJS injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+                forMainFrameOnly:YES inContentWorld:WCD183World()];
+            objc_setAssociatedObject(controller,&WCD299PrimeKey,pulse,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if(!WCD299Controllers)WCD299Controllers=[NSHashTable weakObjectsHashTable];
+            [WCD299Controllers addObject:controller];
+        }
+        if(!pulse.armed){
+            [controller addScriptMessageHandlerWithReply:pulse contentWorld:WCD183World() name:@"wcdFontReady299"];
+            pulse.armed=YES;
+        }
+        // Never remove or reorder WeChat's own scripts on pooled controllers.
+        for(WKUserScript *s in controller.userScripts)
+            if(s==pulse.start||[s.source isEqualToString:WCD183StartJS])return;
+        [controller addUserScript:pulse.start];
+    }@catch(__unused NSException *exception){/* Existing KVO path stays active. */}
+}
+static void WCD299Prime(WKWebView *web){
+    if(!NSThread.isMainThread||!fontEnabled180()||!web)return;
+    WCD299SetPulse(web.configuration.userContentController,YES);
+    // Warm just TTC extraction while the request is still in flight. The serial
+    // queue and original cache avoid concurrent builds or a second font copy.
+    WCD117FSSelection *selection=WCD117FSCurrentSelection();
+    NSData *data=selection.fontData;
+    if(data.length<12||memcmp(data.bytes,"ttcf",4)||[WCD183CollectionCache() objectForKey:selection.sourceURL])return;
+    dispatch_async(WCD183Queue(),^{
+        @autoreleasepool{
+            if(fontEnabled180()&&WCD117FSCurrentSelection()==selection)WCD183WebFace(selection);
+        }
+    });
+}
+static void WCD299LoadHooks(Class cls){
+    SEL load=@selector(loadRequest:), html=@selector(loadHTMLString:baseURL:);
+    Method first=WCD117FSMethod(cls,load,"@@"),second=WCD117FSMethod(cls,html,"@@@");
+    if(first){
+        WKNavigation *(*next)(WKWebView *,SEL,NSURLRequest *)=(void *)method_getImplementation(first);
+        WCD117FSReplace(cls,load,first,imp_implementationWithBlock(^WKNavigation *(WKWebView *web,NSURLRequest *request){
+            WCD299Prime(web);
+            return next(web,load,request);
+        }));
+    }
+    if(second){
+        WKNavigation *(*next)(WKWebView *,SEL,NSString *,NSURL *)=(void *)method_getImplementation(second);
+        WCD117FSReplace(cls,html,second,imp_implementationWithBlock(^WKNavigation *(WKWebView *web,NSString *string,NSURL *base){
+            WCD299Prime(web);
+            return next(web,html,string,base);
+        }));
+    }
+}
 static void WCD183InstallReader(void) {
     if(WCD183AttachedHook)return;
     Class cls=NSClassFromString(@"YYWKWebView");
@@ -344,13 +471,18 @@ static void WCD183InstallReader(void) {
     });
     WCD117FSReplace(cls,selector,method,hook);
     WCD183AttachedHook=hook&&class_getMethodImplementation(cls,selector)==hook;
+    if(WCD183AttachedHook)WCD299LoadHooks(cls);
 }
 
 static void WCD183RefreshReaders(void) {
     if(!NSThread.isMainThread)return;
     if(fontEnabled180())WCD183InstallReader();
     else [WCD183CollectionCache() removeAllObjects];
-    for(WCD183Reader *reader in WCD183Readers.allObjects)[reader request];
+    for(WKUserContentController *controller in WCD299Controllers.allObjects)WCD299SetPulse(controller,fontEnabled180());
+    for(WCD183Reader *reader in WCD183Readers.allObjects){
+        WCD299Prime(reader.web);
+        [reader request];
+    }
 }
 
 // Reuse the existing web controller callback for already-attached or pooled
@@ -365,8 +497,8 @@ static NSString *WCD183Report(void) {
     WCD183Reader *active=nil;
     for(WCD183Reader *reader in WCD183Readers.allObjects)
         if(reader.web.window&&!reader.web.hidden){active=reader;break;}
-    return [NSString stringWithFormat:@"font183 webHook=%d readers=%lu state=%@ applied=%lu reused=%lu removed=%lu stale=%lu failed=%lu",
+    return [NSString stringWithFormat:@"font183 webHook=%d readers=%lu state=%@ applied=%lu reused=%lu removed=%lu stale=%lu failed=%lu\nfont299 starts=%lu preloads=%lu",
         WCD183AttachedHook,(unsigned long)WCD183Readers.count,active.status?:@"none",
         (unsigned long)WCD183Applied,(unsigned long)WCD183Kept,(unsigned long)WCD183Removed,
-        (unsigned long)WCD183Stale,(unsigned long)WCD183Failed];
+        (unsigned long)WCD183Stale,(unsigned long)WCD183Failed,(unsigned long)WCD299Starts,(unsigned long)WCD299Preloads];
 }

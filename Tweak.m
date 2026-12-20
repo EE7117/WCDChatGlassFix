@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.298: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.299: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.298. Read preferences once on the main thread.
+// WCDGlass117 0.5.299. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -33,7 +33,7 @@ typedef NS_ENUM(NSUInteger,WCGOption176){
     G_home_sessions, G_home_fold, G_home_device, G_home_search, G_home_plus,
     G_home_slide, G_bubble, G_bubble_incoming, G_bubble_outgoing, G_bubble_voice,
     G_bubble_transcript, G_bubble_translate, G_bubble_quote, G_bubble_record, G_bubble_article,
-    G_bubble_mini, G_bubble_file, G_bubble_audio, G_bubble_location, G_bubble_packet, G_bubble_transfer,
+    G_bubble_mini, G_bubble_file, G_bubble_audio, G_bubble_location, G_bubble_packet, G_bubble_transfer, G_bubble_card,
     G_chat, G_chat_top, G_chat_pin, G_chat_detail, G_chat_members,
     G_chat_search, G_chat_manage, G_chat_nick, G_chat_background, G_media,
     G_media_photo, G_media_video, G_media_sticker, G_media_panel, G_media_search,
@@ -47,10 +47,10 @@ typedef NS_ENUM(NSUInteger,WCGOption176){
     G_wallet, G_wallet_service, G_wallet_wallet, G_wallet_payment,
     G_wallet_paynote, G_wallet_notice, G_wallet_picker, G_wallet_red, G_actions,
     G_actions_edge, G_actions_plus, G_actions_location, G_actions_call, G_actions_clear,
-    G_actions_more, G_actions_photo, G_count
+    G_actions_more, G_actions_photo, G_actions_publish, G_count
 };
-static const unsigned char parent176[G_count]={0,0,1,1,1,1,1,1,0,8,8,8,8,8,8,8,0,16,16,16,16,16,16,16,16,16,16,16,16,16,16,0,31,31,31,31,31,31,31,31,0,40,40,40,40,40,40,40,40,0,49,49,49,49,49,49,49,49,49,49,0,60,60,60,60,60,60,60,60,60,60,0,71,71,71,71,71,71,71,71,71,0,81,81,81,81,81,81,81,0,89,89,89,89,89,89,89};
-static const unsigned char groups176[]={1,8,16,31,40,49,60,71,81,89,97};
+static const unsigned char parent176[G_count]={0,0,1,1,1,1,1,1,0,8,8,8,8,8,8,8,0,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,0,32,32,32,32,32,32,32,32,0,41,41,41,41,41,41,41,41,0,50,50,50,50,50,50,50,50,50,50,0,61,61,61,61,61,61,61,61,61,61,0,72,72,72,72,72,72,72,72,72,0,82,82,82,82,82,82,82,0,90,90,90,90,90,90,90,90};
+static const unsigned char groups176[]={1,8,16,32,41,50,61,72,82,90,99};
 static const uint32_t icons176[]={0x537cf2,0x0bbb75,0x279ffd,0x7860ec,0xf18b2f,0x168ebf,0x10b6a0,0x5673db,0x10b86a,0xe85e88};
 static NSArray<NSArray<NSString *> *> *catalog176(void){
     static NSArray *catalog;
@@ -87,6 +87,7 @@ static NSArray<NSArray<NSString *> *> *catalog176(void){
         @[@"bubble_location",@"位置卡片",@"",@""],
         @[@"bubble_packet",@"红包",@"",@""],
         @[@"bubble_transfer",@"转账",@"",@""],
+        @[@"bubble_card",@"个人名片",@"",@""],
         @[@"chat",@"聊天界面与群聊",@"保留微信原有的点击、输入和消息操作。",@"person.2.fill"],
         @[@"chat_top",@"聊天顶部与未读角标",@"",@""],
         @[@"chat_pin",@"聊天内置顶消息",@"",@""],
@@ -121,7 +122,7 @@ static NSArray<NSArray<NSString *> *> *catalog176(void){
         @[@"moments_feed",@"朋友圈动态列表",@"",@""],
         @[@"moments_cover",@"封面顶部按钮",@"",@""],
         @[@"moments_reply",@"点赞与评论",@"",@""],
-        @[@"moments_people",@"好友朋友圈",@"",@""],
+        @[@"moments_people",@"我和好友的朋友圈",@"含发表和私密发表入口",@""],
         @[@"moments_post",@"动态详情、余下内容与互动消息",@"",@""],
         @[@"moments_album",@"个人相册月度卡片",@"",@""],
         @[@"moments_thumb",@"相册图片与视频圆角",@"",@""],
@@ -152,7 +153,8 @@ static NSArray<NSArray<NSString *> *> *catalog176(void){
         @[@"actions_call",@"通话菜单",@"",@""],
         @[@"actions_clear",@"清空聊天记录确认框",@"只控制弹窗外观与动效",@""],
         @[@"actions_more",@"我的朋友圈更多菜单",@"",@""],
-        @[@"actions_photo",@"好友资料添加照片",@"",@""]
+        @[@"actions_photo",@"好友资料添加照片",@"",@""],
+        @[@"actions_publish",@"朋友圈发表菜单",@"发表和私密发表",@""]
     ];});
     return catalog;
 }
@@ -2220,6 +2222,7 @@ static void attachmentReport249(NSMutableString *out);
 static void plusTouch252(UIWindow *base,UITouch *touch);
 static void plusLocationEvent275(UIWindow *window,UITouch *touch);
 static void callReport652(NSMutableString *out);
+static void publishReport299(NSMutableString *out);
 static UIViewController *diagVisible(UIViewController *vc,UIWindow *win,NSUInteger depth){
     if(!vc||depth>12)return nil;
     UIViewController *presented=vc.presentedViewController;
@@ -3584,7 +3587,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.298";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.299";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3592,7 +3595,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.298 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.299 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3831,6 +3834,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     attachmentReport662(out);
     attachmentReport249(out);
     callReport652(out);
+    publishReport299(out);
     NSMutableArray<UIWindow *> *windows=[NSMutableArray arrayWithObject:base];for(UIWindow *w in base.windowScene.windows)if(w!=base&&!w.hidden&&w.alpha>.02)[windows addObject:w];
     NSUInteger wi=0;for(UIWindow *w in windows){if(++wi>8)break;CGRect b=w.bounds;CGRect nav=bar&&bar.window==base?[base convertRect:inRoot(bar,base) toWindow:w]:CGRectZero;
         [out appendFormat:@"\nWINDOW %lu %@ bounds=%@ frame=%@ nav=%@ level=%.1f key=%d\n",(unsigned long)wi,NSStringFromClass(w.class),NSStringFromCGRect(b),NSStringFromCGRect(w.frame),NSStringFromCGRect(nav),w.windowLevel,w.isKeyWindow];
@@ -6635,6 +6639,7 @@ static void momentsReleaseCover628(UIView *media,CALayer *mask){
 @property(nonatomic,weak) UIView *friendCover628;
 @property(nonatomic,strong) CALayer *friendCrop628;
 @property(nonatomic,strong) UIView *albumYearGlass630;
+@property(nonatomic,copy) NSArray *publishTiles299;
 @property(nonatomic,weak) UIView *albumYearBlur630;
 @property(nonatomic) BOOL flatMaterial592;
 @property(nonatomic,weak) UIImageView *settingsQRCode594;
@@ -7221,6 +7226,7 @@ static void contactCardsClear531(UIViewController *page,const void *key,NSUInteg
     state.albumYearBlur630=nil;
     [state.albumYearGlass630 removeFromSuperview];
     state.albumYearGlass630=nil;
+    state.publishTiles299=nil;
     [state.profileFillObserver invalidate];
     groupRoomClearChrome545(state);
     commonRoomSearchClear542(state);
@@ -12124,6 +12130,7 @@ static UIScrollView *callPanel652(UIView *node,NSUInteger depth,NSUInteger *budg
     }
     return nil;
 }
+#import "WCDPublish299.inc"
 #import "WCDDevice194.inc"
 static void linkScene218(UIWindowScene *scene,BOOL disconnect){
     for(UIWindow *window in linkWindows217.allObjects){
@@ -12144,6 +12151,7 @@ static void linkRefresh217(void){
 }
 
 static void callObserve652(UIWindow *sheet){
+    @try{if(publishObserve299(sheet))return;}@catch(__unused NSException *e){publishRelease299(sheet);return;}
     WCGCallMenu652 *active=objc_getAssociatedObject(sheet,&CallMenuKey652);
     if(active.tap.kind==WCGLink217){
         // WCActionSheet can update its corner mask during the slide. Keep the
@@ -12254,6 +12262,7 @@ static void callObserve652(UIWindow *sheet){
     });
 }
 static void callRelease652(UIWindow *sheet){
+    publishRelease299(sheet);
     if(objc_getAssociatedObject(sheet,&MenuProbeKey658))
         objc_setAssociatedObject(sheet,&MenuProbeKey658,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     WCGCallMenu652 *menu=objc_getAssociatedObject(sheet,&CallMenuKey652);
@@ -12312,6 +12321,7 @@ static void clearSheetHidden557(UIWindow *window,SEL selector,BOOL hidden){
 }
 
 static void clearSheetPrepareSnapshot557(UIWindowScene *scene){
+    objc_setAssociatedObject(scene,&PublishHint299,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(scene,&LinkTapKey217,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(scene,&CallTapKey652,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     for(UIWindow *window in scene.windows){
@@ -16072,7 +16082,7 @@ static void albumCards630(UIViewController *page,WCGSettingsCards530 *state,UITa
     WCGGroupBackdrop546 *backdrop=(WCGGroupBackdrop546 *)state.profileBackdrop;
     if(backdrop&&backdrop.superview==table.superview)profileBackdropAlign532(backdrop,table);
     NSArray<NSIndexPath *> *paths=[table.indexPathsForVisibleRows sortedArrayUsingSelector:@selector(compare:)];
-    if(paths.count>WCGRowLimit655||(!paths.count&&!state.surfaces.count&&!state.momentsClips626.count))return;
+    if(paths.count>WCGRowLimit655||(!state.publishTiles299.count&&!paths.count&&!state.surfaces.count&&!state.momentsClips626.count))return;
     if(!paths.count&&contactCardsKeepTransition566(state,backdrop.canvas))return;
     NSMutableArray<WCGSettingsGroup530 *> *groups=[NSMutableArray arrayWithCapacity:paths.count];
     NSMutableSet<UIView *> *kept=[NSMutableSet setWithCapacity:paths.count];
@@ -16086,6 +16096,7 @@ static void albumCards630(UIViewController *page,WCGSettingsCards530 *state,UITa
     WCGRowBatch655 rows={nil};
     NSUInteger signature=groupRoomLayoutSignature546(table,paths,rows);
     NSUInteger rowIndex=0;
+    BOOL hasTiles=NO;
     rowsReused655+=paths.count;
     for(NSIndexPath *path in paths){
         UITableViewCell *cell=rows[rowIndex++];
@@ -16102,11 +16113,19 @@ static void albumCards630(UIViewController *page,WCGSettingsCards530 *state,UITa
             }
             continue;
         }
+        if(!hasTiles&&post.class==NSClassFromString(@"WCListPhotoCellView")){
+            UIView *parent=remarkChild538(remarkChild538(albumColumn630(post),@"UIView"),@"UIButton");
+            if(publishPair299(page,state,parent,table)){
+                hasTiles=YES;
+                previousBottom=CGRectGetMaxY([parent convertRect:parent.bounds toView:table])-2;
+            }
+        }
         WCGSettingsGroup530 *group=albumCard630(state,cell,path,post,previousBottom,kept,shared);
         if(!group)continue;
         previousBottom=CGRectGetMaxY(group.frame);
         [groups addObject:group];
     }
+    if(!hasTiles)state.publishTiles299=nil;
     momentsTrimClips626(state.momentsClips626,kept);
     for(WCGSettingsGroup530 *group in groups){
         signature=signature*31+group.firstRow.hash;
@@ -18063,7 +18082,7 @@ typedef NS_ENUM(NSUInteger,WCGMessagePlateKind608){
     WCGMessageText608=1,WCGMessageTranscript608,WCGMessageQuote608,
     WCGMessageMini608,WCGMessageLocation608,WCGMessageFile608,
     WCGMessageRedPacket609,WCGMessageTransfer609,WCGMessagePicture609,WCGMessageVideo609,WCGMessageSticker609,
-    WCGMessageVoice610,WCGMessageRecord610,WCGMessageArticle610,WCGMessageVoIP615,WCGMessageAudio184
+    WCGMessageVoice610,WCGMessageRecord610,WCGMessageArticle610,WCGMessageVoIP615,WCGMessageAudio184,WCGMessageContact299
 };
 static char MessageGlassKey608,MessageRunsKey610,MessageRunsDirty610,MessageRunCanvasKey612,MessageFooterKey612;
 static char MessageMediaSourceKey613,MessageRunMotionKey618;
@@ -18607,6 +18626,9 @@ static WCGMessagePlateKind608 messageKindForName661(NSString *name){
     if([name isEqualToString:@"WAAppPageCellView"])return WCGMessageMini608;
     if([name isEqualToString:@"LocationMessageCellView"])return WCGMessageLocation608;
     if([name isEqualToString:@"AppTingMessageCellView"])return WCGMessageAudio184;
+    if([name hasSuffix:@"CardMessageCellView"]||[name isEqualToString:@"ContactMessageCellView"]||
+       [name isEqualToString:@"ContactCardCellView"]||[name isEqualToString:@"ShareContactMessageCellView"])
+        return WCGMessageContact299;
     if([name isEqualToString:@"AppFileMessageCellView"])return WCGMessageFile608;
     if([name isEqualToString:@"WCPayC2CMessageCellView"])return WCGMessageRedPacket609;
     if([name isEqualToString:@"WCPayTransferMessageCellView"])return WCGMessageTransfer609;
@@ -19108,6 +19130,7 @@ static UIColor *messageBodyTone656(UIView *root,UIView *body,UIView *plate,CGRec
 
 // Ting embeds a second, opaque body above the stretchable bubble. Only the
 // full-size backings are eligible. The square album art and player stay native.
+#import "WCDContact299.inc"
 static WCGMessageCandidate608 *WCD184Audio(UIView *root,NSArray<WCGMessageSurface608 *> *current){
     NSUInteger budget=45;
     NSMutableArray<UIView *> *nodes=[NSMutableArray arrayWithCapacity:12];
@@ -19168,6 +19191,7 @@ static WCGMessageCandidate608 *WCD184Audio(UIView *root,NSArray<WCGMessageSurfac
 
 static WCGMessageCandidate608 *messageBody609(UIView *root,WCGMessagePlateKind608 kind,
     NSArray<WCGMessageSurface608 *> *current){
+    if(kind==WCGMessageContact299)return contactCandidate299(root,current);
     if(kind==WCGMessageAudio184)return WCD184Audio(root,current);
     BOOL preview=kind==WCGMessageRecord610||kind==WCGMessageArticle610;
     for(UIView *body in root.subviews){
@@ -19539,6 +19563,7 @@ static inline BOOL bubble176(WCGMessagePlateKind608 role,BOOL incoming,BOOL tran
         case WCGMessageLocation608:return On176(G_bubble_location);
         case WCGMessageFile608:return On176(G_bubble_file);
         case WCGMessageAudio184:return On176(G_bubble_audio);
+        case WCGMessageContact299:return On176(G_bubble_card);
         case WCGMessageRedPacket609:return On176(G_bubble_packet);
         case WCGMessageTransfer609:return On176(G_bubble_transfer);
         case WCGMessageRecord610:return On176(G_bubble_record);
@@ -19586,7 +19611,7 @@ static CGFloat messageRadius610(WCGMessagePlateKind608 kind,CGSize size){
         case WCGMessageText608:radius=size.height<49?17:21;break;
         case WCGMessageQuote608:radius=14;break;
         case WCGMessageVoice610:case WCGMessageTranscript608:case WCGMessageVoIP615:radius=16;break;
-        case WCGMessageMini608:case WCGMessageArticle610:case WCGMessageRecord610:radius=22;break;
+        case WCGMessageMini608:case WCGMessageArticle610:case WCGMessageRecord610:case WCGMessageContact299:radius=22;break;
         default:break;
     }
     return MIN(radius,MIN(size.width,size.height)/2);
@@ -19696,7 +19721,8 @@ static void messagePlaceSurface608(WCGMessageSurface608 *surface,WCGMessageCandi
 }
 
 static void messageCardClips610(WCGMessageSurface608 *surface,WCGMessageCandidate608 *candidate){
-    BOOL file=surface.kind==WCGMessageFile608;
+    BOOL contact=surface.kind==WCGMessageContact299;
+    BOOL file=surface.kind==WCGMessageFile608||contact;
     BOOL cover=surface.kind==WCGMessageArticle610&&(candidate.artwork.count||surface.clips.count);
     if(!file&&!cover&&surface.kind!=WCGMessageMini608&&surface.kind!=WCGMessageLocation608&&!messagePayment613(surface.kind))return;
     NSMutableArray<UIView *> *views=[NSMutableArray array];
@@ -19709,7 +19735,7 @@ static void messageCardClips610(WCGMessageSurface608 *surface,WCGMessageCandidat
         for(WCGMessageClip610 *item in previous)if(item.view==view){clip=item;break;}
         if(clip)[previous removeObjectIdenticalTo:clip];
         else{
-            clip=messageClip610(view,view==candidate.anchor?surface.radius:12,NO);
+            clip=messageClip610(view,(contact||view==candidate.anchor)?surface.radius:12,contact);
             if(surface.kind==WCGMessageLocation608&&view!=candidate.anchor)clip.edgeInset=3;
             if(surface.kind==WCGMessageTransfer609&&view==candidate.anchor){
                 clip.transferEdge=YES;
@@ -20486,7 +20512,7 @@ static void messageGlassSync608(UITableViewCell *cell){
         if(held&&held.kind==kind&&!refreshing176&&[current containsObject:held]&&
            held.glass.superview==held.anchor&&[held.anchor isDescendantOfView:root]&&
            [held.paints.firstObject.view isDescendantOfView:held.anchor]&&
-           (kind==WCGMessageFile608||kind==WCGMessageAudio184||kind==WCGMessageText608)&&
+           (kind==WCGMessageFile608||kind==WCGMessageAudio184||kind==WCGMessageContact299||kind==WCGMessageText608)&&
            !held.translated669&&(!candidates.count||candidates.firstObject.plate!=held.paints.firstObject.view)){
             [WCD184Held scan];return;
         }
@@ -20511,8 +20537,8 @@ static void messageGlassSync608(UITableViewCell *cell){
             if(replyTint&&(role==WCGMessageQuote608||role==WCGMessageText608))tint=replyTint;
             if(!tint){
                 tint=messageGlassTint608(candidate.color,role,incoming);
-                if(role==WCGMessageAudio184)tint=incoming?messageIncomingColor614(NO):voiceDefaultSent678();
-                if(messageConversationalBubble614(role)||role==WCGMessageAudio184)tint=chosenTint176(incoming,cell.traitCollection)?:tint;
+                if(role==WCGMessageAudio184||role==WCGMessageContact299)tint=incoming?messageIncomingColor614(NO):voiceDefaultSent678();
+                if(messageConversationalBubble614(role)||role==WCGMessageAudio184||role==WCGMessageContact299)tint=chosenTint176(incoming,cell.traitCollection)?:tint;
             }
             WCGMessageSurface608 *surface=nil;
             BOOL panel=role==WCGMessageTranscript608&&candidate.plate==candidate.anchor&&candidate.plate!=nil;
@@ -20529,7 +20555,7 @@ static void messageGlassSync608(UITableViewCell *cell){
                 [obsolete removeObjectIdenticalTo:surface];
                 BOOL compatible=surface.kind==role&&surface.paints.firstObject.hidesImage==candidate.image&&
                     (panel||!candidate.footer||surface.paints.lastObject.view==candidate.footer)&&
-                    (role!=WCGMessageAudio184||surface.paints.count==(candidate.footer?2:1))&&
+                    ((role!=WCGMessageAudio184&&role!=WCGMessageContact299)||surface.paints.count==(candidate.footer?2:1))&&
                     fabs(surface.radius-radius)<.5&&surface.requestedFlat==(flat&&role!=WCGMessageRedPacket609)&&
                     (role!=WCGMessageTransfer609||surface.transferIncoming==incoming)&&
                     (surface.tint==tint||[surface.tint isEqual:tint]);
@@ -21087,8 +21113,8 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
     if(!isChat(page)||settingsSpec592(page))return;
     UITableView *table=(UITableView *)remarkChild538(page.viewIfLoaded,@"MMTableView");
     if(![table isKindOfClass:UITableView.class])return;
-    NSUInteger counts[WCGMessageAudio184+1]={0},rows[WCGMessageAudio184+1]={0};
-    NSUInteger incomingCounts[WCGMessageAudio184+1]={0},incomingRuns=0;
+    NSUInteger counts[WCGMessageContact299+1]={0},rows[WCGMessageContact299+1]={0};
+    NSUInteger incomingCounts[WCGMessageContact299+1]={0},incomingRuns=0;
     NSUInteger voiceReady=0,voiceMissingPlate=0,voiceEligible=0;
     NSUInteger voicePairs678=0,voiceMatched678=0,voiceUntinted678=0;
     NSUInteger quotePairs680=0,quoteMatched680=0,quoteUntinted680=0;
@@ -21119,7 +21145,7 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
         }
         NSArray<WCGMessageSurface608 *> *surfaces=objc_getAssociatedObject(cell,&MessageGlassKey608);
         for(WCGMessageSurface608 *surface in surfaces){
-            if(!surface.glass.superview||surface.kind>WCGMessageAudio184)continue;
+            if(!surface.glass.superview||surface.kind>WCGMessageContact299)continue;
             if(surface.translated669){
                 translationCount++;
                 if(surfaces.firstObject.kind==WCGMessageText608&&surfaces.firstObject.glass.superview&&
@@ -21168,6 +21194,8 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
     [out appendFormat:@"music217 protected=%lu repaints=%lu textChecks=%lu\n",
         (unsigned long)musicBindings217,(unsigned long)musicFills217,(unsigned long)musicChecks217];
     [out appendFormat:@"share216 adjustedLabels=%lu imageArticles=%lu\n",(unsigned long)musicInk216,(unsigned long)articleMounts216];
+    [out appendFormat:@"contact299 cards=%lu rows=%lu pressed=%lu\n",(unsigned long)counts[WCGMessageContact299],
+        (unsigned long)rows[WCGMessageContact299],(unsigned long)contactPresses299];
     [out appendFormat:@"bubble184 audio=%lu/%lu guarded=%lu images=%lu fills=%lu shadows=%lu\n",
         (unsigned long)counts[WCGMessageAudio184],(unsigned long)rows[WCGMessageAudio184],
         (unsigned long)WCD184Touches,(unsigned long)WCD184Images,(unsigned long)WCD184Fills,(unsigned long)WCD184Shadows];
@@ -22250,11 +22278,12 @@ static void messageInstallMediaTouch615(void){
                     UITableView *table=pressTable651(WCD184Held.cell);
                     if(table.dragging||table.decelerating)WCD184EndBubble();
                 }
-                if(inspect)WCD184BubbleEvent(window,touch);
+                if(inspect||WCD184Held.contactInk299)WCD184BubbleEvent(window,touch);
             }@catch(__unused NSException *ex){WCD184EndBubble();}
         }
         if(inspect){
             // The native chooser can be created synchronously inside sendEvent:.
+            @try{publishTouch299(window,touch);}@catch(__unused NSException *e){}
             @try{linkTouch217(window,touch);}@catch(__unused NSException *e){}
             @try{press=pressTouch650(window,touch);}@catch(__unused NSException *exception){}
         }
@@ -22285,6 +22314,7 @@ static void messageInstallMediaTouch615(void){
             @try{
                 if(touch&&!hadView&&touch.view&&touch.phase==UITouchPhaseBegan){
                     WCD184BubbleEvent(window,touch);
+                    publishTouch299(window,touch);
                     plusLocationEvent275(window,touch);
                 }
                 WCD184BubbleCheck(window,touch);
@@ -36163,7 +36193,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.298";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.299";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

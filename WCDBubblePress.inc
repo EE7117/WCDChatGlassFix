@@ -14,7 +14,9 @@ static void WCD184EndBubble(void);
 @property(nonatomic) float shadow;
 @property(nonatomic) BOOL extra,changedShadow,changedFill,busy;
 @end
+static NSUInteger contactPresses299;
 @interface WCD184Bubble : NSObject
+@property(nonatomic,strong) CALayer *contactInk299;
 @property(nonatomic,weak) UIWindow *window;
 @property(nonatomic,weak) UITableViewCell *cell;
 @property(nonatomic,weak) WCGMessageSurface608 *surface;
@@ -110,7 +112,15 @@ static BOOL WCD184Neutral(CGColorRef color){
         UIView *v=[owner isKindOfClass:UIView.class]?(UIView *)owner:nil;
         if(v&&(v.layer!=layer||cardOwned(v)||[v isKindOfClass:UIControl.class]||
                messageTextNode608(v)||[v isKindOfClass:UIVisualEffectView.class]))continue;
-        if(!messageWholePaint610([layer convertRect:layer.bounds toLayer:s.anchor.layer],s.glass.frame))continue;
+        CGRect skin=[layer convertRect:layer.bounds toLayer:s.anchor.layer];
+        if(!messageWholePaint610(skin,s.glass.frame)){
+            // The pressed contact skin can include the bubble tail and its
+            // outer highlight. Cover only a same-size, centred paint layer.
+            CGRect bounds=s.glass.frame;
+            if(s.kind!=WCGMessageContact299||!goodRect(skin)||
+               !CGRectContainsRect(CGRectInset(bounds,-8,-6),skin)||
+               !CGRectContainsRect(skin,CGRectInset(bounds,3,3)))continue;
+        }
         if(!v){
             if(!owner&&layer.class==CALayer.class&&!layer.sublayers.count){
                 BOOL stretch=layer.contents&&layer.contentsCenter.size.width<.9&&layer.contentsCenter.size.height<.9;
@@ -124,7 +134,7 @@ static BOOL WCD184Neutral(CGColorRef color){
                (im&&!UIEdgeInsetsEqualToEdgeInsets(im.capInsets,UIEdgeInsetsZero))||
                ([v isKindOfClass:UIImageView.class]&&((UIImageView *)v).highlightedImage))
                 [self cover:layer paint:nil image:YES tree:NO];
-        }else if(!layer.contents&&(v.class==UIView.class||
+        }else if(!layer.contents&&(v.class==UIView.class||(s.kind==WCGMessageContact299&&named(v,@"Card"))||
                  [v isKindOfClass:NSClassFromString(@"AppFileMessageCellContentView")]||
                  [v isKindOfClass:NSClassFromString(@"TingSharedAudioView")])){
             [self cover:layer paint:nil image:NO tree:YES];
@@ -183,6 +193,7 @@ static BOOL WCD184Neutral(CGColorRef color){
 static void WCD184EndBubble(void){
     WCD184Bubble *old=WCD184Held;
     if(!old)return;
+    [old.contactInk299 removeFromSuperlayer];
     WCD184Held=nil;WCD184Watching=NO;
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{for(WCD184Ink *ink in old.inks)[ink restore];}
@@ -190,7 +201,18 @@ static void WCD184EndBubble(void){
 }
 static void WCD184BubbleEvent(UIWindow *window,UITouch *touch){
     if(!touch){if(WCD184Held.window==window)WCD184EndBubble();return;}
-    if(touch.phase!=UITouchPhaseBegan)return;
+    if(touch.phase!=UITouchPhaseBegan){
+        WCD184Bubble *held=WCD184Held;
+        if(held.contactInk299&&held.window==window){
+            UIView *glass=held.surface.glass;
+            CGPoint p=[touch locationInView:glass];
+            [CATransaction begin];[CATransaction setDisableActions:YES];
+            held.contactInk299.hidden=touch.phase==UITouchPhaseCancelled||touch.phase==UITouchPhaseEnded||
+                !wcdInside299(p.x,p.y,glass.bounds.size.width,glass.bounds.size.height,held.surface.radius);
+            [CATransaction commit];
+        }
+        return;
+    }
     WCD184EndBubble();
     if(!On176(G_bubble))return;
     UIView *v=touch.view;
@@ -211,6 +233,17 @@ static void WCD184BubbleEvent(UIWindow *window,UITouch *touch){
                !CGRectContainsPoint(CGRectInset(s.glass.frame,-5,-2),[touch locationInView:s.anchor]))continue;
             WCD184Bubble *b=[WCD184Bubble new];
             b.window=window;b.cell=cell;b.surface=s;b.inks=[NSMutableArray array];
+            if(s.kind==WCGMessageContact299){
+                CGPoint p=[touch locationInView:s.glass];
+                CGRect bounds=s.glass.bounds;
+                if(!wcdInside299(p.x,p.y,bounds.size.width,bounds.size.height,s.radius))continue;
+                CALayer *ink=[CALayer layer];
+                ink.frame=CGRectInset(bounds,1,1);
+                ink.cornerRadius=MAX(0,s.radius-1);ink.cornerCurve=kCACornerCurveContinuous;
+                ink.masksToBounds=YES;
+                ink.backgroundColor=[UIColor.labelColor colorWithAlphaComponent:.085].CGColor;
+                [s.glass.layer addSublayer:ink];b.contactInk299=ink;contactPresses299++;
+            }
             b.began=touch.timestamp;
             WCD184Held=b;WCD184Watching=YES;WCD184Touches++;
             [b scan];[b queue];
