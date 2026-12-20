@@ -5,7 +5,7 @@ import re, subprocess, sys
 root=Path(__file__).resolve().parents[1]
 s=(root/'WCDPlusLocation259.inc').read_text()
 screen=(root/'WCDPlusScreen253.inc').read_text()
-assert 'WCDGlass117 0.5.287 diagnostic' in (root/'Tweak.m').read_text()
+assert 'WCDGlass117 0.5.288 diagnostic' in (root/'Tweak.m').read_text()
 assert 'location261 folds=' in (root/'WCDAttachment249.inc').read_text()
 assert 'plusAttachTitle261(screen.sourceRow,content,screen.locationName)' in screen
 assert 'screen.matched&&[screen active]' in screen

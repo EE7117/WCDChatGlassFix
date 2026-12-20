@@ -8,14 +8,15 @@ root = Path(__file__).resolve().parents[1]
 flow = (root / '.github/workflows/build.yml').read_text()
 main = (root / 'Tweak.m').read_text()
 version = re.findall(r'WCDGlass117 (\d+\.\d+\.\d+) diagnostic', main)
-assert version == ['0.5.287'] and set(re.findall(r'0\.5\.\d+', flow)) == set(version)
+assert version == ['0.5.288'] and set(re.findall(r'0\.5\.\d+', flow)) == set(version)
 assert 'github.run_id' in flow and 'github.run_attempt' in flow
 assert ' -verify_arch arm64' in flow and 'git rev-parse HEAD' in flow
 
-required = ['WCDGlass117 0.5.287 diagnostic', 'homeNative637 single=',
+required = ['WCDGlass117 0.5.288 diagnostic', 'homeNative637 single=',
             'profileNative262 left=', 'profileSplit268 current=', 'room279 mounted=',
             'location274 direct=', 'location275 taps=', 'location277 shared=', 'location278 roots=',
-            'edge285 swipe=', 'swipe286 probes=', 'swipe287 writes=', 'devicePress286 clipped=', 'fold285 button=']
+            'edge285 swipe=', 'swipe286 probes=', 'swipe287 writes=', 'swipe288 returns=',
+            'title288 mounted=', 'devicePress286 clipped=', 'fold285 button=']
 forbidden = ['WCD.location275.firstFrame', 'provisional275', 'direct276', 'glyphLink275',
              'UIUpdateLink', 'setRequiresContinuousUpdates:', 'beforeCATransactionCommit',
              'profileGlyph269', 'profile-pending-272', 'profileGlyph279 paired=',
@@ -40,8 +41,8 @@ with TemporaryDirectory() as td:
     check(required, True)
     for marker in required:
         check([m for m in required if m != marker])
-    for token in forbidden + [required[0], 'WCDGlass117 0.5.286 diagnostic']:
+    for token in forbidden + [required[0], 'WCDGlass117 0.5.287 diagnostic']:
         check(required + [token])
-    for old in ('286', '2870'):
-        check([required[0].replace('287', old)] + required[1:])
+    for old in ('287', '2880'):
+        check([required[0].replace('288', old)] + required[1:])
 print('PASS native button and room markers, exact internal version and rejected stale builds')

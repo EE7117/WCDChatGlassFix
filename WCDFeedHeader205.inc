@@ -137,7 +137,7 @@ static BOOL feedRead205(UIView *canvas,int safe,int kind,WCDFeedMap205 *out,BOOL
 // Material goes underneath a native foreground. The opaque patch covers only
 // the verified, flat ink rectangle on the original noninteractive drawing.
 // Buttons, touch dispatch, gestures and accessibility stay with the live page.
-static UIView *feedChrome205(WCDFeedMap205 map,int width,int safe,int kind,unsigned parts){
+static UIView *feedChrome205(UIView *canvas,WCDFeedMap205 map,int width,int safe,int kind,unsigned parts){
     WCDFeedRect205 frames[3]={0},ink[]={map.back,map.title,map.actions};
     if(!parts||!feedFrames205(map,width,safe,frames)||!feedList203(kind))return nil;
     int start=frames[0].y;
@@ -158,11 +158,14 @@ static UIView *feedChrome205(WCDFeedMap205 map,int width,int safe,int kind,unsig
         UIView *paper=[[UIView alloc]initWithFrame:CGRectInset(local,-3,-3)];
         paper.backgroundColor=base;paper.userInteractionEnabled=NO;
         [slot addSubview:paper];
-        UIView *surface=wcgSearchStyleSurface573(bounds,frame.size.height/2,NULL);
-        if(![surface isKindOfClass:UIVisualEffectView.class]){
-            surface=wcgUIKitSurface548(bounds,frame.size.height/2,wcgGlassStyle548(NO));
+        UIView *surface=i==1?titleBacking288(bounds,frame.size.height/2,canvas):nil;
+        if(!surface){
+            surface=wcgSearchStyleSurface573(bounds,frame.size.height/2,NULL);
+            if(![surface isKindOfClass:UIVisualEffectView.class])
+                surface=wcgUIKitSurface548(bounds,frame.size.height/2,wcgGlassStyle548(NO));
+            if(![surface isKindOfClass:UIVisualEffectView.class])return nil;
         }
-        if(![surface isKindOfClass:UIVisualEffectView.class]||surface.superview||surface.maskView)return nil;
+        if(surface.superview||surface.maskView)return nil;
         surface.userInteractionEnabled=NO;surface.accessibilityElementsHidden=YES;
         surface.overrideUserInterfaceStyle=dark?UIUserInterfaceStyleDark:UIUserInterfaceStyleLight;
         [slot addSubview:surface];
@@ -340,7 +343,7 @@ static void feedWatch205(void){
         return YES;
     }
     NSUInteger token=_generation;
-    UIView *strip=feedChrome205(map,width,safe,kind,parts);
+    UIView *strip=feedChrome205(view,map,width,safe,kind,parts);
     if(token!=_generation||!strip||_leaving||_keyboard||!view.superview||parts!=feedParts205())return NO;
     // Replace atomically. Build and lay out the new glyphs at their final size.
     UIView *old=_chrome;

@@ -41,6 +41,25 @@ static BOOL swipeRest287(CGFloat model,CGFloat shown,BOOL paired){
     return !paired&&fabs(model)<=.25&&(!isfinite(shown)||fabs(shown)<=.25);
 }
 
+// During a cancellation the model may already be at rest before Core
+// Animation publishes the returning presentation layer. Only distinct
+// display ticks count as evidence of rest, never layout or KVO callbacks.
+static CGFloat swipeReturn288(CGFloat shown,CGFloat previous,BOOL tick,unsigned *quiet){
+    if(isfinite(shown)&&fabs(shown)>.25){
+        *quiet=0;
+        return MAX(0,shown);
+    }
+    if(tick){
+        if(!isfinite(shown))*quiet=0;
+        else if(*quiet<2)(*quiet)++;
+    }
+    return *quiet>=2?0:previous;
+}
+
+static CGFloat swipeLeft288(CGFloat boundsX,CGFloat rowX,CGFloat edge,CGFloat visibleTravel){
+    return boundsX+(edge-rowX)+visibleTravel;
+}
+
 // Only the first and last rows share a curved edge with the card.
 static CGRect swipeInterior287(CGRect band,CGRect card,BOOL *top,BOOL *bottom){
     CGFloat first=CGRectGetMinY(card)+1.5,last=CGRectGetMaxY(card)-1.5;

@@ -14,7 +14,7 @@ def region(t,a,b):
     start=t.index(a)
     return t[start:t.index(b,start)]
 for f,h in [('WCDNativeGlass239.inc','2a5d3440adc5e6103c385eca991609ed8e9f52bee971416ad1163cdb7aa243c2'),
-            ('WCDFeedHeader205.inc','7c091444bd3ee99c1c43378181009cfc2b8020a7e032d91a3cfbc906428dcb95')]:
+            ('WCDFeedHeader205.inc','5d6132e5d11a4b3700006d918ae1213674e253c360b41ef2985b344eeb0e3572')]:
     code=(root/f).read_bytes()
     if f=='WCDNativeGlass239.inc':
         guard=b"""                // The shared owner still manages grouping. A staged item
@@ -24,7 +24,7 @@ for f,h in [('WCDNativeGlass239.inc','2a5d3440adc5e6103c385eca991609ed8e9f52bee9
         assert code.count(guard)==1
         code=code.replace(guard,b'')
     assert hashlib.sha256(code).hexdigest()==h
-assert 'WCDGlass117 0.5.287 diagnostic' in src
+assert 'WCDGlass117 0.5.288 diagnostic' in src
 for word in ('WCDRightCapsule243','WCDMomentButton244','WCDMomentsHaptic245','UIImpactFeedbackGenerator',
              'transform=', 'animateWithDuration:', 'addAnimation:', 'dispatch_after(', 'dispatch_async(',
              'hitTest:', 'sendActions','addTarget:', 'addGestureRecognizer:', 'method_setImplementation'):
