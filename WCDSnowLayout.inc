@@ -5,7 +5,7 @@ static NSString *const wsGeometryChanged291=@"WCDGlass117.Snow.Geometry";
 
 @interface WCDSnowSurface291 ()
 @property(nonatomic) CGRect candidate;
-@property(nonatomic) BOOL interior;
+@property(nonatomic) BOOL interior,grouped;
 @property(nonatomic) int role;
 @property(nonatomic,weak) UIView *viewport;
 @end
@@ -117,28 +117,29 @@ static NSArray<WCDSnowSurface291 *> *wsDiscover291(UIView *root){
     return items;
 }
 
-static void wsInclude292(NSMutableArray<WCDSnowSurface291 *> *items,UIView *view,UIView *root,CGFloat radius){
-    if(!view||items.count>=WSN_SURFACES-2||view.window!=root.window||view.hidden||view.alpha<.02)return;
+static WCDSnowSurface291 *wsInclude292(NSMutableArray<WCDSnowSurface291 *> *items,UIView *view,UIView *root,CGFloat radius){
+    if(!view||items.count>=WSN_SURFACES-2||view.window!=root.window||view.hidden||view.alpha<.02)return nil;
     CGRect f=[view convertRect:view.bounds toView:root];
-    if(!wsRim292(f.origin.x,f.origin.y,f.size.width,f.size.height,root.bounds.size.width,root.bounds.size.height))return;
+    if(!wsRim292(f.origin.x,f.origin.y,f.size.width,f.size.height,root.bounds.size.width,root.bounds.size.height))return nil;
     UIView *clip=nil,*a=view;
     for(;a&&a!=root;a=a.superview){
-        if(a.hidden||a.alpha<.02)return;
+        if(a.hidden||a.alpha<.02)return nil;
         if(a!=view&&a.clipsToBounds&&a.bounds.size.height>f.size.height*.6){
             CGRect box=[a convertRect:a.bounds toView:root];
-            if(CGRectGetMinY(box)>CGRectGetMinY(f)+.5||!CGRectIntersectsRect(box,f))return;
+            if(CGRectGetMinY(box)>CGRectGetMinY(f)+.5||!CGRectIntersectsRect(box,f))return nil;
             if(!clip||[a isKindOfClass:UIScrollView.class])clip=a;
         }
     }
-    if(a!=root)return;
+    if(a!=root)return nil;
     for(WCDSnowSurface291 *prev in items){
         CGRect b=prev.candidate;
-        if(prev.anchor==view||wsSameRim292(f.origin.x,f.origin.y,f.size.width,b.origin.x,b.origin.y,b.size.width))return;
+        if(prev.anchor==view||wsSameRim292(f.origin.x,f.origin.y,f.size.width,b.origin.x,b.origin.y,b.size.width))return nil;
     }
     WCDSnowSurface291 *surface=[WCDSnowSurface291 on:view rect:CGRectNull
           shape:radius>0?WCDSnowRounded291:WCDSnowCapsule291 radius:radius];
     surface.candidate=f; surface.interior=YES; surface.viewport=clip;
     [items addObject:surface];
+    return surface;
 }
 
 // A pair may share a single system capsule. Only combine on an actual tight
@@ -165,13 +166,43 @@ static void wsBarSide292(NSArray<UIBarButtonItem *> *buttons,UIView *root,UINavi
         if(v.bounds.size.height>=28&&[v isDescendantOfView:bar])wsInclude292(items,v,root,0);
     }
 }
+// Match the three actual outer hosts before descending to their inner
+// editor, glyph and hit-target views. This also handles control wrappers.
+static BOOL wsInputGroup294(NSArray<UIView *> *children,UIView *bar,UIView *root,NSMutableArray *items){
+    NSUInteger n=children.count;
+    if(n<3||n>WS294_CHILDREN)return NO;
+    WSBox294 boxes[WS294_CHILDREN]={0};
+    CGRect bounds=[bar convertRect:bar.bounds toView:root];
+    for(NSUInteger j=0;j<n;j++){
+        UIView *child=children[j];
+        if(child.hidden||child.alpha<.02)continue;
+        CGRect f=[child convertRect:child.bounds toView:root];
+        boxes[j]=(WSBox294){f.origin.x-bounds.origin.x,f.origin.y-bounds.origin.y,
+                            f.size.width,f.size.height};
+    }
+    WSRow294 row;
+    if(!wsRow294(boxes,(int)n,bounds.size.width,bounds.size.height,&row))return NO;
+    int indices[]={row.input,row.left,row.right};
+    for(int i=0;i<3;i++){
+        UIView *anchor=children[indices[i]];
+        WCDSnowSurface291 *face=wsInclude292(items,anchor,root,i?0:row.radius);
+        face.role=i?WS293_SIDE:WS293_INPUT;
+        face.grouped=YES;
+    }
+    return YES;
+}
+
 // Locate the clipped text capsule and the two round controls without
 // assuming SwiftUI host names, or looking inside a text editor.
 static void wsInput293(UIView *v,UIView *bar,UIView *root,NSMutableArray *items,int depth,int *budget){
     if(depth>17||*budget<=0)return;
     --*budget;
-    if(v.hidden||v.alpha<.02||[v isKindOfClass:UIScrollView.class]||
-       [v isKindOfClass:UIImageView.class]||[v isKindOfClass:UILabel.class])return;
+    if(v.hidden||v.alpha<.02||[v isKindOfClass:UITextView.class]||
+       [v isKindOfClass:UITextField.class]||[v isKindOfClass:UIImageView.class]||
+       [v isKindOfClass:UILabel.class]||[v isKindOfClass:UICollectionView.class]||
+       [v isKindOfClass:UITableView.class])return;
+    NSArray<UIView *> *children=v.subviews;
+    if(wsInputGroup294(children,bar,root,items))return;
     BOOL button=[v isKindOfClass:UIControl.class];
     CGFloat radius=v.layer.cornerRadius;
     if(v!=bar&&(button||(v.clipsToBounds&&radius>=10))){
@@ -180,14 +211,11 @@ static void wsInput293(UIView *v,UIView *bar,UIView *root,NSMutableArray *items,
                                f.size.width,f.size.height,radius,bar.bounds.size.width,
                                bar.bounds.size.height,button,v.clipsToBounds);
         if(role){
-            NSUInteger count=items.count;
-            wsInclude292(items,v,root,role==WS293_INPUT?radius:0);
-            if(items.count>count)((WCDSnowSurface291 *)items.lastObject).role=role;
+            wsInclude292(items,v,root,role==WS293_INPUT?radius:0).role=role;
             return;
         }
     }
-    if(button&&v!=bar)return;
-    for(UIView *child in v.subviews){
+    for(UIView *child in children){
         if(*budget<=0)break;
         wsInput293(child,bar,root,items,depth+1,budget);
     }
@@ -203,9 +231,7 @@ static void wsTools293(UIView *v,UIView *root,NSMutableArray *items,int depth,in
     if(inCell&&[v isKindOfClass:UIVisualEffectView.class]){
         CGSize z=v.bounds.size;
         if(((UIVisualEffectView *)v).effect&&z.height>=24&&z.height<=76&&z.width>=z.height*.85){
-            NSUInteger count=items.count;
-            wsInclude292(items,v,root,v.layer.cornerRadius);
-            if(items.count>count)((WCDSnowSurface291 *)items.lastObject).role=WS293_TOOL;
+            wsInclude292(items,v,root,v.layer.cornerRadius).role=WS293_TOOL;
         }
         return;
     }
@@ -370,4 +396,45 @@ static CGRect wsReadRect291(WCDSnowSurface291 *item,UIView *overlay,CALayer *can
     CGFloat half=MIN(frame.size.width,frame.size.height)/2;
     *radius=item.shape==WCDSnowRounded291?MIN(half,item.radius*frame.size.height/MAX(1,local.size.height)):half;
     return frame;
+}
+
+// Find the stacking order at the common container. UIKit may wrap both
+// pages. A destination slides over the source on push, under it on pop.
+static BOOL wsStack294(UIView *from,UIView *to,BOOL *above){
+    UIView *a=from,*b=to;
+    while(a.superview&&![b isDescendantOfView:a.superview])a=a.superview;
+    UIView *parent=a.superview;
+    if(!parent||b==parent)return NO;
+    while(b&&b.superview!=parent)b=b.superview;
+    if(!b||a==b)return NO;
+    if(a.layer.zPosition!=b.layer.zPosition)*above=b.layer.zPosition>a.layer.zPosition;
+    else{
+        NSArray *siblings=parent.subviews;
+        NSUInteger i=[siblings indexOfObjectIdenticalTo:a],j=[siblings indexOfObjectIdenticalTo:b];
+        if(i==NSNotFound||j==NSNotFound)return NO;
+        *above=j>i;
+    }
+    return YES;
+}
+
+static CGRect wsExitClip294(UIViewController *from,UIViewController *to,UIView *overlay,
+                            CALayer *canvas,WSSpan294 *previous){
+    if(!canvas||!from||from==to)return CGRectNull;
+    UIView *a=from.viewIfLoaded,*b=to.viewIfLoaded;
+    BOOL above=NO;
+    if(a.window!=overlay.window||b.window!=overlay.window||!wsStack294(a,b,&above))return CGRectNull;
+    CALayer *src=a.layer.presentationLayer,*dst=b.layer.presentationLayer;
+    if(!src||!dst||src.hidden||src.opacity<.02)return CGRectNull;
+    CGRect f=[src convertRect:src.bounds toLayer:canvas],g=[dst convertRect:dst.bounds toLayer:canvas];
+    CGRect bounds=overlay.bounds;
+    if(CGRectIsEmpty(f)||CGRectIsEmpty(g)||fabs(CGRectGetMinY(f)-CGRectGetMinY(g))>2)return CGRectNull;
+    WSSpan294 range=wsExposed294(bounds.size.width,
+        (WSBox294){f.origin.x-bounds.origin.x,f.origin.y,f.size.width,f.size.height},
+        (WSBox294){g.origin.x-bounds.origin.x,g.origin.y,g.size.width,g.size.height},above);
+    WSSpan294 measured=range;
+    range=wsClosing294(*previous,measured);
+    *previous=measured;
+    if(range.hi<=range.lo)return CGRectNull;
+    CGRect remaining=CGRectMake(bounds.origin.x+range.lo,f.origin.y,range.hi-range.lo,f.size.height);
+    return CGRectIntersection(remaining,bounds);
 }

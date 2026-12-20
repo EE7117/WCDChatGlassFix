@@ -322,10 +322,19 @@ static inline bool wsLand(WSWorld *w,WSParticle *p){
     return wsContact293(w,p,true,UINT32_MAX>>(32-WSN_SURFACES));
 }
 
-static inline void wsClear293(WSWorld *w){
+// Push and pop retire the entire old page, including queued and already
+// shed fragments. Keep the airborne flakes, simulation clock, tilt and RNG.
+// Reset only the used height fields, without a debris scan per slot.
+static inline void wsLeavePage294(WSWorld *w){
     for(int i=WSN_FLAKES;i<WSN_COUNT;i++)w->particles[i].active=false;
-    memset(w->surfaces,0,sizeof(w->surfaces));
+    for(int k=0;k<WSN_SURFACES;k++){
+        WSSurface *s=w->surfaces+k;
+        if(s->n||s->visible||s->loaded)memset(s,0,sizeof(*s));
+    }
     w->landed=w->escaped=0;
+}
+static inline void wsClear293(WSWorld *w){
+    wsLeavePage294(w);
     w->hits=0;
 }
 

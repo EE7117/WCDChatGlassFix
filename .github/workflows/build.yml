@@ -24,6 +24,8 @@ jobs:
           "$RUNNER_TEMP/check-flights"
           xcrun --sdk macosx clang -std=c11 -O2 tests/snow293.c -o "$RUNNER_TEMP/check-impacts"
           "$RUNNER_TEMP/check-impacts"
+          xcrun --sdk macosx clang -std=c11 -O2 tests/snow294.c -o "$RUNNER_TEMP/check-snow-pages"
+          "$RUNNER_TEMP/check-snow-pages"
       - name: Compile iOS arm64 dylib
         shell: bash
         run: |
@@ -41,12 +43,12 @@ jobs:
             -framework CoreText \
             -framework UniformTypeIdentifiers \
             -Wl,-install_name,@rpath/WCDChatGlassFix.dylib \
-            Tweak.m -o dist/WCDGlass117-0.5.293.dylib
-          file dist/WCDGlass117-0.5.293.dylib
+            Tweak.m -o dist/WCDGlass117-0.5.294.dylib
+          file dist/WCDGlass117-0.5.294.dylib
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          xcrun lipo dist/WCDGlass117-0.5.293.dylib -verify_arch arm64
-          strings dist/WCDGlass117-0.5.293.dylib > dist/strings.txt
-          grep -F 'WCDGlass117 0.5.293 diagnostic' dist/strings.txt
+          xcrun lipo dist/WCDGlass117-0.5.294.dylib -verify_arch arm64
+          strings dist/WCDGlass117-0.5.294.dylib > dist/strings.txt
+          grep -F 'WCDGlass117 0.5.294 diagnostic' dist/strings.txt
           grep -F 'edge285 swipe=' dist/strings.txt
           grep -F 'swipe286 probes=' dist/strings.txt
           grep -F 'swipe287 writes=' dist/strings.txt
@@ -59,6 +61,7 @@ jobs:
           grep -F 'snow291 enabled=' dist/strings.txt
           grep -F 'snow292 extra=' dist/strings.txt
           grep -F 'snow293 hits=' dist/strings.txt
+          grep -F 'snow294 swaps=' dist/strings.txt
           grep -F 'devicePress286 clipped=' dist/strings.txt
           grep -F 'fold285 button=' dist/strings.txt
           grep -F 'location274 direct=' dist/strings.txt
@@ -82,13 +85,13 @@ jobs:
             exit 1
           fi
           versions="$(grep -Eo 'WCDGlass117 [0-9]+\.[0-9]+\.[0-9]+ diagnostic' dist/strings.txt)"
-          test "$versions" = 'WCDGlass117 0.5.293 diagnostic'
+          test "$versions" = 'WCDGlass117 0.5.294 diagnostic'
           rm dist/strings.txt
-          shasum -a 256 dist/WCDGlass117-0.5.293.dylib
+          shasum -a 256 dist/WCDGlass117-0.5.294.dylib
       - name: Upload dylib
         uses: actions/upload-artifact@v4
         with:
-          name: WCDGlass117-0.5.293-${{ github.run_id }}-${{ github.run_attempt }}
-          path: dist/WCDGlass117-0.5.293.dylib
+          name: WCDGlass117-0.5.294-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/WCDGlass117-0.5.294.dylib
           if-no-files-found: error
           retention-days: 14

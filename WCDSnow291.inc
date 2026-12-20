@@ -203,9 +203,11 @@ static WCDSnowManager291 *wsManager291;
         // Never enlist in or change a coordinator or its gestures.
         UINavigationController *nav=[wsNavigation292 objectForKey:view.window];
         UIViewController *root=view.window.rootViewController;
-        BOOL busy=nav.transitionCoordinator.isAnimated||root.transitionCoordinator.isAnimated;
-        if(busy){_navTicks++;navigating=YES;}
-        [view transition:busy];
+        id<UIViewControllerTransitionCoordinator> context=nav.transitionCoordinator;
+        if(!context.isAnimated)context=root.transitionCoordinator;
+        if(!context.isAnimated)context=nil;
+        if(context){_navTicks++;navigating=YES;}
+        [view transition:context page:nav.topViewController?:root];
         // Root content stays below presented controllers and the keyboard.
         int turns=0;
         switch(scene.interfaceOrientation){
@@ -251,16 +253,23 @@ static void wsReport291(NSMutableString *out){
     NSUInteger count=0,faces=0,upper=0;
     unsigned long plans=0,checks=0,flying=0,pauses=0;
     unsigned long hits=0,loads=0,input=0,side=0,tool=0;
+    unsigned long swaps=0,resumed=0,grouped=0,bound=0,inputSnow=0,sideSnow=0;
     if(wsManager291)for(WCDSnowOverlay291 *v in wsManager291->_overlays){
         for(int j=0;j<WSN_COUNT;j++)count+=v->_world->particles[j].active;
         for(int j=0;j<WSN_SURFACES;j++){
             WSSurface *s=&v->_world->surfaces[j];
             faces+=s->visible;upper+=s->visible&&s->interior;
+            WCDSnowSurface291 *face=[v faceAt:j];
+            int role=face.role;
+            bound+=role==WS293_INPUT||role==WS293_SIDE;
+            grouped+=face.grouped;
             if(!s->visible)continue;
-            int role=[v roleAt:j];
+            inputSnow+=role==WS293_INPUT&&s->loaded;
+            sideSnow+=role==WS293_SIDE&&s->loaded;
             loads+=s->loaded;
             input+=role==WS293_INPUT;side+=role==WS293_SIDE;tool+=role==WS293_TOOL;
         }
+        swaps+=v->_swaps;resumed+=v->_resumed;
         hits+=v->_world->hits;
         plans+=v->_plans;flying+=v->_flying;checks+=v->_checks;pauses+=v->_pauses;
     }
@@ -274,4 +283,6 @@ static void wsReport291(NSMutableString *out){
         m->_spent/MAX(1,m->_ticks),m->_peak];
     if(m)[out appendFormat:@"snow293 hits=%lu contacted=%lu input=%lu sides=%lu tools=%lu navLate=%lu navPeakMs=%.3f\n",
         hits,loads,input,side,tool,m->_navLate,m->_navPeak];
+    if(m)[out appendFormat:@"snow294 swaps=%lu resumed=%lu grouped=%lu bound=%lu inputSnow=%lu sideSnow=%lu\n",
+        swaps,resumed,grouped,bound,inputSnow,sideSnow];
 }

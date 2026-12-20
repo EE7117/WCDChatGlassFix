@@ -13,7 +13,7 @@ profile=(root/'WCDProfileNative262.inc').read_text()
 editor=(root/'WCDRemarkEntry264.inc').read_text()
 tag=(root/'WCDRemarkTag262.inc').read_text()
 
-assert 'WCDGlass117 0.5.293 diagnostic' in main
+assert 'WCDGlass117 0.5.294 diagnostic' in main
 for k in ('nav.topViewController!=page','bar.topItem!=page.navigationItem','nativeButtonPage242(page)',
           'nativeDeclaredPair264','nativeShape264','nativeControl246','!sides176()','!topPage176(page)',
           'visualHoldForBar(bar)','state.priming666','state.reconciling596','host.layer.hidden',

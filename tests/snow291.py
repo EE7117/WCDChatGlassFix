@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 with TemporaryDirectory() as td:
-    for name in ("snow291", "snow292", "snow293"):
+    for name in ("snow291", "snow292", "snow293", "snow294"):
         exe = Path(td) / name
         subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
                         str(root/"tests"/(name+".c")), "-lm", "-o", str(exe)], check=True)
@@ -44,15 +44,28 @@ assert "wcgRegisteredEffects548()" in layout and "wsRememberNav292(nav,self)" in
 assert "wsRememberButton292(button,radius)" in read("WCDPreferences.inc")
 assert "titleAnchors288.keyEnumerator" in layout and "wsSameRim292" in layout
 assert "wsPredict292(" in renderer and "CAKeyframeAnimation" in renderer
-assert "!_transit&&now>=_nextDiscovery" in renderer and "if(_transit&&dt<1./30" in renderer
-assert "transitionCoordinator.isAnimated" in manager and "snow292 extra=" in manager
+assert "if(_transit&&dt<1./30" in renderer
+update=renderer[renderer.index("- (void)updateSurfaces:"):renderer.index("- (void)placeSnow:")]
+assert update.index("||_transit)return") < update.index("[self discover:now]")
+assert "context.isAnimated" in manager and "snow292 extra=" in manager
 assert "snow292.c" in read(".github/workflows/build.yml")
 assert "wsDust(" not in renderer+manager+layout
 assert "if(!s->visible||!s->loaded)continue" in renderer
 assert "wsClear293(" in renderer and "[v clearSnow]" in manager
 assert "wsChat293(nav.topViewController" in layout and "wsTools293(" in layout
 assert "wsComposer293(" in layout and "chatInputBar293(page)" in layout
-assert "snow.page" not in renderer and "trackingOnly:YES" in renderer
+assert "snow.page" not in renderer and "wsExitClip294(from,to,self,canvas,&_lastSpan)" in renderer
+assert "[view transition:context page:nav.topViewController?:root]" in manager
+assert manager.index("[view transition:context") < manager.index("[view render:now")
+transition=renderer[renderer.index("- (void)transition:",renderer.index("@implementation WCDSnowOverlay291")):renderer.index("- (void)clearSnow {")]
+assert transition.index("surfaces[k].visible=false") < transition.index("CGRectIntersection(clip,exposed)") < transition.index("[self alignCap:")
+assert "changed=_hasPage&&(_crossed||page!=_page)" in transition and "wsLeavePage294(_world)" in transition
+assert "[self hideDeposits]" in transition and "_faces[k]=nil" in transition
+assert "_items=nil" in transition and "wsClear293(" not in transition and "_resetFlights" not in transition
+assert "wsStack294" in layout and "wsExposed294" in layout
+assert layout.index("if(wsInputGroup294(") < layout.index("int role=wsComposer293(")
+assert "if(button&&v!=bar)return" not in layout and "wsRow294(boxes" in layout
+assert "snow294 swaps=" in manager and "snow294.c" in read(".github/workflows/build.yml")
 assert "UIKeyboardWillChangeFrameNotification" in manager
 assert "snow293 hits=" in manager and "snow293.c" in read(".github/workflows/build.yml")
 print("PASS snow release wiring, public layout, motion, lifecycle and settings checks")
