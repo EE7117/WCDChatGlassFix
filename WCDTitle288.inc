@@ -3,6 +3,8 @@
 @interface WCDTitleSurface289 : UIView
 @property(nonatomic,strong) UIVisualEffectView *material;
 @property(nonatomic,weak) UIView *ink;
+@property(nonatomic,weak) UIView *caption290;
+@property(nonatomic) CGFloat bias290;
 @property(nonatomic,weak) UITouch *tracking;
 @property(nonatomic) BOOL interactiveMaterial;
 @property(nonatomic) BOOL direct;
@@ -15,6 +17,8 @@ static NSMapTable<WCDTitleSurface289 *,UIView *> *titleAnchors288;
 static __weak WCDTitleSurface289 *titleTracking288;
 static NSUInteger titleMounts288,titleDown288,titleOut288,titleBack288,titleEnd288;
 static NSUInteger titleDirect289,titleBridge289,titleMiss289,titleUnavailable289;
+static NSUInteger titleBar290,titleLocal290,titlePanel290,titleNarrow290;
+static BOOL titleCaptionPoint290(WCDTitleSurface289 *surface,CGPoint point);
 
 static BOOL titleInside288(CGFloat w,CGFloat h,CGFloat x,CGFloat y){
     if(!(w>0&&h>0&&x>=0&&y>=0&&x<=w&&y<=h))return NO;
@@ -27,8 +31,16 @@ static BOOL titleInside288(CGFloat w,CGFloat h,CGFloat x,CGFloat y){
 // never the navigation title, a source view or the user's touch target.
 static CGRect titleMaterialFrame289(CGRect b,BOOL pressed,BOOL reduced){
     if(!pressed||reduced)return b;
-    CGFloat lift=MIN(2.5,b.size.height*.055);
-    return CGRectInset(b,-MIN(4,lift*1.6),-lift);
+    CGFloat lift=MIN(3,b.size.height*.075);
+    return CGRectInset(b,-MIN(6,lift*2),-lift);
+}
+
+// Only the material follows the finger when the original control owns
+// the touch. Keep both the title ink and the hit area stationary.
+static CGRect titlePressedFrame290(CGRect b,BOOL pressed,BOOL reduced,CGFloat bias){
+    CGRect frame=titleMaterialFrame289(b,pressed,reduced);
+    CGFloat dx=(b.origin.x-frame.origin.x)*.55*MAX(-1,MIN(1,bias));
+    return CGRectOffset(frame,dx,0);
 }
 
 static void titleRelease289(BOOL animated){
@@ -37,6 +49,7 @@ static void titleRelease289(BOOL animated){
     v.tracking=nil;
     v.inside=NO;
     v.direct=NO;
+    v.bias290=0;
     [v press289:NO animated:animated];
 }
 static void titleReset288(void){titleRelease289(NO);}
@@ -44,11 +57,16 @@ static void titleReset288(void){titleRelease289(NO);}
 @implementation WCDTitleSurface289
 - (void)applyGeometry289 {
     CGRect b=self.bounds;
-    CGRect box=titleMaterialFrame289(b,_expanded,UIAccessibilityIsReduceMotionEnabled());
+    CGRect box=titlePressedFrame290(b,_expanded,UIAccessibilityIsReduceMotionEnabled(),_bias290);
     if(!CGRectEqualToRect(_material.frame,box))_material.frame=box;
     // Offset the copied ink by exactly the change in the material's origin.
     CGRect inner=CGRectOffset(b,-box.origin.x,-box.origin.y);
     if(_ink&&!CGRectEqualToRect(_ink.frame,inner))_ink.frame=inner;
+}
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    if(![super pointInside:point withEvent:event])return NO;
+    // A copied title has already been checked by its enclosing shell.
+    return self.ink!=nil||titleCaptionPoint290(self,point);
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
@@ -98,8 +116,8 @@ static WCDTitleSurface289 *titleBacking288(CGRect frame,CGFloat radius,UIView *a
     return surface;
 }
 
-// Direct touches are safe only inside an inert text host. A bar-mounted
-// sibling, action, menu, canvas, or segmented header keeps its normal hit.
+// Preserve the known working same-parent text path on the home page.
+// Bar-mounted shells and independent captions have separate checks below.
 static BOOL titleDirectHost289(UIView *host,UIView *anchor,UIView *shell){
     if(!host||anchor.superview!=host||![anchor isKindOfClass:UILabel.class]||
        anchor.userInteractionEnabled||[host isKindOfClass:UIControl.class]||!host.userInteractionEnabled)return NO;
@@ -109,6 +127,75 @@ static BOOL titleDirectHost289(UIView *host,UIView *anchor,UIView *shell){
         if(v!=shell&&v.userInteractionEnabled&&!v.hidden&&v.alpha>.02&&CGRectIntersectsRect(v.frame,shell.frame))return NO;
     }
     return YES;
+}
+
+// The nav bar owns most text shells. In Contacts the alignment view is
+// only 1pt wide, so its bounds cannot serve as the visible touch region.
+// Inspect the source chain and only branches at this point, never replay
+// the touch or ask the window to dispatch it a second time.
+static BOOL titleHasAction290(UIView *v){
+    if(!v.userInteractionEnabled)return NO;
+    if([v isKindOfClass:UIControl.class]){
+        UIControl *control=(UIControl *)v;
+        if(![NSStringFromClass(v.class) isEqualToString:@"_UINavigationBarTitleControl"]||
+           control.allControlEvents||control.allTargets.count)return YES;
+    }
+    for(UIGestureRecognizer *g in v.gestureRecognizers)if(g.enabled)return YES;
+    return NO;
+}
+static BOOL titleOccupied290(UIView *parent,UIView *shell,CGPoint point,NSUInteger *budget){
+    for(UIView *child in parent.subviews){
+        if(child==shell||child.hidden||child.alpha<.02||!child.userInteractionEnabled)continue;
+        if(!*budget)return YES;
+        (*budget)--;
+        CGPoint local=[child convertPoint:point fromView:parent];
+        if(!CGRectContainsPoint(child.bounds,local))continue;
+        if(titleHasAction290(child)||titleOccupied290(child,shell,local,budget))return YES;
+    }
+    return NO;
+}
+static BOOL titleBarPoint290(UIView *host,UIView *anchor,UIView *shell,CGPoint point){
+    if(![host isKindOfClass:UINavigationBar.class]||![anchor isKindOfClass:UILabel.class]||
+       !host.window||anchor.window!=host.window||!isWithin(anchor,host)||anchor.userInteractionEnabled)return NO;
+    UINavigationItem *item=((UINavigationBar *)host).topItem;
+    SEL provider=NSSelectorFromString(@"titleMenuProvider");
+    if([item respondsToSelector:provider]&&((id(*)(id,SEL))objc_msgSend)(item,provider))return NO;
+    for(UIView *v=anchor.superview;v&&v!=host;v=v.superview){
+        if(v.hidden||v.alpha<.02||titleHasAction290(v))return NO;
+    }
+    NSUInteger budget=64;
+    return !titleOccupied290(host,shell,[host convertPoint:point fromView:shell],&budget);
+}
+
+// These backings stay below the original label in its own title host.
+// A button, a segmented switch or a canvas never opts into this path.
+static void titleCaption290(UIView *view,UIView *label,UIView *anchor){
+    if(![view isKindOfClass:WCDTitleSurface289.class])return;
+    WCDTitleSurface289 *v=(WCDTitleSurface289 *)view;
+    // UIKit can replace a system title label without replacing its host.
+    if(anchor&&[titleAnchors288 objectForKey:v]!=anchor){
+        if(v==titleTracking288)titleReset288();
+        [titleAnchors288 setObject:anchor forKey:v];
+    }
+    BOOL enabled=v.interactiveMaterial&&[label isKindOfClass:UILabel.class]&&
+        !label.userInteractionEnabled&&label.superview&&label.superview==v.superview;
+    UIView *next=enabled?label:nil;
+    if(v.caption290!=next)v.caption290=next;
+    if(v.userInteractionEnabled!=enabled)v.userInteractionEnabled=enabled;
+}
+static BOOL titleCaptionPoint290(WCDTitleSurface289 *surface,CGPoint point){
+    UIView *label=surface.caption290,*host=surface.superview;
+    if(!label||!host||label.superview!=host||label.userInteractionEnabled||label.hidden||label.alpha<.02||
+       !title176()||!On176(G_master))return NO;
+    CGRect b=surface.bounds;
+    if(!titleInside288(b.size.width,b.size.height,point.x-b.origin.x,point.y-b.origin.y))return NO;
+    UIView *bar=host;
+    while(bar&&![bar isKindOfClass:UINavigationBar.class]&&
+          ![NSStringFromClass(bar.class) isEqualToString:@"MMPageSheetNavigationBar"])bar=bar.superview;
+    if(!bar)return NO;
+    if([bar isKindOfClass:UINavigationBar.class])return titleBarPoint290(bar,label,surface,point);
+    NSUInteger budget=32;
+    return !titleOccupied290(host,surface,[host convertPoint:point fromView:surface],&budget);
 }
 
 static BOOL titleVisible288(WCDTitleSurface289 *v,UIWindow *window,UIView *hit){
@@ -154,8 +241,19 @@ static void titleAfterEvent288(UIWindow *window,UITouch *touch){
             candidate.tracking=touch;
             candidate.inside=YES;
             candidate.direct=candidate.interactiveMaterial&&isWithin(touch.view,candidate.material);
-            if(candidate.direct)titleDirect289++;
-            else{titleBridge289++;[candidate press289:YES animated:YES];}
+            if(candidate.direct){
+                titleDirect289++;
+                if(candidate.caption290)titlePanel290++;
+                else if([candidate.superview.superview isKindOfClass:UINavigationBar.class])titleBar290++;
+                else titleLocal290++;
+            }else{
+                titleBridge289++;
+                CGRect b=candidate.bounds;
+                if(candidate.caption290&&candidate.superview.bounds.size.width+1<b.size.width)titleNarrow290++;
+                CGPoint p=[touch locationInView:candidate];
+                candidate.bias290=(p.x-CGRectGetMidX(b))/MAX(1,b.size.width*.5);
+                [candidate press289:YES animated:YES];
+            }
             titleDown288++;
             break;
         }

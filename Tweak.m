@@ -17,14 +17,14 @@ static unsigned long entryMounts192,entryRepairs192,entryFailures192;
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.289: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.290: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.289. Read preferences once on the main thread.
+// WCDGlass117 0.5.290. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -993,7 +993,8 @@ static UIControl *globalForeground544(UIView *host);
         surface.ink=self.contentView;
         [surface applyGeometry289];
     }
-    BOOL enabled=surface.interactiveMaterial&&self.titleAnchor288.superview==self.superview&&
+    BOOL enabled=surface.interactiveMaterial&&
+        (self.titleAnchor288.superview==self.superview||[self.superview isKindOfClass:UINavigationBar.class])&&
         [self.titleAnchor288 isKindOfClass:UILabel.class]&&!self.titleAnchor288.userInteractionEnabled;
     if(self.userInteractionEnabled!=enabled)self.userInteractionEnabled=enabled;
     if(surface.userInteractionEnabled!=enabled)surface.userInteractionEnabled=enabled;
@@ -1002,7 +1003,8 @@ static UIControl *globalForeground544(UIView *host);
     CGRect b=self.bounds;
     if(![super pointInside:point withEvent:event]||!title176()||!On176(G_master)||
        !titleInside288(b.size.width,b.size.height,point.x-b.origin.x,point.y-b.origin.y))return NO;
-    return titleDirectHost289(self.superview,self.titleAnchor288,self);
+    return titleDirectHost289(self.superview,self.titleAnchor288,self)||
+        titleBarPoint290(self.superview,self.titleAnchor288,self,point);
 }
 @end
 static WCGGlassSurface *newGlass(NSInteger tag,CGRect frame,CGFloat radius) {
@@ -3578,7 +3580,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.289";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.290";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3586,7 +3588,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.289 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.290 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
     [out appendFormat:@"%@\n%@\n",WCD182FontReport(),WCD183Report()];
@@ -3606,6 +3608,8 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"title289 direct=%lu bridge=%lu outsideHost=%lu unavailable=%lu\n",
         (unsigned long)titleDirect289,(unsigned long)titleBridge289,(unsigned long)titleMiss289,
         (unsigned long)titleUnavailable289];
+    [out appendFormat:@"title290 bar=%lu local=%lu caption=%lu narrow=%lu\n",
+        (unsigned long)titleBar290,(unsigned long)titleLocal290,(unsigned long)titlePanel290,(unsigned long)titleNarrow290];
     [out appendFormat:@"settings176 master=%d top=%d chat=%d palette=%d%d%d%d generation=%lu\n",On176(G_master),On176(G_global_top),On176(G_bubble),!!palette176[0],!!palette176[1],!!palette176[2],!!palette176[3],(unsigned long)revision176];
     [out appendFormat:@"edgeBack657 began=%lu left=%lu right=%lu cancelled=%lu\n",
         (unsigned long)edgeStarts657,(unsigned long)edgeLeft657,(unsigned long)edgeRight657,(unsigned long)edgeCancels657];
@@ -6088,6 +6092,7 @@ static void settingsTitleSync529(UIViewController *page,UINavigationBar *bar,BOO
         else if(contactSettingsPage529(page))settingsTitleMounts529++;
     }
     if(!CGRectEqualToRect(glass.frame,frame))glass.frame=frame;
+    titleCaption290(glass,foreground,title);
 }
 static void profileCapsuleSync528(UINavigationBar *bar,BOOL canWriteBackground){
     UINavigationController *nav=navForBar(bar);
@@ -7371,8 +7376,9 @@ static BOOL settingsForeignCanvas530(UIView *view){
     }
     return NO;
 }
+static BOOL foreignRowMask290(UITableViewCell *cell);
 static UIView *contactGroupedPlate672(UITableViewCell *cell,BOOL allowUnmasked,CGFloat minimumHeight,BOOL requireContentAlignment){
-    if(cell.layer.mask||cell.alpha<.95||settingsHasFill530(cell)||settingsHasFill530(cell.contentView))return nil;
+    if(foreignRowMask290(cell)||cell.alpha<.95||settingsHasFill530(cell)||settingsHasFill530(cell.contentView))return nil;
     UIView *match=nil;
     for(UIView *wrapper in cell.subviews){
         if(wrapper.class!=UIView.class||wrapper==cell.selectedBackgroundView||wrapper.hidden||
@@ -7388,6 +7394,10 @@ static UIView *contactGroupedPlate672(UITableViewCell *cell,BOOL allowUnmasked,C
         if(!goodRect(frame)||frame.size.width<cell.bounds.size.width*.80||frame.size.height<minimumHeight||
            fabs(CGRectGetMinY(frame)-CGRectGetMinY(cell.bounds))>.75||fabs(frame.size.height-cell.bounds.size.height)>.75||
            !CGRectContainsRect(CGRectInset(cell.bounds,-.75,-.75),frame))continue;
+        // The fixed viewport above was authenticated. Compare with the
+        // full-width foreground at rest, without moving the actual view.
+        if(requireContentAlignment&&cell.layer.mask&&content.origin.x<cell.bounds.origin.x&&
+           fabs(content.size.width-cell.bounds.size.width)<=.75)content.origin.x=cell.bounds.origin.x;
         if(requireContentAlignment&&(!CGRectContainsRect(CGRectInset(content,-.75,-.75),frame)||
            !CGRectContainsRect(CGRectInset(frame,-.75,-.75),content)))continue;
         if(match)return nil;
@@ -13269,7 +13279,7 @@ static BOOL addressBookNeutral558(UIView *view){
     return [color getRed:&r green:&g blue:&b alpha:&a]&&MAX(r,MAX(g,b))-MIN(r,MIN(g,b))<.09;
 }
 static NSArray<UIView *> *addressBookRowPaint558(UITableViewCell *cell,WCGAddressBookPage558 kind){
-    if(!cell||cell.hidden||cell.alpha<.95||cell.layer.mask||!groupRoomNoExistingGlass545(cell,cell,48))return nil;
+    if(!cell||cell.hidden||cell.alpha<.95||foreignRowMask290(cell)||!groupRoomNoExistingGlass545(cell,cell,48))return nil;
     UIView *content=cell.contentView;
     NSString *expected=nil;
     switch(kind){
@@ -13306,7 +13316,13 @@ static NSArray<UIView *> *addressBookRowPaint558(UITableViewCell *cell,WCGAddres
     if(background.class==UIView.class&&!background.subviews.count&&remarkFillsRow538(background,cell)&&
        addressBookNeutral558(background))[paint addObject:background];
     UIView *wrapper=remarkChild538(content,@"UIView");
-    if(!remarkFillsRow538(wrapper,cell)||!addressBookNeutral558(wrapper))return paint;
+    // During a swipe the foreground can move by several hundred points.
+    // Only use its local coordinates after validating the cell's own mask.
+    BOOL fills=remarkFillsRow538(wrapper,cell);
+    if(!fills&&cell.layer.mask&&wrapper.superview==content&&
+       CGSizeEqualToSize(content.bounds.size,cell.bounds.size)&&
+       fabs(content.frame.origin.y-cell.bounds.origin.y)<.75)fills=remarkFillsRow538(wrapper,content);
+    if(!fills||!addressBookNeutral558(wrapper))return paint;
     [paint addObject:wrapper];
     UIView *item=remarkChild538(wrapper,@"ContactsItemView");
     if(item&&!item.layer.mask&&addressBookNeutral558(item)&&item.bounds.size.width>=cell.bounds.size.width-2&&
@@ -23341,6 +23357,7 @@ static void settingsPanelSync592(UIView *anchor,UIView *host,CGRect frame,NSArra
         else [host insertSubview:record.surface atIndex:0];
     }
     if(!CGRectEqualToRect(record.surface.frame,frame))record.surface.frame=frame;
+    titleCaption290(record.surface,anchor,anchor);
     BOOL sticker=anchor.superview==host&&(anchor.class==UIView.class||[NSStringFromClass(anchor.class) isEqualToString:@"WKWebSearchView"])&&
         remarkChild538(host,@"WKWebSearchView")!=nil;
     [record updatePlates642:plates protect:sticker||objc_getAssociatedObject(host,&LibraryCanvasKey642)!=nil];
@@ -32047,6 +32064,26 @@ static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling);
 @property(nonatomic,strong) UIView *glass;
 @property(nonatomic,strong) NSMapTable<UIButton *,WCGSwipeOption605 *> *options;
 @end
+// A stationary viewport clips the moving foreground while the card lives
+// outside this cell. Rejecting that viewport here evicts the entire group
+// on the very next table pass, which in turn invalidates the swipe's card.
+static NSUInteger swipeAccepted290,swipeTailAccepted290,swipeForeign290;
+static BOOL ownsRowMask290(WCGSwipeMenu605 *record,UITableViewCell *cell,CALayer *layer,CALayer *mask){
+    return record.cell==cell&&!record.retired606&&record.viewport289.owner==layer&&record.viewport289.mask==mask;
+}
+static BOOL foreignRowMask290(UITableViewCell *cell){
+    CALayer *layer=cell.layer,*mask=layer.mask;
+    if(!mask)return NO;
+    if(ownsRowMask290(objc_getAssociatedObject(cell,&SwipeCellKey605),cell,layer,mask)){
+        swipeAccepted290++;return NO;
+    }
+    if(ownsRowMask290(objc_getAssociatedObject(cell,&SwipeTail287),cell,layer,mask)){
+        swipeTailAccepted290++;return NO;
+    }
+    swipeForeign290++;
+    return YES;
+}
+
 @implementation WCGSwipeMenu605
 - (void)armFade286 {
     if(_settle285||_retired606||!_cell.window||(!_closingUntil287&&(!_host.window||_host.hidden)))return;
@@ -32741,6 +32778,8 @@ static void swipeMenuReport606(NSMutableString *out){
     [out appendFormat:@"swipe289 fixed=%lu handoff=%lu rest=%lu ticks=%lu reverse=%lu\n",
         (unsigned long)fixedMounts289,(unsigned long)fixedTransfers289,(unsigned long)fixedRest289,
         (unsigned long)fixedTicks289,(unsigned long)fixedInterrupts289];
+    [out appendFormat:@"swipe290 accepted=%lu tail=%lu foreign=%lu\n",
+        (unsigned long)swipeAccepted290,(unsigned long)swipeTailAccepted290,(unsigned long)swipeForeign290];
     [out appendFormat:@"swipeMenu606 row=%@ actions=%lu paintMasked=%d gradientCarrier=%d mounts=%lu restores=%lu\n",
         NSStringFromClass(record.cell.class)?:@"-",(unsigned long)record.options.count,
         record.paintMask606&&record.host.layer.mask==record.paintMask606,record.gradientLayer!=nil,
@@ -36102,7 +36141,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.289";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.290";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

@@ -27,7 +27,7 @@ def require(text, *items):
 
 require(title, 'nativeHost246(bounds,radius)', 'wcgBuildSearchStyle661(bounds,radius,NULL,NULL,NO)',
         'candidate.interactiveMaterial&&isWithin(touch.view,candidate.material)',
-        'if(candidate.direct)titleDirect289++', 'if(!v.direct)[v press289:inside animated:YES]',
+        'if(candidate.direct){\n                titleDirect289++;', 'if(!v.direct)[v press289:inside animated:YES]',
         'UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction',
         'UIAccessibilityIsReduceMotionEnabled()', 'UIAccessibilityIsReduceTransparencyEnabled()',
         'titleRelease289(NO)', 'if(!self.window&&self==titleTracking288)', 'anchor.superview!=host',
