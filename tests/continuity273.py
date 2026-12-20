@@ -18,7 +18,7 @@ for k in ('profilePage525(page)', 'ProfileFirstLayoutKey268) isEqual:@2', 'visua
 for k in ('removeAllAnimations','dispatch_', 'addSubview:', 'setNeedsLayout','setSharesBackground:',
           'emptyBackgroundSet513','layoutIfNeeded','CADisplayLink','plate.layer removeAnimation'):
     assert k not in glyph,k
-assert glyph.index('if(!profilePaired273(fades[0]')<glyph.index('removeAnimationForKey:')
+assert glyph.index('if(!profilePaired273(fades[0]')<glyph.index('[fades[i].layer removeAnimationForKey:')
 def function(name):
     start=glyph.index('static BOOL '+name+'(')
     return glyph[start:glyph.index('\n}',start)+2]
@@ -46,13 +46,13 @@ with TemporaryDirectory() as td:
     subprocess.run(['cc','-std=c11','-Wall','-Werror','-x','c','-','-lm','-o',exe],input=c,text=True,check=True)
     subprocess.run([exe],check=True)
     version=re.findall(r'WCDGlass117 (\d+\.\d+\.\d+) diagnostic',main)
-    assert version==['0.5.273'] and set(re.findall(r'0\.5\.\d+',flow))==set(version)
+    assert version==['0.5.274'] and set(re.findall(r'0\.5\.\d+',flow))==set(version)
     assert 'github.run_id' in flow and 'github.run_attempt' in flow
     gate=flow[flow.index('          grep -F'):flow.index('          rm dist/strings.txt')]
     dest=Path(td)/'dist/strings.txt'
     dest.parent.mkdir()
-    for versions,ok in [(['273'],True),(['272'],False),([],False),(['273','272'],False),(['2730'],False)]:
-        dest.write_text('profileGlyph269\nprofileGlyph273\n'+''.join('WCDGlass117 0.5.'+v+' diagnostic\n' for v in versions))
+    for versions,ok in [(['274'],True),(['273'],False),([],False),(['274','273'],False),(['2740'],False)]:
+        dest.write_text('profileGlyph269\nprofileGlyph273\nprofileGlyph274\nlocation274 direct=\n'+''.join('WCDGlass117 0.5.'+v+' diagnostic\n' for v in versions))
         run=subprocess.run(['bash','-euo','pipefail','-c',gate],cwd=td,capture_output=True)
         assert (run.returncode==0)==ok,versions
 print('PASS profile paired foreground policy, press/transition guards and workflow rejection fixtures')

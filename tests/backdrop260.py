@@ -23,7 +23,7 @@ assert 'if(objc_getAssociatedObject(view,&plusHidden260)!=self)continue;' in sou
 assert source.count('[self conceal:')==2
 assert '[self conceal:plusChild253(back,@"UIVisualEffectView")];' in source
 assert '[self conceal:page];' in source
-assert 'self.backs=nil;' in source and source.index('self.backs=nil;')<source.index('[layer removeAnimationForKey:[self.motion objectForKey:layer]]')
+assert 'self.backs=nil;' in source and source.index('self.backs=nil;')<source.index('[layer removeAnimationForKey:plusOut259]')<source.index('[layer removeAnimationForKey:plusExit274]')
 assert 'if(view.hidden)view.hidden=NO;' in source
 assert 'if(!base){' in screen and '[effect finish];' in screen and '[prior.handoff finish];' in screen
 assert '[self.handoff syncBackdrop];' in screen and native.count('plusEndLocation259(self);')==2
@@ -56,7 +56,7 @@ duration=float(re.search(r'plusExitDuration273=([.0-9]+);',source)[1])
 end=round(duration*1000)
 assert 0 < end <= 80
 for hz in (60, 90, 120):
-    # Maximum display intervals until the parent wrapper is transparent.
+    # Maximum display intervals until the parent page is transparent.
     assert (end*hz+999)//1000 <= {60:5,90:7,120:9}[hz]
 cases=0
 for mask in range(4):

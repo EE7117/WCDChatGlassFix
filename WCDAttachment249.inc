@@ -9,7 +9,12 @@ static NSUInteger plusMatched258,plusCentered258,plusRecenter258,plusSubpages258
 static NSUInteger plusChevronCount259,plusTransitionCount259,plusReturnCount259,plusFallbackCount259;
 static NSUInteger plusCollapsed260,plusRestored260;
 static NSUInteger plusFolds261,plusTitles261,plusLate261;
+static NSUInteger plusDirect274,plusElapsed274,plusFadeStops274;
+static double plusMatchMs274,plusHideMs274;
 static void attachmentReport249(NSMutableString *out){
+    [out appendFormat:@"location274 direct=%lu elapsed=%lu fadeStops=%lu matchMs=%.1f hideMs=%.1f\n",
+        (unsigned long)plusDirect274,(unsigned long)plusElapsed274,(unsigned long)plusFadeStops274,
+        plusMatchMs274,plusHideMs274];
     [out appendFormat:@"location261 folds=%lu titles=%lu late=%lu\n",
         (unsigned long)plusFolds261,(unsigned long)plusTitles261,(unsigned long)plusLate261];
     [out appendFormat:@"location260 collapsed=%lu restored=%lu\n",

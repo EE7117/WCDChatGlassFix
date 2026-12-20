@@ -7,7 +7,7 @@ root=Path(__file__).resolve().parents[1]
 loc=(root/'WCDPlusLocation259.inc').read_text()
 screen=(root/'WCDPlusScreen253.inc').read_text()
 native=(root/'WCDPlusNative252.inc').read_text()
-assert 'WCDGlass117 0.5.273 diagnostic' in (root/'Tweak.m').read_text()
+assert 'WCDGlass117 0.5.274 diagnostic' in (root/'Tweak.m').read_text()
 assert 'location259 arrows=' in (root/'WCDAttachment249.inc').read_text()
 assert 'screen.locationName=name;' in native
 assert '[UIMenu menuWithTitle:name image:icon identifier:nil options:0 children:@[send,share]]' in native
@@ -36,7 +36,7 @@ assert 'UIAccessibilityIsReduceMotionEnabled()' in loc and 'UIAccessibilityIsVoi
 assert 'out.removedOnCompletion=NO' in loc and 'out.fillMode=kCAFillModeBoth' in loc
 assert '[front.layer addAnimation:' not in loc and 'layer:front.layer' not in loc
 assert '[effect play:out layer:page.layer key:plusOut259 at:now]' in loc
-assert '[layer removeAnimationForKey:[self.motion objectForKey:layer]]' in loc
+assert all('[layer removeAnimationForKey:'+key+']' in loc for key in ('plusOut259','plusExit274'))
 print('PASS native placement, unchanged inputs, scoped accessory, cleanup, no layout hook')
 
 def func(name):

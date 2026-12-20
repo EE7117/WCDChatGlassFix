@@ -18,7 +18,7 @@ def method(prefix):
     return src[start:src.index('\n}', start)+2]
 
 
-assert 'WCDGlass117 0.5.273 diagnostic' in src
+assert 'WCDGlass117 0.5.274 diagnostic' in src
 home = body('homeSearchUpdate')
 assert home.count('homeSearchSurface247(') == 1
 assert 'nativeSurface246(' not in home and 'nativeBind246(' not in home

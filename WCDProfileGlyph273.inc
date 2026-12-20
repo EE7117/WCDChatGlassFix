@@ -1,9 +1,20 @@
 // A refresh can replace both custom foregrounds after the push has ended.
 // Keep UIKit in charge of the platters, navigation transitions and touches.
 static unsigned long glyphChecks273,glyphPairs273,glyphBlur273;
+static unsigned long glyphSettled274,glyphQueued274,glyphProbes274,glyphVerified274;
+static unsigned long glyphReplaced274,glyphChanged274,glyphGaps274,glyphHolds274,glyphImplicit274;
+static BOOL profileReady274(WCDGlobalGlassBar544 *state,UIViewController *page){
+    // Some builds don't deliver the hooked viewDidAppear. An actual
+    // coordinator completion plus the first layout also proves readiness.
+    return [objc_getAssociatedObject(page,&ProfileFirstLayoutKey268) isEqual:@2]||
+        (state.settledProfile274==page&&[objc_getAssociatedObject(page,&ProfileFirstLayoutKey268) isEqual:@1]);
+}
 static BOOL profileIdle273(WCDGlobalGlassBar544 *state,UIViewController *page){
     UINavigationBar *bar=state.bar;
-    if(!profilePage525(page)||![objc_getAssociatedObject(page,&ProfileFirstLayoutKey268) isEqual:@2]||
+    if(!profilePage525(page)||!profileReady274(state,page)||!topPage176(page)||
+       page.presentedViewController||page.viewIfLoaded.hidden||state.nav.navigationBarHidden||
+       UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||
+       NSProcessInfo.processInfo.lowPowerModeEnabled||
        state.transitioning||visualFinishing||visualHoldForBar(bar)||visualGestureActive(state.nav)||
        !bar.window||bar.hidden||page.viewIfLoaded.window!=bar.window||state.nav.topViewController!=page||
        bar.topItem!=page.navigationItem||!sides176()||!On176(G_contacts_profile))return NO;
@@ -18,7 +29,7 @@ static BOOL profileIdle273(WCDGlobalGlassBar544 *state,UIViewController *page){
 }
 
 // No timers or layer-tree scans. Inspect the two short foreground paths
-// only during reconciliation. Do not cross into the glass interaction layer.
+// on refresh. Do not cross into the glass interaction layer.
 @interface WCDGlyphMotion273 : NSObject
 @property(nonatomic,strong) CALayer *layer;
 @property(nonatomic,copy) NSString *key;
@@ -34,8 +45,12 @@ static BOOL profileRange273(double from,double to,double duration,int blur,int a
 static BOOL profileMotion273(CABasicAnimation *anim,BOOL blur){
     if(![anim isKindOfClass:CABasicAnimation.class]||anim.autoreverses||
        anim.repeatCount>0||anim.repeatDuration>0||anim.speed!=1||
-       ![anim.fromValue isKindOfClass:NSNumber.class]||![anim.toValue isKindOfClass:NSNumber.class])return NO;
-    double from=[anim.fromValue doubleValue],to=[anim.toValue doubleValue];
+       ![anim.fromValue isKindOfClass:NSNumber.class]||anim.byValue)return NO;
+    // Missing toValue resolves to the visible model opacity checked below.
+    // Never infer a filter endpoint, a relative value or a spring.
+    BOOL implicit=!anim.toValue&&!blur&&!anim.additive&&[anim.keyPath isEqualToString:@"opacity"];
+    if([anim isKindOfClass:CASpringAnimation.class]||(!implicit&&![anim.toValue isKindOfClass:NSNumber.class]))return NO;
+    double from=[anim.fromValue doubleValue],to=implicit?1:[anim.toValue doubleValue];
     if(!profileRange273(from,to,anim.duration,blur,anim.additive))return NO;
     if(blur)return [anim.keyPath hasPrefix:@"filters."]&&[anim.keyPath hasSuffix:@".inputRadius"]&&
         [anim.keyPath localizedCaseInsensitiveContainsString:@"blur"];
@@ -44,12 +59,77 @@ static BOOL profileMotion273(CABasicAnimation *anim,BOOL blur){
 static BOOL profilePaired273(double d1,double d2,double start1,double start2){
     return fabs(d1-d2)<.025&&fabs(start1-start2)<.034;
 }
+// Keep only weak identity evidence, never a screenshot or a cached bitmap.
+@interface WCDGlyphSample274 : NSObject
+@property(nonatomic,weak) UIControl *control;
+@property(nonatomic,weak) UIImageView *icon;
+@property(nonatomic,weak) UIImage *image;
+@property(nonatomic) BOOL hadContents;
+@end
+@implementation WCDGlyphSample274
+@end
+static char glyphSampleKey274;
+static NSString *const glyphHoldKey274=@"WCD.profile274.contents";
+static BOOL profileHold274(int same,int previouslyDrawn,int empty,int presented,int animated){
+    return same&&previouslyDrawn&&empty&&presented&&!animated;
+}
+// The 273 trace also contains a two-frame blank with no gradual fade.
+// Bridge only a proven loss of BOTH backing images on the same live buttons,
+// and only while UIKit still declares the same images. All model values,
+// highlighting, transforms and hit targets remain native.
+static id profileSampleGlyph274(WCDGlobalGlassItem544 *entry,UIControl *control,UIImageView *icon){
+    WCDGlyphSample274 *sample=objc_getAssociatedObject(entry,&glyphSampleKey274);
+    BOOL button=[control isKindOfClass:UIButton.class];
+    UIImage *image=button?((UIButton *)control).currentImage:icon.image;
+    if(!sample){
+        sample=[WCDGlyphSample274 new];
+        objc_setAssociatedObject(entry,&glyphSampleKey274,sample,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }else if(sample.control!=control||sample.icon!=icon)glyphReplaced274++;
+    else if(sample.image!=image)glyphChanged274++;
+    CALayer *layer=icon.layer;
+    BOOL same=icon&&image&&sample.control==control&&sample.icon==icon&&sample.image==image;
+    BOOL empty=icon&&!layer.contents;
+    BOOL drawn=sample.hadContents;
+    sample.control=control;sample.icon=icon;sample.image=image;
+    sample.hadContents=layer.contents!=nil;
+    if([layer animationForKey:glyphHoldKey274]){
+        if(!same||!empty)[layer removeAnimationForKey:glyphHoldKey274];
+        return nil;
+    }
+    if(!drawn||!same||!empty||!goodRect(icon.bounds))return nil;
+    CALayer *visible=layer.presentationLayer;
+    id previous=visible.contents;
+    BOOL animated=icon.isAnimating||icon.highlighted||layer.animationKeys.count>0;
+    return profileHold274(same,drawn,empty,previous&&visible.opacity>=.99&&!visible.hidden,animated)?previous:nil;
+}
+static void profileBridge274(UIImageView *a,UIImageView *b,id left,id right){
+    if(!left||!right||!a||!b||a==b)return;
+    @try{
+        for(unsigned i=0;i<2;i++){
+            CALayer *target=(i?b:a).layer;
+            CAKeyframeAnimation *hold=[CAKeyframeAnimation animationWithKeyPath:@"contents"];
+            id pixels=i?right:left;
+            hold.values=@[pixels,pixels];
+            hold.calculationMode=kCAAnimationDiscrete;
+            hold.duration=.05;
+            hold.removedOnCompletion=YES;
+            [target addAnimation:hold forKey:glyphHoldKey274];
+        }
+        glyphHolds274++;
+    }@catch(__unused NSException *e){
+        [a.layer removeAnimationForKey:glyphHoldKey274];
+        [b.layer removeAnimationForKey:glyphHoldKey274];
+    }
+}
 static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *page){
+    glyphProbes274++;
     if(!profileIdle273(state,page)||visualBarLayout518)return;
     UINavigationItem *owner=page.navigationItem;
     NSArray<UIBarButtonItem *> *items=owner.rightBarButtonItems;
     if(profileFlags268(items)!=0)return;
     UIView *plate=nil;
+    UIImageView *icons[2]={nil,nil};
+    id previous[2]={nil,nil};
     WCDGlyphMotion273 *fades[2]={nil,nil},*blurs[2]={nil,nil};
     for(unsigned i=0;i<2;i++){
         UIBarButtonItem *item=items[i];
@@ -67,6 +147,7 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
             if(icon){icon=nil;break;}
             icon=v;
         }
+        icons[i]=(UIImageView *)icon;
         CALayer *layer=(icon?:control).layer;
         for(unsigned depth=0;layer&&layer!=plate.layer&&depth<8;depth++,layer=layer.superlayer){
             if(layer.hidden||layer.opacity<.99)return;
@@ -83,10 +164,18 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
                 if(blur)blurs[i]=m;else fades[i]=m;
             }
         }
-        if(layer!=plate.layer||!fades[i].layer)return;
+        if(layer!=plate.layer)return;
+        previous[i]=profileSampleGlyph274(entry,control,icons[i]);
     }
+    glyphVerified274++;
+    if(icons[0]&&icons[1]&&!icons[0].layer.contents&&!icons[1].layer.contents)glyphGaps274++;
+    if(!fades[0]&&!fades[1]&&!blurs[0]&&!blurs[1])
+        profileBridge274(icons[0],icons[1],previous[0],previous[1]);
+    if(!fades[0].layer||!fades[1].layer)return;
     if(!profilePaired273(fades[0].duration,fades[1].duration,fades[0].begin,fades[1].begin))return;
     for(unsigned i=0;i<2;i++){
+        CABasicAnimation *fade=(id)[fades[i].layer animationForKey:fades[i].key];
+        if(!fade.toValue)glyphImplicit274++;
         [fades[i].layer removeAnimationForKey:fades[i].key];
         if(blurs[i].layer&&profilePaired273(fades[i].duration,blurs[i].duration,fades[i].begin,blurs[i].begin)){
             [blurs[i].layer removeAnimationForKey:blurs[i].key];

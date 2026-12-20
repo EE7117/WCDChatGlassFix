@@ -55,7 +55,7 @@ static void plusRestoreRow258(UIView *content){
 #import "WCDPlusLocation259.inc"
 @interface WCDPlusScreen253 : NSObject
 @property(nonatomic,copy) NSString *locationName;
-@property(nonatomic,weak) UIView *sourceRow,*locationHeader,*locationFront;
+@property(nonatomic,weak) UIView *sourceRow,*locationHeader,*locationFront,*pendingTitle274;
 @property(nonatomic,strong) WCDPlusHandoff259 *handoff;
 @property(nonatomic,weak) WCDPlusBinding252 *binding;
 @property(nonatomic,copy) NSArray<NSArray<NSString *> *> *levels;
@@ -64,6 +64,8 @@ static void plusRestoreRow258(UIView *content){
 @property(nonatomic) BOOL queued,matched,subpage;
 - (BOOL)active;
 - (void)begin;
+- (void)attachLocation274:(UIView *)header menu:(UIView *)menu;
+- (UIView *)activeMenu274;
 - (void)schedule;
 @end
 
@@ -92,7 +94,11 @@ static void plusWindow258(UIView *content,SEL cmd){
         if(screen.locationName&&[NSStringFromClass(content.superview.class) isEqualToString:@"_UIContextMenuSubmenuTitleView"]&&
            !objc_getAssociatedObject(content,&plusArrival259)){
             objc_setAssociatedObject(content,&plusArrival259,@(CACurrentMediaTime()),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            if(screen.matched&&[screen active])plusAttachTitle261(screen.sourceRow,content,screen.locationName);
+            if(screen.matched&&[screen active]){
+                screen.pendingTitle274=content;
+                plusAttachTitle261(screen.sourceRow,content,screen.locationName);
+                [screen attachLocation274:content menu:[screen activeMenu274]];
+            }
         }
         if(screen)[screen schedule];
         else if(objc_getAssociatedObject(content,&plusMarked258)){
@@ -197,8 +203,7 @@ static void plusWindow258(UIView *content,SEL cmd){
     if(location&&!self.subpage){self.subpage=YES;plusSubpages258++;}
     plusCentered258=cells.count;
 }
-- (void)alignVisible{
-    if(![self active])return;
+- (UIView *)activeMenu274{
     // On a fast reopen an outgoing container can still be in the window.
     // Inspect only the frontmost active menu, never a cached prior root.
     UIView *root=nil;
@@ -208,7 +213,42 @@ static void plusWindow258(UIView *content,SEL cmd){
         root=candidate;break;
     }
     UIView *transition=plusChild253(root,@"_UIContextMenuPlatterTransitionView");
-    UIView *menu=plusChild253(transition,@"_UIContextMenuView");
+    return plusChild253(transition,@"_UIContextMenuView");
+}
+// The previous pass matched the entire primary page. Validate that same
+// source and the native Location title without waiting for either action
+// cell. No layout requests or visible-cell queries during didMoveToWindow.
+- (void)attachLocation274:(UIView *)header menu:(UIView *)menu{
+    UIView *source=self.sourceRow;
+    if(!menu||!source||!header||self.handoff.backs||!self.matched||!self.locationName||
+       ![self.levels.firstObject containsObject:self.locationName]||self.secondary.count!=2||
+       UIAccessibilityIsReduceMotionEnabled()||UIAccessibilityIsVoiceOverRunning()||
+       source.window!=self.binding.base||header.window!=source.window||
+       !objc_getAssociatedObject(source,&plusMarked258)||objc_getAssociatedObject(header,&plusLease259)||
+       !objc_getAssociatedObject(header,&plusArrival259))return;
+    UICollectionView *list=(UICollectionView *)header.superview.superview;
+    UIView *front=list.superview,*top=front.superview;
+    UIView *oldList=source.superview.superview,*back=oldList.superview,*page=back.superview;
+    if(![list isKindOfClass:UICollectionView.class]||![oldList isKindOfClass:UICollectionView.class]||
+       top.superview!=menu||page.superview!=menu||page==top||page.hidden||back.hidden||top.hidden||
+       ![NSStringFromClass(top.class) isEqualToString:@"_UIContextMenuListView"]||
+       plusChild253(top,@"UIView")!=front||plusChild253(page,@"UIView")!=back||
+       plusHeader259(list,self.locationName)!=header)return;
+    UILabel *label=(UILabel *)plusChild253(plusChild253(source,@"UIStackView"),@"UILabel");
+    if(![label.text isEqualToString:self.locationName])return;
+    for(UIView *other in menu.subviews)
+        if(other!=top&&other!=page&&!other.hidden&&
+           [NSStringFromClass(other.class) isEqualToString:@"_UIContextMenuListView"])return;
+    self.handoff=plusStart259(source,header,front,@[back]);
+    if(self.handoff){self.pendingTitle274=nil;plusDirect274++;}
+}
+- (void)alignVisible{
+    if(![self active])return;
+    UIView *menu=[self activeMenu274];
+    // UIKit sometimes attaches the heading before its label is populated.
+    // Retry with the existing coalesced batch and the last verified row.
+    if(self.pendingTitle274&&self.sourceRow&&!self.handoff.backs)
+        [self attachLocation274:self.pendingTitle274 menu:menu];
     self.sourceRow=nil;self.locationHeader=nil;self.locationFront=nil;
     NSMutableArray<UIView *> *parents=[NSMutableArray array];
     for(UIView *page in menu.subviews){
@@ -216,7 +256,12 @@ static void plusWindow258(UIView *content,SEL cmd){
         [self alignPage:page parents:parents];
     }
     if(self.handoff.backs){
-        if(self.handoff.header==self.locationHeader&&self.handoff.front==self.locationFront){
+        UIView *header=self.handoff.header,*front=self.handoff.front;
+        BOOL stillAttached=!self.locationHeader&&header&&menu&&front.superview.superview==menu&&
+            !front.hidden&&!front.superview.hidden&&!header.hidden&&!header.superview.hidden&&
+            header.window==self.binding.base&&
+            [header isDescendantOfView:front]&&objc_getAssociatedObject(header,&plusLease259)==self.handoff;
+        if(stillAttached||(header&&self.handoff.header==self.locationHeader&&self.handoff.front==self.locationFront)){
             [self.handoff syncBackdrop];
             return;
         }
@@ -234,7 +279,10 @@ static void plusWindow258(UIView *content,SEL cmd){
     __weak WCDPlusScreen253 *weak=self;
     // A provider, a fresh cell or an entire submenu may arrive first. Limit
     // checks to one batch per attachment, with no timer or drag-time writes.
-    for(NSNumber *delay in @[@0,@16,@64,@180,@400]){
+    // Reuse the third check as the deadline fallback for a Location
+    // handoff. The old 64 ms check preceded the fade, leaving 180 ms next.
+    NSNumber *check=(self.pendingTitle274||self.handoff.backs)?@80:@64;
+    for(NSNumber *delay in @[@0,@16,check,@180,@400]){
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,delay.longLongValue*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
             WCDPlusScreen253 *screen=weak;
             if(!screen||screen.revision!=revision)return;

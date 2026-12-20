@@ -2,14 +2,17 @@
 // move the sheet. Only a verified outgoing page and its backdrop are retired.
 static NSString *const plusArrow259=@"WCD.location259.accessory";
 static NSString *const plusOut259=@"WCD.location259.out";
-static NSString *const plusExit273=@"WCD.location273.wrapper";
+static NSString *const plusExit274=@"WCD.location274.page";
 static NSString *const plusTitle261=@"WCD.location261.title";
 static char plusMotion261;
 static char plusAccessory259,plusLease259,plusArrival259,plusHidden260;
 static const CFTimeInterval plusCollapseDuration261=.20;
-// A direct tap reveals the first submenu row while the old glass is still
-// full height. Retire the wrapper (effect AND rows) inside that first beat.
+// The old list's outer contour can outlive its internal effect and cells.
+// Give the entire outgoing page one deadline from the heading's arrival.
 static const CFTimeInterval plusExitDuration273=.075;
+static double plusStartClock274(double arrival,double observed){
+    return isfinite(arrival)&&arrival>0&&arrival<=observed?arrival:observed;
+}
 
 // In both observed orientations the arrow's untransformed bounds are
 // 9.33 x 12.67pt. The 32pt location icon is at the opposite edge.
@@ -66,7 +69,9 @@ static CABasicAnimation *plusContract261(UIView *page,UIView *source,UIView *hea
     CGRect b=page.bounds;
     CGRect title=[header convertRect:header.bounds toView:page];
     CGRect selected=[source convertRect:source.bounds toView:page];
-    if(!goodRect(b)||!goodRect(title)||!goodRect(selected))return nil;
+    if(!goodRect(b)||!goodRect(selected))return nil;
+    // The title may not have its final bounds on window attachment.
+    if(!goodRect(title)||title.size.width<80||title.size.height<20)title=selected;
     CGFloat row=MIN(b.size.height,MAX(0,CGRectGetMidY(selected)-b.origin.y));
     CGPoint anchor=page.layer.anchorPoint;
     WCDPlusFold261 fold;
@@ -104,21 +109,21 @@ static CGFloat plusIconCenter261(UIView *row){
 @interface WCDPlusHandoff259 : NSObject <CAAnimationDelegate>
 @property(nonatomic,weak) UIView *header,*front;
 @property(nonatomic,strong) NSMapTable<UIView *,UIView *> *backs;
-@property(nonatomic,strong) NSMapTable<CALayer *,NSString *> *motion;
+@property(nonatomic,strong) NSHashTable<CALayer *> *motion;
 @property(nonatomic,strong) NSHashTable<UIView *> *concealed;
-@property(nonatomic) CFTimeInterval foldEnd;
+@property(nonatomic) CFTimeInterval foldEnd,arrival274;
 - (void)syncBackdrop;
 - (void)finish;
 @end
 @implementation WCDPlusHandoff259
-// Track the actual layers, even if UIKit later detaches the inner wrapper.
+// Both owned keys travel with the outgoing page, never with the shared menu.
 - (void)play:(CAAnimation *)anim layer:(CALayer *)layer key:(NSString *)key at:(CFTimeInterval)now{
-    [self.motion setObject:key forKey:layer];
+    [self.motion addObject:layer];
     objc_setAssociatedObject(layer,&plusMotion261,self,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     anim.beginTime=[layer convertTime:now fromLayer:nil];
     [layer addAnimation:anim forKey:key];
 }
-// Keep model visibility intact until the outgoing wrapper has faded.
+// Keep model visibility intact until the outgoing page has faded.
 - (void)conceal:(UIView *)view{
     if(!view||view.hidden)return;
     id owner=objc_getAssociatedObject(view,&plusHidden260);
@@ -133,8 +138,8 @@ static CGFloat plusIconCenter261(UIView *row){
     if(!self.backs||!front.window||!menu||top.hidden||front.hidden||
        !header||header.window!=front.window||![header isDescendantOfView:front]||
        objc_getAssociatedObject(header,&plusLease259)!=self||CACurrentMediaTime()<self.foldEnd)return;
-    BOOL first=!self.concealed;
-    if(first)self.concealed=[NSHashTable weakObjectsHashTable];
+    BOOL first=!self.concealed.count;
+    if(!self.concealed)self.concealed=[NSHashTable weakObjectsHashTable];
     [UIView performWithoutAnimation:^{
         for(UIView *back in self.backs.keyEnumerator){
             UIView *page=[self.backs objectForKey:back];
@@ -144,20 +149,28 @@ static CGFloat plusIconCenter261(UIView *row){
             [self conceal:page];
         }
     }];
-    if(first&&self.concealed.count)plusCollapsed260++;
+    if(first&&self.concealed.count){
+        plusCollapsed260++;
+        plusHideMs274=(CACurrentMediaTime()-self.arrival274)*1000;
+    }
 }
 - (void)animationDidStop:(CAAnimation *)animation finished:(BOOL)completed{
     if(!completed||!NSThread.isMainThread||!self.backs)return;
+    // A Core Animation completion can run just before the local clock
+    // reaches the last sample. Do not defer until the 200 ms fold callback.
+    if(animation.duration==plusExitDuration273)plusFadeStops274++;
+    self.foldEnd=0;
     @try{[self syncBackdrop];}@catch(__unused NSException *e){[self finish];}
 }
 - (void)finish{
     UIView *header=self.header;
     if(!self.backs)return;
     self.backs=nil; // invalidate the animation completion before cancelling
-    for(CALayer *layer in self.motion.keyEnumerator){
+    for(CALayer *layer in self.motion){
         if(objc_getAssociatedObject(layer,&plusMotion261)!=self)continue;
         objc_setAssociatedObject(layer,&plusMotion261,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [layer removeAnimationForKey:[self.motion objectForKey:layer]];
+        [layer removeAnimationForKey:plusOut259];
+        [layer removeAnimationForKey:plusExit274];
     }
     self.motion=nil;
     if(self.concealed.count){
@@ -214,7 +227,8 @@ static void plusAttachTitle261(UIView *source,UIView *header,NSString *name){
 }
 static WCDPlusHandoff259 *plusStart259(UIView *source,UIView *header,UIView *front,NSArray<UIView *> *parents){
     if(!header.window||front.window!=header.window||source.window!=header.window||
-       ![header isDescendantOfView:front]||!goodRect(front.bounds)||!parents.count||
+       objc_getAssociatedObject(header,&plusLease259)||
+       ![header isDescendantOfView:front]||front.hidden||!parents.count||
        UIAccessibilityIsVoiceOverRunning())return nil;
     UIView *origin=nil;
     for(UIView *back in parents){
@@ -227,15 +241,17 @@ static WCDPlusHandoff259 *plusStart259(UIView *source,UIView *header,UIView *fro
         if([source isDescendantOfView:back])origin=back;
     }
     if(!origin||front.layer.opacity<.99)return nil;
-    CFTimeInterval now=CACurrentMediaTime();
+    CFTimeInterval observed=CACurrentMediaTime();
     CFTimeInterval began=[objc_getAssociatedObject(header,&plusArrival259) doubleValue];
-    // Match latency is diagnostic only. Never seek into a half-completed fold.
-    BOOL early=began>0&&began<=now&&now-began<=1.0/30;
-    BOOL reduced=UIAccessibilityIsReduceMotionEnabled();
+    CFTimeInterval now=plusStartClock274(began,observed);
+    BOOL early=observed-now<=1.0/30;
+    BOOL elapsed=observed>=now+plusExitDuration273;
+    BOOL reduced=UIAccessibilityIsReduceMotionEnabled()||elapsed;
     WCDPlusHandoff259 *effect=[WCDPlusHandoff259 new];
     effect.header=header;effect.front=front;
     effect.backs=[NSMapTable weakToWeakObjectsMapTable];
-    effect.motion=[NSMapTable weakToStrongObjectsMapTable];
+    effect.motion=[NSHashTable weakObjectsHashTable];
+    effect.arrival274=now;
     effect.foldEnd=now+(reduced?0:plusExitDuration273);
     @try{
         objc_setAssociatedObject(header,&plusLease259,effect,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -248,23 +264,23 @@ static WCDPlusHandoff259 *plusStart259(UIView *source,UIView *header,UIView *fro
             if(back==origin)out.delegate=effect;
             [effect play:out layer:page.layer key:plusOut259 at:now];
 
-            // UIKit composites the old material separately from UICollectionView.
-            // Fade their common wrapper once, leaving the front page and its
-            // native touch tracking alone. The outer fold is also a completion
-            // fallback if UIKit replaces the wrapper animation.
+            // Fade the outer list as a unit. The inner UIView alone left
+            // a full-height glass rectangle under the new submenu.
             CABasicAnimation *fade=[CABasicAnimation animationWithKeyPath:@"opacity"];
             fade.additive=YES;fade.fromValue=@0;fade.toValue=@(-1);
             fade.duration=plusExitDuration273;
             fade.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
             fade.removedOnCompletion=NO;fade.fillMode=kCAFillModeBoth;
             if(back==origin)fade.delegate=effect;
-            [effect play:fade layer:back.layer key:plusExit273 at:now];
+            [effect play:fade layer:page.layer key:plusExit274 at:now];
         }
         if(!reduced){
             plusFolds261++;
             if(!early)plusLate261++;
         }
         [effect syncBackdrop];
+        plusMatchMs274=(observed-now)*1000;
+        if(elapsed)plusElapsed274++;
         plusTransitionCount259++;
         return effect;
     }@catch(__unused NSException *e){
