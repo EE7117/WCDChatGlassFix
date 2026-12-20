@@ -1,5 +1,44 @@
 # WCDGlass117 技术交接
 
+## 0.5.272 接管基线与未结问题
+
+后续从 `EE7117/WCDChatGlassFix` 的 `fix/profile-272-continuity` 继续。已核验的构建提交为 [`bb721c9`](https://github.com/EE7117/WCDChatGlassFix/commit/bb721c9ea673b8cb3cd7b239c29005d782b3e1d5)。本次仅补交接记录，保留所有运行时代码、配置、工作流和原生交互。README 首行及 `dist/` 仍指向 0.5.268，根目录的 265 源码包和 266 补丁也都是历史材料。取版本时同时核对当前提交的 `Tweak.m`、工作流及产物内部的诊断字符串。
+
+### 直接开发阶段的变更和回退点
+
+| 版本 | 提交及 Actions 运行号 | 源码实况 |
+| --- | --- | --- |
+| 0.5.268 | `d266ff0` | 撤销 266 的共用胶囊，右侧两枚原生导航项独立显示。 |
+| 0.5.269 | `2d09415` → `40c4365` → `f3994d3` · [50084199889](https://github.com/EE7117/WCDChatGlassFix/actions/runs/50084199889) | `profileRoute268` 在当前项仍持有令牌、两属性均为 NO 且无明确冲突时保留原生背景。新增 `profileGlyph269 retained` 累计计数。 |
+| 0.5.271 第一包 | `71b50b0` → `8b75846` · [50087993812](https://github.com/EE7117/WCDChatGlassFix/actions/runs/50087993812) | `profileCardsSync531` 在表格、背板、可见行和填色稳定时跳过卡片重建，仍调用 `profileMediaSync629`。`profileRoundStrip629` 对已有裁剪参考上次半径，用 0.01 点容差处理圆角比较。 |
+| 0.5.271 第二包 | `9e048a4` · [50088394602](https://github.com/EE7117/WCDChatGlassFix/actions/runs/50088394602) | `reconcileBar:` 清理未枚举项时增加 `keepProfileGlyph271`，要求仍声明双按钮、令牌归属和宿主一致且两项属性就绪。两包同版本，复盘须区分运行号。 |
+| 0.5.272 | `f8f9573` → `23a389a` → `bb721c9` · [50100198047 第 2 次](https://github.com/EE7117/WCDChatGlassFix/actions/runs/50100198047/attempts/2) | 在 269 的保留判断之后，符合归属、声明、开关、接口和冲突检查的项遇到宿主缺失、离窗、临时成组或探测预算用尽时可返回 `profile-pending-272`，避免该次走恢复分支。此分支不改图标或缩略图。 |
+
+从当前提交可追溯的诊断版本中未找到 267、270 的独立基线。保留提交历史，回查按 SHA 和运行号定位，不把相邻版本的差异归给未核实的版本。
+
+### 源码入口与适配边界
+
+- `Tweak.m` 是唯一编译入口，按顺序引入 Objective-C 模块和 C 策略头。`start` 限制微信进程，`setup` 安装页面回调。`WCDPreferences.inc`、`EE7Window.inc`、`WCDFonts.inc` 分管设置入口、浮窗和字体。聊天附件菜单走 `WCDAttachment249.inc` 和 `WCDPlusNative252.inc`，位置衔接在 `WCDPlusLocation259.inc`。朋友圈、互动消息、登录设备、备注编辑各有适配，资料页问题保持局部处理。
+- 新建材质沿用 `wcgSearchStyleSurface573` 的 Regular 样式，检查微信工厂签名和效果类型，或使用 UIKit 的 `UIGlassEffect`。`WCDNativeSurface246.inc` 可用不拦截触摸的系统按钮同步原控件高亮。资料页右上角走独立的 UIKit 导航项路径，保留微信图标、菜单、点击区、无障碍和系统按压、滑出取消、缩放、回弹、折射、通透度与转场。不得合并、加第二层玻璃或复制图标。
+- `profilePage525` 精确匹配 `ContactInfoViewController`。入栈、加载、出现和导航栏布局边界经 `WCDNativeEntry264.inc` 的 `prepareDeclared265` 校验声明及宿主。经 `WCDBarButtons242.inc` 的 `nativeReveal264` 到 `WCDProfileSplit268.inc`，逐项按需取消共享并显示背景，只恢复本项持有且确实改动的属性。`globalApplyItem544` 优先分派双按钮，旧单按钮入口 `profileButton528` 排除多项。子页面与左侧返回保持各自路径。
+- `WCDGlobalGlassManager` 利用状态指纹和主队列合并重复请求。保留 `visualBarLayout518`、`visualFinishing`、`priming666`、`reconciling596` 防护，原布局调用一次，不在栏布局里注册转场。遵循各路径的前后台、低电量、热状态、降低透明度及可见区域限制。性能结论需要测量，不增常驻扫描或定时补写。
+
+### 真机反馈待定位
+
+维护者报告进入好友资料页后，原生交互就绪时两个内部图标偶有短闪，视频号缩略图曾同步闪动。本次未取得对应 272 的同次录屏和诊断，较早 265 录屏采用不同的按钮分组。尚不能判定根因或宣称修复。
+
+1. 按同一轮进入、转场结束和稳定停留对齐录屏。分别看两枚图标、玻璃轮廓、左侧返回和视频号缩略图。对照 `transition-completed`、`items-reconciled` 及右侧 `result`。`profileDidAppear526` 有导航栏布局请求和卡片同步，协调器完成回调还会排队核对导航项。这是需要对时的两个入口，不能仅凭调用顺序归因。
+2. 只在 `profileSplit268 current=1` 核对当前 `containers=2 joined=0 sharesBackground=0,0 hidesSharedBackground=0,0` 和两行 `profileItem268`。区分首次布局样本和最终状态。比较同进程 `writes/repeatWrites/restores/failures` 增量。`retained` 统计保留路径，`items-reconciled` 记录决策变化，两者都不能量出图标闪烁次数。若属性稳定，先核对图标宿主身份、图像变化与呈现层可见度。
+3. 下方卡片单独对照 `profileContinuity629`、`profileCardMounts531`、`profileCardRestores531`、`profileLateLayoutRepaints535` 和 `profileObservedRepaints535`。`profileTableLayout532` 和卡片快速返回路径都会同步可见缩略图。视频号在 `WCFinderWXContactEntranceView` 下处理 `UIImageView`，朋友圈处理 `WCImageView`。检查 `profileRoundStrip629` 和 `momentsTrimClips626` 是否发生裁剪交替应用与恢复。`rounded` 为当前保留数量，无法反映逐帧变化。勿仅因同步闪动就改背景属性。
+4. 根据新证据再定最小改动。回归私聊、群聊及通讯录进入，快速往返，两键分别按压、拖出取消和正常点击，子页完成或取消、侧滑完成或取消，以及首页和朋友圈导航。仅保留技术统计，原始录屏和日志不入库。
+
+### 编译、校验和交付
+
+- `.github/workflows/build.yml` 在本分支 push 时自动编译，也支持手动触发。现有 Codex API 和旧源码导入工作流是另外的手动入口。后续修复将源码、诊断按钮、日志头、设置页脚、测试版本、打包版本及交接合为一次版本递增提交。只推送一次，按提交 SHA 查已有运行，不重复手动触发，不自动合并 main。
+- 已下载并核验 [现有产物](https://github.com/EE7117/WCDChatGlassFix/actions/runs/50100198047/artifacts/17140825315) `WCDGlass117-0.5.272-50100198047-2`。ZIP 摘要与 Actions 一致，包内仅有 `WCDGlass117-0.5.272.dylib`，Mach-O arm64 动态库，唯一诊断版本为 `WCDGlass117 0.5.272 diagnostic`，含 `profileGlyph269` 和 `profile-pending-272`。dylib SHA-256 为 `b6710cc376e7e3bc591ee9a6d45db65de6a1c98628e865cf6cffac8a6baf036f`。Actions 设置保留 14 天，历史重建以对应提交为准。
+- 目前 CI 校验检出 SHA、目标诊断字符串和 `profileGlyph269`，版本硬编码。旧版检查仅列 198，Bash 的 `! grep` 在此处即使命中也不会因 `set -e` 停止后续步骤。下次修复交付时必须核对实际上传文件的架构、内部诊断版本集合仅含目标版本、唯一产物名及摘要，拒绝旧版和混版。`build-ios.sh` 使用不同输出名及 install name，不可将其输出当成 Actions 原包。
+- 本次基线完整 `Tweak.m` 通过 Clang arm64 ARC 语法检查。原样执行 51 个 Python 脚本及 1 个 EE7 几何测试，37 项通过，15 个脚本因仍断言 268 失败。独立副本仅将这些测试中的诊断版本预期更新到 272，52 项通过，未改仓库测试。现有 CI 没有运行这组回归。未在 iPhone 上安装、测帧或测耗电。
+
 ## 新页面回归基线
 
 维护者已在真机确认 0.5.85 首页的背景色差修复，较早的 0.5.78 已确认原生多任务预览效果可用。0.5.86 统一已适配页面的纯色底色，已通过 iOS arm64 编译和 ZIP 校验，维护者也反馈 LCSign 签名安装已恢复。全局浅色、深色与快速滑动的视觉效果仍需按页真机核对。
