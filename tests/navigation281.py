@@ -14,7 +14,7 @@ art=read('WCDProfileArtwork281.inc')
 glyph=read('WCDProfileGlyph273.inc')
 bridge=read('WCDProfileVisibility279.inc')
 stage=read('WCDNativeEntry264.inc')
-for key in ('WCDGlass117 0.5.282 diagnostic','home281 armed=','profileGlyph281 live=',
+for key in ('WCDGlass117 0.5.283 diagnostic','home281 armed=','profileGlyph281 live=',
             'profileNative262 left=','profileSplit268 current='):
     assert key in flow and key in src+read('WCDProfileSplit268.inc')+read('WCDProfileNative262.inc'),key
 assert src.index('homeFinish281(hold,stayed);') < src.index('if(!stayed&&cardKind(top))homeAppearPrime(top);')

@@ -300,7 +300,9 @@ static void profileBoundary280(WCDGlobalGlassBar544 *state,UIViewController *pag
     double age=CACurrentMediaTime()-state.glyphSettledAt279;
     if(!(state.settledProfile274==page&&age>=0&&age<=.25)&&!profileRenewal276(state,page.navigationItem))return;
     NSArray<UIBarButtonItem *> *pair=page.navigationItem.rightBarButtonItems;
-    if(pair.count!=2||NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious)return;
+    int work=wcdWork283(NSProcessInfo.processInfo.thermalState,NSProcessInfo.processInfo.lowPowerModeEnabled);
+    if(pair.count!=2||work==WCDOff283)return;
+    if(work==WCDLight283)profileLite283++;
     state.glyphBusy276=YES;
     @try{
         for(UIBarButtonItem *button in pair){
@@ -309,7 +311,11 @@ static void profileBoundary280(WCDGlobalGlassBar544 *state,UIViewController *pag
             if(!carrier||carrier.hidden||!profileCarrier281(carrier.layer)||
                ![NSStringFromClass(carrier.class) isEqualToString:@"SwiftUI._UIInheritedView"])return;
         }
-        if(profileFlags268(pair)==0)profileInspect280(state,page,YES);
+        if(profileFlags268(pair)==0){
+            unsigned long before=glyphBridged279;
+            profileInspect280(state,page,YES);
+            if(work==WCDLight283&&before!=glyphBridged279)profileBridged283++;
+        }
     }@catch(__unused NSException *e){profileRelease279(state);}
     @finally{state.glyphBusy276=NO;}
 }

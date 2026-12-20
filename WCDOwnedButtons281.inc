@@ -28,7 +28,7 @@ static void homeDetachedClaim282(UIViewController *page,UINavigationBar *bar,UIB
        !groupRoomAllowed545()||!topPage176(page)||bar.hidden||page.navigationController.navigationBarHidden||
        UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||
        NSProcessInfo.processInfo.lowPowerModeEnabled||
-       NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious||
+       NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateCritical||
        objc_getAssociatedObject(bar,&PlusLiveItem520Key)!=page.navigationItem)return;
     UIView *host=item.customView;
     UIControl *control=tabControl265(page,item,host);
@@ -48,11 +48,48 @@ static void homeDetachedClaim282(UIViewController *page,UINavigationBar *bar,UIB
         if(!emptyBackgroundGet513(item)){state.measured=NO;homeDetached282++;}
     }@finally{state.priming666=NO;}
 }
+// Hold on to an existing claim during the two short gaps in UIKit's
+// ownership of this exact button. No nested property write or layout.
+static BOOL homeTicket283(UIViewController *page,UINavigationBar *bar,UIBarButtonItem *item){
+    WCGCardState *state=objc_getAssociatedObject(page,&CardStateKey);
+    WCDHomeLanding281 *ticket=state.return281;
+    UIView *host=item.customView;
+    if(!ticket||ticket.item!=item||!host||ticket.host!=host||ticket.bar!=bar||
+       !ticket.window||ticket.window!=bar.window||bar.hidden||!homeNativeBar637(page,bar)||
+       !homeAllowed()||!On176(G_home)||!On176(G_home_plus)||!groupRoomAllowed545()||
+       NSProcessInfo.processInfo.lowPowerModeEnabled||page.navigationController.navigationBarHidden||
+       UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||
+       page.navigationItem.rightBarButtonItems.count!=1||steadyMerged512(host,bar))return NO;
+    UIControl *control=tabControl265(page,item,host);
+    return control.enabled&&!control.tracking&&!control.highlighted&&!control.selected&&
+        !objc_getAssociatedObject(host,&SteadyGlassKey)&&!objc_getAssociatedObject(item,&PlusCompactLease522Key)&&
+        !objc_getAssociatedObject(host,&ProfileRejectedKey262)&&!objc_getAssociatedObject(item,&ProfileCapsuleItemKey528)&&
+        !objc_getAssociatedObject(host.layer,&SideGateOpacityKey);
+}
+static BOOL homeIncoming283(UIViewController *page,UINavigationBar *bar,UIBarButtonItem *item,
+                             WCDGlobalGlassItem544 *entry){
+    if(!homeTicket283(page,bar,item)||!ownsNative265(entry,item,page.navigationItem)||
+       !emptyBackgroundAPI513(item)||emptyBackgroundGet513(item))return NO;
+    WCGCardState *state=objc_getAssociatedObject(page,&CardStateKey);
+    WCDHomeLanding281 *ticket=state.return281;
+    WCGChatVisualHold *hold=ticket.hold;
+    BOOL held=hold&&hold.home==page&&hold.bar==bar&&hold.nativeHome637&&!hold.emptyPairMode516&&
+        objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)==hold&&
+        objc_getAssociatedObject(bar,&PlusLiveItem520Key)==page.navigationItem;
+    UIViewController *top=page.navigationController.topViewController;
+    BOOL attached=entry.host.window!=nil;
+    if(attached?(entry.host.window!=bar.window||!isWithin(entry.host,bar)):badgeItemBar(entry.host)!=nil)return NO;
+    BOOL destination=top==page&&bar.topItem==page.navigationItem;
+    if(!wcdIncoming283(held,visualFinishing,ticket.landing,attached,destination,
+                      top==page||(held&&top==hold.chat),hold!=nil))return NO;
+    if(visualFinishing)homeEndGuard283++;else homePreGuard283++;
+    return YES;
+}
 static BOOL keepButton281(UIBarButtonItem *item,WCDVisibleClaim242 *claim,BOOL share){
     WCDGlobalGlassItem544 *entry=claim.entry281;
     UIViewController *page=claim.page281;
     if(!entry||!page||entry.button!=item||entry.backgroundClaim!=claim||!sides176()||
-       !topPage176(page)||visualFinishing||page.presentedViewController||
+       !topPage176(page)||page.presentedViewController||
        UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return NO;
     UINavigationController *nav=page.navigationController;
     if(!nav.isViewLoaded||nav.navigationBarHidden)return NO;
@@ -60,6 +97,8 @@ static BOOL keepButton281(UIBarButtonItem *item,WCDVisibleClaim242 *claim,BOOL s
     UINavigationItem *owner=entry.owner;
     UIView *host=entry.host;
     BOOL pair=[claim isKindOfClass:WCDProfileClaim268.class];
+    if(!pair&&!share&&(visualFinishing||!host.window)&&homeIncoming283(page,bar,item,entry))return YES;
+    if(visualFinishing)return NO;
     WCGCardState *state=pair?nil:objc_getAssociatedObject(page,&CardStateKey);
     WCDHomeTrip282 *trip=state.trip282;
     BOOL pushing=trip.pushing&&!share&&homeSameTrip282(trip,item,bar);
@@ -94,7 +133,7 @@ static BOOL keepButton281(UIBarButtonItem *item,WCDVisibleClaim242 *claim,BOOL s
         if(pushing||!state.return281){
             if(!homeSameTrip282(trip,item,bar)||tracking||!homeAllowed()||
                NSProcessInfo.processInfo.lowPowerModeEnabled||
-               NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious)return NO;
+               NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateCritical)return NO;
             // Synchronous push only. Never transfer a home permission to
             // the chat's button or to the next page in the stack.
             UIViewController *target=trip.chat;

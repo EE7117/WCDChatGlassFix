@@ -10,7 +10,7 @@ trip=read('WCDHomeTrip282.inc')
 proof=read('WCDHomeReturn280.inc')
 land=read('WCDHomeLanding281.inc')
 guard=read('WCDOwnedButtons281.inc')
-for marker in ('WCDGlass117 0.5.282 diagnostic','home282 trips='):
+for marker in ('WCDGlass117 0.5.283 diagnostic','home282 trips='):
     assert marker in src and marker in read('.github/workflows/build.yml')
 for key in ('!animated','!cardVisiblePage(page)','!tabOwned265(page,item)','steadyMerged512(host,bar)',
             'host!=state.plusHost','!record.glass.hidden','record.glass.superview!=host','control.tracking',
@@ -27,7 +27,8 @@ assert 'state.trip282.landed=YES' not in land
 assert src.index('if(ticket.landing&&yield&&ready)')<src.index('s.trip282.landed=YES;')
 assert 'trip.landed&&state.plusCheckPending&&cardVisiblePage(page)' in guard
 assert 'if(state.trip282.landed)state.trip282=nil;' in src
-assert 'state.trip282.source&&!item.customView.window' in land
+assert 'if(!item.customView.window)homeStage283(hold,page,item)' in land
+assert 'if(tabOwned265(page,item))' in read('WCDHomeStage283.inc')
 detached=guard.split('static void homeDetachedClaim282(',1)[1].split('static BOOL keepButton281(',1)[0]
 for check in ('visualBarLayout518','!groupRoomAllowed545()','PlusLiveItem520Key','!control.enabled',
               'host.window||control.window||badgeItemBar(host)','!ownsNative265(entry,item,page.navigationItem)',

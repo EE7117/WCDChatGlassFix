@@ -179,6 +179,7 @@ static void undoStage265(UINavigationBar *bar,NSArray<WCDGlobalGlassItem544 *> *
         state.measured=NO;
     }@finally{state.priming666=was;}
 }
+#import "WCDHomeStage283.inc"
 // Only the guarded outer boundaries may prepare live items. A child
 // arriving inside UIKit layout sets a marker, never a background flag.
 static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar,UINavigationController *nav,

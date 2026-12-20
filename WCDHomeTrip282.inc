@@ -9,13 +9,13 @@ static WCDHomeTrip282 *homeTrip282(UIViewController *page,UINavigationBar *bar,
         state.plusCheckToken++;state.plusCheckPending=NO;
         homeCancelled281++;
     }
+    int work=wcdWork283(NSProcessInfo.processInfo.thermalState,NSProcessInfo.processInfo.lowPowerModeEnabled);
     if(!state||!animated||!homeAllowed()||!On176(G_home)||!sides176()||
        !cardVisiblePage(page)||bar.topItem!=page.navigationItem||!bar.window||
        page.viewIfLoaded.window!=bar.window||page.navigationController.viewControllers.count!=1||
        objc_getAssociatedObject(bar,&ChatVisualHoldBarKey)||chat.navigationController||
        UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||
-       NSProcessInfo.processInfo.lowPowerModeEnabled||
-       NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious)return nil;
+       work==WCDOff283)return nil;
     UIBarButtonItem *item=page.navigationItem.rightBarButtonItem;
     UIView *host=item.customView;
     UIControl *control=tabControl265(page,item,host);
@@ -30,11 +30,11 @@ static WCDHomeTrip282 *homeTrip282(UIViewController *page,UINavigationBar *bar,
     CALayer *local=record.glass.layer.presentationLayer;
     if(local&&!local.hidden&&local.opacity>.01)return nil;
     CALayer *backing=nil;
-    if(!homePlusDraws279(plate,host,YES,&backing)||!backing)return nil;
+    if(work==WCDFull283&&(!homePlusDraws279(plate,host,YES,&backing)||!backing))return nil;
     WCDHomeTrip282 *trip=[WCDHomeTrip282 new];
     trip.chat=chat;trip.host=host;trip.item=item;trip.bar=bar;trip.window=bar.window;
     CGRect actual,model;
-    if(plusPresentation515(host,&actual,&model)&&plusRectNear515(actual,model)&&plusIconReady515(host))
+    if(backing&&plusPresentation515(host,&actual,&model)&&plusRectNear515(actual,model)&&plusIconReady515(host))
         trip.source=homeBacking282(backing,host,plate);
     if(trip.source)homeSource282++;
     homeTrips282++;

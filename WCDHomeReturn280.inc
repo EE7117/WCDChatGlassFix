@@ -67,13 +67,43 @@ static BOOL homeMaterial280(CALayer *layer,CALayer *button,CALayer *root,
     }
     return NO;
 }
+// Serious thermal state: re-use the candidate which already passed model
+// and presentation coverage. Only read the direct 27pt control image and
+// the visible backing. No second search, descendant material walk or timer.
+static BOOL homeLight283(WCGCompactPlus635 *record,UIView *host,UIView *plate,CALayer *backing,
+                         WCDHomeLanding281 *ticket,UIControl *control){
+    homeLite283++;
+    if(!ticket||!backing||!control||control.superview!=host||control.subviews.count>8||
+       !plate.userInteractionEnabled||!named(plate,@"UIPlatformGlassInteractionView")||
+       (!ticket.landing&&!record.glass.hidden))return NO;
+    CALayer *shown=backing.presentationLayer;
+    if(!shown||shown.hidden||shown.opacity<.97||shown.bounds.size.width>65||
+       !profileLayerHasPaint527(shown)||!profileLayerHasPaint527(backing))return NO;
+    CGRect actual,model;
+    BOOL stable=plusPresentation515(host,&actual,&model)&&plusRectNear515(actual,model)&&
+        plusPresentation515(plate,&actual,&model)&&plusRectNear515(actual,model);
+    if(!stable)return NO;
+    UIImageView *icon=nil;
+    for(UIView *child in control.subviews){
+        if(child.hidden||![child isKindOfClass:UIImageView.class])continue;
+        if(icon)return NO;
+        icon=(UIImageView *)child;
+    }
+    BOOL ink=icon.image&&!icon.highlighted&&plusPresentation515(icon,&actual,&model)&&plusRectNear515(actual,model);
+    return wcdStable283(YES,tabOwned265(record.page,ticket.item)&&!emptyBackgroundGet513(ticket.item),
+                        plate.userInteractionEnabled,stable,ink,ticket.landing,record.glass.hidden);
+}
 static BOOL homeProof280(WCGCompactPlus635 *record,UIView *host,UIView *plate,CALayer *backing,
-                         UINavigationBar *bar,NSUInteger pass,WCDHomeLanding281 *ticket,BOOL *painted,BOOL *aligned){
+                         UINavigationBar *bar,NSUInteger pass,WCDHomeLanding281 *ticket,BOOL *painted,BOOL *aligned,
+                         BOOL lite,UIControl *control){
     id owner=ticket?:objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
     BOOL same=owner&&record.returnOwner280==owner&&record.returnPlate280==plate&&
               backing&&record.returnBacking280==backing;
     BOOL good=NO;
-    if(owner&&backing&&host.window&&host.window==bar.window){
+    if(lite){
+        good=homeLight283(record,host,plate,backing,ticket,control);
+        *aligned=good;
+    }else if(owner&&backing&&host.window&&host.window==bar.window){
         @try{
             CALayer *root=host.window.layer.presentationLayer,*button=host.layer.presentationLayer;
             CALayer *live=backing.presentationLayer;
@@ -86,10 +116,10 @@ static BOOL homeProof280(WCGCompactPlus635 *record,UIView *host,UIView *plate,CA
     }
     BOOL matched=NO;
     if(!backing)homeMissing282++;
-    else if(!good)homeOpaque282++;
+    else if(!lite&&!good)homeOpaque282++;
     // Keep direct paint as the only proof during the animated pop. The
     // reference path has an additional ownership and foreground check.
-    if(good||(ticket.landing&&ticket.source282&&backing)){
+    if(!lite&&(good||(ticket.landing&&ticket.source282&&backing))){
         CGRect actual=CGRectZero,model=CGRectZero;
         BOOL atRest=plusPresentation515(host,&actual,&model)&&plusRectNear515(actual,model);
         BOOL icon=atRest&&plusIconReady515(host);
@@ -103,18 +133,23 @@ static BOOL homeProof280(WCGCompactPlus635 *record,UIView *host,UIView *plate,CA
             if(matched)homeMatch282++;
         }
     }
-    same=same&&record.returnMatched282==matched;
+    same=same&&record.returnMatched282==matched&&record.returnLite283==lite;
     *painted=good||matched;
     good=*painted&&*aligned;
     CFTimeInterval now=CACurrentMediaTime();
     int step=wcdProof280(good,same,pass!=record.returnPass280,now-record.returnAt280);
-    if(step==WCDReady280){homeConfirmed280++;if(matched)homeTake282++;return YES;}
+    if(step==WCDReady280){
+        homeConfirmed280++;
+        if(matched)homeTake282++;
+        if(lite)homeStable283++;
+        return YES;
+    }
     if(step==WCDPrime280||step==WCDReset280){
         if(step==WCDReset280&&record.returnBacking280)homeLost280++;
         if(step==WCDPrime280)homePrimed280++;
         record.returnOwner280=owner;record.returnPlate280=plate;
         record.returnBacking280=good?backing:nil;
-        record.returnMatched282=matched;
+        record.returnMatched282=matched;record.returnLite283=lite;
         record.returnPass280=pass;record.returnAt280=now;
     }
     return NO;

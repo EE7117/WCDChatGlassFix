@@ -15,7 +15,7 @@ profile=read('WCDProfileGlyph273.inc')
 bridge=read('WCDProfileVisibility279.inc')
 queue=read('WCDProfileRefresh274.inc')
 flow=read('.github/workflows/build.yml')
-for marker in ('WCDGlass117 0.5.282 diagnostic','home280 primed=', 'profileGlyph280 early='):
+for marker in ('WCDGlass117 0.5.283 diagnostic','home280 primed=', 'profileGlyph280 early='):
     assert marker in src and marker in flow
 for token in ('record.returnOwner280==owner','record.returnPlate280==plate',
               'record.returnBacking280==backing','pass!=record.returnPass280','backing.presentationLayer',

@@ -2,7 +2,7 @@
 // register or release update observers from layout / transaction callbacks.
 static void profileStop275(WCDGlobalGlassBar544 *state){
     profileRelease279(state);
-    state.glyphSettledAt279=0;
+    state.glyphSettledAt279=0;state.glyphDeferred283=0;
     state.glyphOwner275=nil;state.glyphUntil275=0;
     state.glyphFirst276=nil;state.glyphSecond276=nil;
 }
@@ -12,12 +12,21 @@ static void profileQueue274(UIViewController *page,UINavigationBar *bar,UIView *
     WCDGlobalGlassBar544 *state=objc_getAssociatedObject(bar,&GlobalNavBarStateKey544);
     if(!state||state.glyphBusy276||state.transitioning||state.nav.topViewController!=page||
        !profileReady274(state,page)||NSProcessInfo.processInfo.lowPowerModeEnabled||
-       NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious)return;
+       NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateCritical)return;
     NSArray<UIBarButtonItem *> *items=bar.topItem.rightBarButtonItems;
     if(items.count!=2||(host&&host!=items.firstObject.customView&&host!=items.lastObject.customView))return;
     // A late item can finish its layout outside the parent bar pass.
     if(host&&!visualBarLayout518&&!state.priming666)profileBoundary280(state,page);
+    BOOL light=NSProcessInfo.processInfo.thermalState==NSProcessInfoThermalStateSerious;
+    if(light){
+        // Never queue the full animation/key inspection at this temperature.
+        // Watch actual bar / row refreshes and at most two merged turn ends
+        // for a renewed pair. A synchronous host check needs no extra work.
+        if(!host&&!visualBarLayout518&&!state.priming666)profileBoundary280(state,page);
+        if(state.glyphDeferred283>=2||!profileRenewal276(state,page.navigationItem))return;
+    }
     if(state.glyphPending274==bar.topItem){glyphMerged276++;return;}
+    if(light){state.glyphDeferred283++;profileQueued283++;}
     __weak WCDGlobalGlassBar544 *weakState=state;
     __weak UIViewController *weakPage=page;
     __weak UINavigationItem *owner=bar.topItem;
@@ -34,9 +43,14 @@ static void profileQueue274(UIViewController *page,UINavigationBar *bar,UIView *
         if(!current||!window||live.bar.window!=window||live.bar.topItem!=item||current.navigationItem!=item||
            live.nav.topViewController!=current||live.transitioning||visualBarLayout518||visualFinishing||
            live.glyphBusy276||live.priming666||live.reconciling596||!On176(G_master)||
-           NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious||
+           NSProcessInfo.processInfo.lowPowerModeEnabled||
+           NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateCritical||
            live.nav.transitionCoordinator.isAnimated||current.transitionCoordinator.isAnimated){
             glyphStale276++;return;
+        }
+        if(light||NSProcessInfo.processInfo.thermalState==NSProcessInfoThermalStateSerious){
+            profileBoundary280(live,current);
+            return;
         }
         @try{profileArtwork281(live,current);}@catch(__unused NSException *e){}
         live.glyphBusy276=YES;
@@ -55,7 +69,7 @@ static void profileWatch275(WCDGlobalGlassBar544 *state,UIViewController *page){
     if(!NSThread.isMainThread||state.transitioning||state.nav.topViewController!=page||
        !profilePage525(page)||!state.bar.window||state.bar.topItem!=page.navigationItem||
        !profileReady274(state,page)||NSProcessInfo.processInfo.lowPowerModeEnabled||
-       NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious)return;
+       NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateCritical)return;
     UINavigationItem *item=page.navigationItem;
     NSArray<UIBarButtonItem *> *pair=item.rightBarButtonItems;
     if(pair.count!=2||pair.firstObject==pair.lastObject)return;
@@ -73,6 +87,7 @@ static void profileWatch275(WCDGlobalGlassBar544 *state,UIViewController *page){
     }
     // A repair can be initiated outside bar layout. Catch the confirmed
     // pair before this transaction commits, then retain the normal audit.
-    if(!visualBarLayout518)profileBoundary280(state,page);
+    if(!visualBarLayout518&&NSProcessInfo.processInfo.thermalState<NSProcessInfoThermalStateSerious)
+        profileBoundary280(state,page);
     profileQueue274(page,state.bar,nil);
 }
