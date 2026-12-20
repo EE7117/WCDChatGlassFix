@@ -6,6 +6,7 @@ static NSString *const wsGeometryChanged291=@"WCDGlass117.Snow.Geometry";
 @interface WCDSnowSurface291 ()
 @property(nonatomic) CGRect candidate;
 @property(nonatomic) BOOL interior;
+@property(nonatomic) int role;
 @property(nonatomic,weak) UIView *viewport;
 @end
 
@@ -164,15 +165,90 @@ static void wsBarSide292(NSArray<UIBarButtonItem *> *buttons,UIView *root,UINavi
         if(v.bounds.size.height>=28&&[v isDescendantOfView:bar])wsInclude292(items,v,root,0);
     }
 }
+// Locate the clipped text capsule and the two round controls without
+// assuming SwiftUI host names, or looking inside a text editor.
+static void wsInput293(UIView *v,UIView *bar,UIView *root,NSMutableArray *items,int depth,int *budget){
+    if(depth>17||*budget<=0)return;
+    --*budget;
+    if(v.hidden||v.alpha<.02||[v isKindOfClass:UIScrollView.class]||
+       [v isKindOfClass:UIImageView.class]||[v isKindOfClass:UILabel.class])return;
+    BOOL button=[v isKindOfClass:UIControl.class];
+    CGFloat radius=v.layer.cornerRadius;
+    if(v!=bar&&(button||(v.clipsToBounds&&radius>=10))){
+        CGRect f=[v convertRect:v.bounds toView:bar];
+        int role=wsComposer293(f.origin.x-CGRectGetMinX(bar.bounds),f.origin.y-CGRectGetMinY(bar.bounds),
+                               f.size.width,f.size.height,radius,bar.bounds.size.width,
+                               bar.bounds.size.height,button,v.clipsToBounds);
+        if(role){
+            NSUInteger count=items.count;
+            wsInclude292(items,v,root,role==WS293_INPUT?radius:0);
+            if(items.count>count)((WCDSnowSurface291 *)items.lastObject).role=role;
+            return;
+        }
+    }
+    if(button&&v!=bar)return;
+    for(UIView *child in v.subviews){
+        if(*budget<=0)break;
+        wsInput293(child,bar,root,items,depth+1,budget);
+    }
+}
+
+// The shortcut strip is a sibling of the bar. Only individual material
+// backings are solid. Air in the gutters must still reach the input row.
+static void wsTools293(UIView *v,UIView *root,NSMutableArray *items,int depth,int *budget,BOOL inCell){
+    if(depth>6||*budget<=0)return;
+    --*budget;
+    if(v.hidden||v.alpha<.02||[v isKindOfClass:UILabel.class]||[v isKindOfClass:UIImageView.class])return;
+    if([v isKindOfClass:UICollectionViewCell.class])inCell=YES;
+    if(inCell&&[v isKindOfClass:UIVisualEffectView.class]){
+        CGSize z=v.bounds.size;
+        if(((UIVisualEffectView *)v).effect&&z.height>=24&&z.height<=76&&z.width>=z.height*.85){
+            NSUInteger count=items.count;
+            wsInclude292(items,v,root,v.layer.cornerRadius);
+            if(items.count>count)((WCDSnowSurface291 *)items.lastObject).role=WS293_TOOL;
+        }
+        return;
+    }
+    if([v isKindOfClass:UIScrollView.class]&&![v isKindOfClass:UICollectionView.class])return;
+    for(UIView *child in v.subviews){
+        if(*budget<=0)break;
+        wsTools293(child,root,items,depth+1,budget,inCell);
+    }
+}
+
+static void wsChat293(UIViewController *page,UIView *root,NSMutableArray *items){
+    if(!isChat(page)||page.viewIfLoaded.window!=root.window)return;
+    UIView *bar=chatInputBar293(page);
+    if(!bar||bar.hidden||bar.alpha<.02)return;
+    int controls=80,tools=80;
+    wsInput293(bar,bar,root,items,0,&controls);
+    for(UIView *sibling in bar.superview.subviews){
+        if(tools<=0)break;
+        if(sibling!=bar&&sibling.bounds.size.height<=100)wsTools293(sibling,root,items,0,&tools,NO);
+    }
+}
+
 // Limited fallback for other real UIKit glass already on the page. Reuse
 // the project's public effect-class check with exactly one node per probe.
-// List surfaces use the material registry above the cells, not cell traversal.
-static void wsOtherGlass292(UIView *v,UIView *root,NSMutableArray *items,int depth,int *remaining){
+// Registered list glass takes priority. A separate bounded pass can also
+// find public glass in already attached cells. Never force a list layout.
+static void wsOtherGlass292(UIView *v,UIView *root,NSMutableArray *items,int depth,int *remaining,int *cells){
     if(*remaining<=0||items.count>=WSN_SURFACES-2)return;
     --*remaining;
-    if(v.hidden||v.alpha<.02||depth>12||[v isKindOfClass:UIScrollView.class]||
+    if(v.hidden||v.alpha<.02||depth>12||
        [v isKindOfClass:UITabBar.class]||[v isKindOfClass:UILabel.class]||
        [v isKindOfClass:UIImageView.class])return;
+    if([v isKindOfClass:UIScrollView.class]){
+        if(!cells||(![v isKindOfClass:UICollectionView.class]&&![v isKindOfClass:UITableView.class]))return;
+        int scanned=0;
+        for(UIView *cell in v.subviews){
+            if(++scanned>40||*cells<=0)break;
+            if((![cell isKindOfClass:UICollectionViewCell.class]&&![cell isKindOfClass:UITableViewCell.class])||
+                !CGRectIntersectsRect(cell.frame,v.bounds))continue;
+            wsOtherGlass292(cell,root,items,7,cells,NULL);
+        }
+        return;
+    }
     if([v isKindOfClass:UIVisualEffectView.class]){
         for(WCDSnowSurface291 *item in items)
             if(!item.interior&&item.anchor==v)return;
@@ -184,7 +260,7 @@ static void wsOtherGlass292(UIView *v,UIView *root,NSMutableArray *items,int dep
     }
     for(UIView *child in v.subviews.reverseObjectEnumerator){
         if(*remaining<=0)break;
-        wsOtherGlass292(child,root,items,depth+1,remaining);
+        wsOtherGlass292(child,root,items,depth+1,remaining,cells);
     }
 }
 static NSArray<WCDSnowSurface291 *> *wsGlass292(UIView *root,NSArray<WCDSnowSurface291 *> *base){
@@ -197,6 +273,7 @@ static NSArray<WCDSnowSurface291 *> *wsGlass292(UIView *root,NSArray<WCDSnowSurf
     }
     NSUInteger bottom=items.count;
     UINavigationController *nav=[wsNavigation292 objectForKey:root.window];
+    wsChat293(nav.topViewController,root,items);
     UINavigationBar *bar=nav.isViewLoaded?nav.navigationBar:nil;
     if(bar.window==root.window&&!bar.hidden&&sides176()){
         wsBarSide292(bar.topItem.leftBarButtonItems,root,bar,items);
@@ -222,39 +299,72 @@ static NSArray<WCDSnowSurface291 *> *wsGlass292(UIView *root,NSArray<WCDSnowSurf
             wsInclude292(items,button,root,[wsButtons292 objectForKey:button].doubleValue);
     }
     budget=96;
-    wsOtherGlass292(root,root,items,0,&budget);
+    int cells=84;
+    wsOtherGlass292(root,root,items,0,&budget,&cells);
     if(bottom)[items removeObjectsInRange:NSMakeRange(0,bottom)];
     return items;
 }
 
-// Ordinary scrolls use the current model rect. For a moving bottom bar read
-// its presentation rect from the same tree as the overlay, never per ancestor.
-static CGRect wsReadRect291(WCDSnowSurface291 *item,UIView *overlay,CGFloat *radius,CGFloat *opacity,CGRect *clip){
+// During one synchronous layout sample, adjacent controls share most of
+// their ancestor chain. Cache visibility products only for that call. Keys
+// are never dereferenced and cannot survive a frame or a window switch.
+typedef struct { const void *key; CGFloat opacity; } WSVisibility293;
+static CGFloat wsVisibility293(UIView *v,UIView *root,WSVisibility293 *cache){
+    WSVisibility293 path[36];
+    int count=0;
+    CGFloat opacity=1;
+    for(;v&&v!=root;v=v.superview){
+        const void *key=(__bridge const void *)v;
+        WSVisibility293 cached=cache[((uintptr_t)key>>5)&63];
+        if(cached.key==key){opacity*=cached.opacity;break;}
+        CGFloat value=v.alpha;
+        if(v.hidden||value<.01)return 0;
+        if(count<36)path[count++]=(WSVisibility293){key,value};
+        else opacity*=value;
+    }
+    if(!v)return 0;
+    while(count){
+        WSVisibility293 entry=path[--count];
+        opacity*=entry.opacity;
+        entry.opacity=opacity;
+        cache[((uintptr_t)entry.key>>5)&63]=entry;
+    }
+    return opacity;
+}
+
+// Ordinary scrolls use model geometry. During navigation and keyboard
+// motion read the source, viewport and overlay in the SAME presentation tree.
+static CGRect wsReadRect291(WCDSnowSurface291 *item,UIView *overlay,CALayer *canvas,
+                             WSVisibility293 *cache,BOOL moving,CGFloat *radius,CGFloat *opacity,CGRect *clip){
     UIView *v=item.anchor,*root=overlay.superview;
     if(!v||!root||v.window!=overlay.window||v.hidden||v.alpha<.01)return CGRectNull;
-    CGRect local=CGRectIsNull(item.rect)?v.bounds:item.rect;
-    *clip=overlay.bounds; *opacity=v.alpha;
-    CGRect frame;
+    CALayer *src=canvas&&(moving||!item.interior)?v.layer.presentationLayer:nil;
+    CGRect local=CGRectIsNull(item.rect)?(src?src.bounds:v.bounds):item.rect;
+    *clip=overlay.bounds; *opacity=src?src.opacity:v.alpha;
+    CGRect frame=src?[src convertRect:local toLayer:canvas]:[v convertRect:local toView:overlay];
     if(item.interior){
-        frame=[v convertRect:local toView:overlay];
         if(!wsRim292(frame.origin.x,frame.origin.y,frame.size.width,frame.size.height,
                      overlay.bounds.size.width,overlay.bounds.size.height))return CGRectNull;
         UIView *a=item.viewport;
-        if(a)*clip=CGRectIntersection(*clip,[a convertRect:a.bounds toView:overlay]);
-    }else{
-        CALayer *dst=overlay.layer.presentationLayer,*src=v.layer.presentationLayer;
-        if(src&&dst){
-            if(CGRectIsNull(item.rect))local=src.bounds;
-            frame=[src convertRect:local toLayer:dst];
-            *opacity=src.opacity;
-        }else frame=[v convertRect:local toView:overlay];
+        if(a){
+            CALayer *port=src?a.layer.presentationLayer:nil;
+            CGRect bounds=port?[port convertRect:port.bounds toLayer:canvas]:[a convertRect:a.bounds toView:overlay];
+            *clip=CGRectIntersection(*clip,bounds);
+        }
     }
-    for(UIView *a=v.superview;a&&a!=root;a=a.superview){
+    UIView *a=v.superview;
+    if(item.interior){
+        *opacity*=wsVisibility293(a,root,cache);
+    }else for(;a&&a!=root;a=a.superview){
         if(a.hidden||a.alpha<.01)return CGRectNull;
         *opacity*=a.alpha;
-        if(!item.interior&&a.clipsToBounds)*clip=CGRectIntersection(*clip,[a convertRect:a.bounds toView:overlay]);
+        if(a.clipsToBounds){
+            CALayer *port=src?a.layer.presentationLayer:nil;
+            CGRect bounds=port?[port convertRect:port.bounds toLayer:canvas]:[a convertRect:a.bounds toView:overlay];
+            *clip=CGRectIntersection(*clip,bounds);
+        }
     }
-    if(!CGRectIntersectsRect(frame,*clip)||frame.size.width<3||frame.size.height<3||
+    if((!item.interior&&a!=root)||*opacity<.02||!CGRectIntersectsRect(frame,*clip)||frame.size.width<3||frame.size.height<3||
        CGRectGetMinY(*clip)>CGRectGetMinY(frame)+.5)return CGRectNull;
     *clip=CGRectIntersection(overlay.bounds,CGRectInset(*clip,0,-21));
     CGFloat half=MIN(frame.size.width,frame.size.height)/2;

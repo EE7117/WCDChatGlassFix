@@ -56,4 +56,17 @@ static inline bool wsRim292(double x,double y,double width,double height,double 
 static inline bool wsSameRim292(double x,double y,double width,double otherX,double otherY,double otherWidth){
     return fabs(y-otherY)<3.5&&fmin(x+width,otherX+otherWidth)-fmax(x,otherX)>=.85*fmin(width,otherWidth);
 }
+// Only inside the verified chat input bar. The host can span the whole
+// screen, with a zero-bounds non-clipping group above the actual controls.
+enum { WS293_NONE, WS293_INPUT, WS293_SIDE, WS293_TOOL };
+static inline int wsComposer293(double x,double y,double w,double h,double radius,
+                                double barWidth,double barHeight,bool button,bool clipped){
+    if(!(barWidth>0&&barHeight>0&&x>=-2&&x+w<=barWidth+2&&y>=-2&&
+         y+h<=barHeight+2&&h>=27&&w>=27))return WS293_NONE;
+    if(clipped&&radius>=10&&w>=barWidth*.37&&w>=1.18*h&&
+       w<=barWidth+1&&fabs(x+w*.5-barWidth*.5)<barWidth*.18)return WS293_INPUT;
+    if(button&&h<=76&&fabs(w-h)<.16*h&&barHeight-y-h<=10&&
+       (x<=.35*w||barWidth-x-w<=.35*w))return WS293_SIDE;
+    return WS293_NONE;
+}
 #endif

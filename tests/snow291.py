@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 with TemporaryDirectory() as td:
-    for name in ("snow291", "snow292"):
+    for name in ("snow291", "snow292", "snow293"):
         exe = Path(td) / name
         subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
                         str(root/"tests"/(name+".c")), "-lm", "-o", str(exe)], check=True)
@@ -47,4 +47,12 @@ assert "wsPredict292(" in renderer and "CAKeyframeAnimation" in renderer
 assert "!_transit&&now>=_nextDiscovery" in renderer and "if(_transit&&dt<1./30" in renderer
 assert "transitionCoordinator.isAnimated" in manager and "snow292 extra=" in manager
 assert "snow292.c" in read(".github/workflows/build.yml")
+assert "wsDust(" not in renderer+manager+layout
+assert "if(!s->visible||!s->loaded)continue" in renderer
+assert "wsClear293(" in renderer and "[v clearSnow]" in manager
+assert "wsChat293(nav.topViewController" in layout and "wsTools293(" in layout
+assert "wsComposer293(" in layout and "chatInputBar293(page)" in layout
+assert "snow.page" not in renderer and "trackingOnly:YES" in renderer
+assert "UIKeyboardWillChangeFrameNotification" in manager
+assert "snow293 hits=" in manager and "snow293.c" in read(".github/workflows/build.yml")
 print("PASS snow release wiring, public layout, motion, lifecycle and settings checks")

@@ -10,16 +10,8 @@ static void wsDebug291(NSInteger row){
             WSSurface *s=&w->surfaces[k];
             if(s->visible)wsDust(w,s,8);
         }
-        if(row==6){
-            for(int j=WSN_FLAKES;j<WSN_COUNT;j++)w->particles[j].active=false;
-            for(int k=0;k<WSN_SURFACES;k++){
-                WSSurface *s=&w->surfaces[k];
-                memset(s->height,0,sizeof(s->height)); memset(s->speed,0,sizeof(s->speed));
-                memset(s->pending,0,sizeof(s->pending));s->dirty=true;
-            }
-            w->landed=w->escaped=0;
-        }
-        if(row==8){wsInit(w,291,wsOptions291);wsSim291=3;}
+        if(row==6||row==8)[v clearSnow];
+        if(row==8){wsInit(w,291,wsOptions291);v->_resetFlights=YES;wsSim291=3;}
     }
 }
 #endif

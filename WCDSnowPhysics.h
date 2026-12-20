@@ -21,7 +21,7 @@ static inline WSConfig wsDefaults(void) {
 }
 typedef struct {
     double x,y, previousX,previousY, vx,vy, ax,ay, size,opacity, rotation,spin;
-    double drift,phase, age,lifetime, depth,mass;
+    double drift,phase, age,lifetime, depth,mass,flight;
     int type,source;
     bool active;
 } WSParticle;
@@ -30,7 +30,7 @@ typedef struct {
     double x,y,width,radius,dx,limit,visibleMin,visibleMax;
     double base[WSN_BINS],height[WSN_BINS],speed[WSN_BINS+1];
     double pending[2],edgeSpeed[2],delay[2];
-    bool visible,dirty,sleeping,interior;
+    bool visible,dirty,sleeping,interior,loaded;
 } WSSurface;
 typedef struct {
     WSConfig config;
@@ -41,6 +41,7 @@ typedef struct {
     WSSurface surfaces[WSN_SURFACES];
     // Scratch arrays shared across the independently stepped surfaces.
     double flux[WSN_BINS+1],tmp[WSN_BINS];
+    unsigned long hits;
     double landed,escaped; // external input and particles that left the scene
 } WSWorld;
 
@@ -125,7 +126,7 @@ static inline void wsMove292(WSParticle *p,double speed,double tilt,double time,
     }
     p->vx+=p->ax*dt; p->vy+=p->ay*dt;
     p->x+=p->vx*dt; p->y+=p->vy*dt;
-    p->rotation+=p->spin*dt; p->age+=dt;
+    p->rotation+=p->spin*dt; p->age+=dt; p->flight+=WSN_DT;
 }
 static inline double wsAlpha(const WSParticle *p){
     double t=p->type==WSN_CHIP?(p->lifetime-p->age)/(.45*p->lifetime):p->age/.52;
@@ -185,9 +186,11 @@ static inline void wsGeometry(WSWorld *w,WSSurface *s,double x,double y,double w
     }
     s->radius=radius; s->limit=limit;
     for(int i=0;i<s->n;i++)s->base[i]=wsArc(width,radius,(i+.5)*s->dx);
-    wsCap(s); s->dirty=true; s->sleeping=false;
+    wsCap(s); s->dirty=s->loaded; s->sleeping=false;
 }
 static inline void wsDeposit(WSWorld *w,WSSurface *s,double x,double area,double radius){
+    if(!s->n||!(area>0))return;
+    s->loaded=true;
     double center=wsClamp((x-s->x)/s->dx-.5,0,s->n-1);
     double spread=wsClamp(radius,2,8)/s->dx;
     int a=(int)fmax(0,floor(center-spread)), b=(int)fmin(s->n-1,ceil(center+spread));
@@ -220,7 +223,8 @@ static inline void wsDeposit(WSWorld *w,WSSurface *s,double x,double area,double
     wsCap(s); s->dirty=true; s->sleeping=false;
 }
 static inline void wsDust(WSWorld *w,WSSurface *s,double amount){
-    // Thin broken mantle, fading on the shoulders. Seed only on first binding.
+    // Explicit DEBUG fill and physics fixtures only. Never seed a new rim.
+    s->loaded=true;
     double a=wsRandom(w)*6.28,b=wsRandom(w)*6.28;
     for(int j=0;j<s->n;j++){
         double x=(j+.5)*s->dx;
@@ -264,10 +268,38 @@ static inline double wsImpact(const WSSurface *s,const WSParticle *p){
     }
     return 2;
 }
-static inline bool wsLand(WSWorld *w,WSParticle *p){
+// Rebuild a conservative vertical index once per fixed step. Rounded ends,
+// the whole snow height range and every crossed band are included. The exact
+// segment sweep still decides the first collision (including overlapping rims).
+enum { WS293_BANDS=32 };
+_Static_assert(WSN_SURFACES<=32,"rim mask capacity");
+typedef struct { double scale; uint32_t bands[WS293_BANDS]; } WSIndex293;
+static inline int wsBand293(double y,double scale){
+    return (int)wsClamp(y*scale,0,WS293_BANDS-1);
+}
+static inline void wsIndex293(WSIndex293 *index,const WSWorld *w){
+    index->scale=WS293_BANDS/fmax(w->height,1);
+    memset(index->bands,0,sizeof(index->bands));
+    for(int k=0;k<WSN_SURFACES;k++){
+        const WSSurface *s=w->surfaces+k;
+        if(!s->visible||!s->n)continue;
+        int end=wsBand293(s->y+s->radius,index->scale);
+        for(int b=wsBand293(s->y-s->limit,index->scale);b<=end;b++)index->bands[b]|=1u<<k;
+    }
+}
+static inline uint32_t wsCandidates293(const WSIndex293 *index,const WSParticle *p){
+    int a=wsBand293(p->previousY+.41*p->size,index->scale);
+    int b=wsBand293(p->y+.41*p->size,index->scale);
+    uint32_t mask=index->bands[a];
+    for(int i=a+1;i<=b;i++)mask|=index->bands[i];
+    return mask;
+}
+static inline bool wsContact293(WSWorld *w,WSParticle *p,bool collect,uint32_t mask){
     if(!p->active||!w->config.accumulate)return false;
     double best=2; int hit=-1;
-    for(int k=0;k<WSN_SURFACES;k++){
+    while(mask){
+        int k=__builtin_ctz(mask);
+        mask&=mask-1;
         const WSSurface *s=&w->surfaces[k];
         if(!s->visible||k==p->source||p->y+.41*p->size<s->y-s->limit||
            p->previousY>s->y+s->radius)continue;
@@ -275,18 +307,33 @@ static inline bool wsLand(WSWorld *w,WSParticle *p){
         if(t<best){best=t;hit=k;}
     }
     if(hit<0)return false;
+    // A fresh flake can start almost touching glass, or still be fading
+    // in below a previous ledge. Recycle on crossing without painting snow
+    // that the user never saw fall. Real shed mass always remains physical.
+    p->active=false;
+    if(!collect)return true;
+    w->hits++;
     wsDeposit(w,&w->surfaces[hit],p->previousX+(p->x-p->previousX)*best,
               p->mass,2.6+.69*p->size);
     if(p->type!=WSN_CHIP)w->landed+=p->mass;
-    p->active=false;
     return true;
+}
+static inline bool wsLand(WSWorld *w,WSParticle *p){
+    return wsContact293(w,p,true,UINT32_MAX>>(32-WSN_SURFACES));
+}
+
+static inline void wsClear293(WSWorld *w){
+    for(int i=WSN_FLAKES;i<WSN_COUNT;i++)w->particles[i].active=false;
+    memset(w->surfaces,0,sizeof(w->surfaces));
+    w->landed=w->escaped=0;
+    w->hits=0;
 }
 
 // Velocity at each face is persistent. Compute all donor-limited fluxes from
 // old heights before changing ANY bin. Two outward faces cannot overdraw it.
 static inline void wsFlow(WSWorld *w,WSSurface *s){
     double tilt=w->tilt, force=fabs(tilt);
-    if(!s->visible||!s->n||(s->sleeping&&force==0))return;
+    if(!s->visible||!s->loaded||!s->n||(s->sleeping&&force==0))return;
     double *f=w->flux;
     double maxChange=0, maxSpeed=0;
     double drift=tilt*(80+143*force);
@@ -366,7 +413,7 @@ static inline void wsShake(WSWorld *w,double intensity){
     w->shakeCooldown=.48;
     for(int i=0;i<WSN_SURFACES;i++){
         WSSurface *s=&w->surfaces[i];
-        if(!s->visible)continue;
+        if(!s->visible||!s->loaded)continue;
         for(int j=0;j<s->n;j++){
             double part=s->height[j]*wsClamp(intensity,.05,1)*wsRange(w,.08,.33);
             s->height[j]-=part;
@@ -377,11 +424,13 @@ static inline void wsShake(WSWorld *w,double intensity){
 }
 static inline void wsShed(WSWorld *w,int k,int side){
     WSSurface *s=&w->surfaces[k];
-    if(!s->visible||s->pending[side]<=0)return;
+    // Keep sub-grain residue in the mass ledger until enough joins it.
+    // Never promote floating point tails to visible one-point sprites.
+    if(!s->visible||s->pending[side]<.16)return;
     s->delay[side]-=WSN_DT;
     if(s->delay[side]>0)return;
     double pile=s->pending[side];
-    // Collect tiny trickles. Flush the last remnant once at rest.
+    // Combine small trickles, with a shorter wait at rest.
     if(pile<1 && !s->sleeping && s->delay[side]>-.25)return;
     int index=0;
     for(int i=0;i<WSN_DEBRIS;i++){
@@ -410,16 +459,21 @@ static inline void wsStep(WSWorld *w,double gravity){
     w->filtered+=(g-w->filtered)*(1-exp(-WSN_DT/.115));
     w->tilt=copysign(wsClamp((fabs(w->filtered)-.04)*w->config.sensitivity,0,1),w->filtered);
     if(w->config.accumulate)for(int k=0;k<WSN_SURFACES;k++){
-        if(!w->surfaces[k].visible)continue;
+        if(!w->surfaces[k].visible||!w->surfaces[k].loaded)continue;
         wsFlow(w,&w->surfaces[k]); wsShed(w,k,0); wsShed(w,k,1);
     }
+    WSIndex293 index;
+    if(w->config.accumulate)wsIndex293(&index,w);
     double breeze=wsBreeze292(w->time);
     for(int i=0;i<WSN_COUNT;i++){
         WSParticle *p=&w->particles[i];
         if(!p->active)continue;
         bool chip=i>=WSN_FLAKES;
         wsMove292(p,w->config.speed,w->tilt,w->time,breeze);
-        if(!wsLand(w,p)){
+        // Longer than the five-step catch-up ceiling, even at 3x speed.
+        bool collect=chip||(p->flight>=.15 && p->age>=.24 && p->previousY>=0);
+        uint32_t mask=w->config.accumulate?wsCandidates293(&index,p):0;
+        if(!mask||!wsContact293(w,p,collect,mask)){
             if(!chip && (p->x< -p->size||p->x>w->width+p->size))
                 p->x=p->x<0?w->width+p->size:-p->size;
             if(p->y>w->height+p->size||(chip&&p->age>=p->lifetime)){

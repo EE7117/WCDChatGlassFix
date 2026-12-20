@@ -68,7 +68,7 @@ static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
     WSWorld *_world;
     __weak UIWindow *_baseWindow;
     NSArray<WCDSnowSurface291 *> *_items;
-    double _nextDiscovery,_nextBase,_deferred;
+    double _nextDiscovery,_nextBase,_deferred,_keyboardUntil;
     BOOL _resetFlights,_transit;
     unsigned long _plans,_checks,_flying,_pauses;
     double _nextPaint;
@@ -78,7 +78,8 @@ static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
     NSArray<UIImage *> *_atlas;
     WSFlight292 _flights[WSN_FLAKES];
     WCDSnowSurface291 *_faces[WSN_SURFACES];
-    CALayer *_rims;
+    CGRect _clip[WSN_SURFACES];
+    CGFloat _alpha[WSN_SURFACES];
     CGSize _lastSize;
     BOOL _manual;
     unsigned _batch;
@@ -93,6 +94,8 @@ static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
 }
 - (void)render:(double)now elapsed:(double)dt gravity:(double)x shake:(double)shake;
 - (void)transition:(BOOL)busy;
+- (void)clearSnow;
+- (int)roleAt:(int)index;
 @end
 
 #if DEBUG
@@ -115,10 +118,6 @@ static BOOL wsBoundaries291;
         // Keep the sprites above the tab bar even when the latter is reinserted
         // later. The native glass then never resamples the animated flakes.
         self.layer.zPosition=1;
-        _rims=[CALayer layer];
-        _rims.anchorPoint=CGPointZero;
-        _rims.allowsGroupOpacity=NO;
-        [self.layer addSublayer:_rims];
 #if DEBUG
         _samples=[CAShapeLayer layer]; _samples.fillColor=UIColor.systemTealColor.CGColor;
         _meter=[CATextLayer layer]; _meter.fontSize=13; _meter.foregroundColor=UIColor.systemTealColor.CGColor;
@@ -139,7 +138,6 @@ static BOOL wsBoundaries291;
     [super layoutSubviews];
     if(!CGSizeEqualToSize(self.bounds.size,_lastSize)){
         _lastSize=self.bounds.size;
-        _rims.frame=self.bounds;
         _nextBase=_nextDiscovery=0;_resetFlights=YES;
     }
 }
@@ -166,12 +164,12 @@ static BOOL wsBoundaries291;
     cap.lineJoin=kCALineJoinRound;
     [self tint:cap];
     [box addSublayer:cap];
-    [(_faces[k].interior?_rims:self.layer) addSublayer:box];
+    [self.layer insertSublayer:box atIndex:0];
 }
 - (void)bind:(WCDSnowSurface291 *)face slot:(int)k {
     WCDSnowSurface291 *old=_faces[k];
     if(!old&&!face)return;
-    if(!face||old.anchor!=face.anchor||old.interior!=face.interior||!CGRectEqualToRect(old.rect,face.rect)){
+    if(!face||old.anchor!=face.anchor||old.role!=face.role||old.interior!=face.interior||!CGRectEqualToRect(old.rect,face.rect)){
         // This slot can be reassigned while debris from its previous owner
         // is still airborne. Those particles may land on the replacement.
         if(old){
@@ -180,8 +178,6 @@ static BOOL wsBoundaries291;
             memset(&_world->surfaces[k],0,sizeof(WSSurface));
             if(_snowClip[k]){
                 _snowClip[k].hidden=YES; _snow[k].path=nil;
-                if(face&&old.interior!=face.interior)
-                    [(face.interior?_rims:self.layer) addSublayer:_snowClip[k]];
             }
         }
     }
@@ -232,50 +228,79 @@ static BOOL wsBoundaries291;
     _transit=busy;
     if(busy)_pauses++;
     else _nextDiscovery=_nextBase=_nextPaint=0;
-    CABasicAnimation *fade=[CABasicAnimation animationWithKeyPath:@"opacity"];
-    fade.fromValue=@(_rims.presentationLayer?_rims.presentationLayer.opacity:_rims.opacity);
-    fade.toValue=@(busy?0:1); fade.duration=busy?.085:.16;
-    _rims.opacity=busy?0:1;
-    [_rims addAnimation:fade forKey:@"snow.page"];
+    // Keep real snow attached through push, pop and interactive cancellation.
+    // No group fade, no animation on the original controls.
 }
-- (void)updateSurfaces:(double)now {
+- (int)roleAt:(int)index { return _faces[index].role; }
+- (void)clearSnow {
+    wsClear293(_world);
+    for(int k=0;k<WSN_SURFACES;k++)if(_snowClip[k]){
+        _snowClip[k].hidden=YES; _snow[k].path=nil;
+    }
+    for(int i=WSN_FLAKES;i<WSN_COUNT;i++)if(_sprites[i])_sprites[i].hidden=YES;
+    _nextDiscovery=_nextPaint=0;
+}
+- (void)updateSurfaces:(double)now trackingOnly:(BOOL)tracking {
     WSWorld *w=_world;
-    if(w->config.accumulate&&!_transit&&now>=_nextDiscovery)[self discover:now];
-    CGRect keyboard=w->config.accumulate&&!_transit?
-        self.superview.keyboardLayoutGuide.layoutFrame:CGRectZero;
+    if(!w->config.accumulate)return;
+    if(!_transit&&now>=_nextDiscovery)[self discover:now];
+    BOOL movingKeyboard=now<_keyboardUntil;
+    CGRect keyboard=!_transit&&!movingKeyboard?self.superview.keyboardLayoutGuide.layoutFrame:CGRectZero;
     BOOL raised=keyboard.size.height>self.superview.safeAreaInsets.bottom+1;
+    WSVisibility293 cache[64]={0};
+    CALayer *canvas=(_transit||movingKeyboard||_faces[0]||_faces[1])?self.layer.presentationLayer:nil;
     for(int k=0;k<WSN_SURFACES;k++){
         WSSurface *s=&w->surfaces[k];
+        if(tracking&&!s->loaded)continue;
         s->visible=false;
         WCDSnowSurface291 *face=_faces[k];
-        if(!face||(_transit&&face.interior))continue;
+        if(!face)continue;
         CGFloat radius=0,alpha=0;
         CGRect clip=CGRectZero;
-        CGRect f=w->config.accumulate?wsReadRect291(face,self,&radius,&alpha,&clip):CGRectNull;
+        BOOL moving=_transit||(movingKeyboard&&face.role);
+        CGRect f=wsReadRect291(face,self,canvas,cache,moving,&radius,&alpha,&clip);
         if(CGRectIsNull(f)||(raised&&CGRectContainsPoint(keyboard,CGPointMake(CGRectGetMidX(f),CGRectGetMinY(f))))){
             _snowClip[k].hidden=YES; continue;
         }
-        BOOL initial=s->n==0;
         s->interior=face.interior;
         // Subpixel noise from scrolling is translation, not a new contour.
         if(fabs(f.size.width-s->width)<.25)f.size.width=s->width;
         if(fabs(radius-s->radius)<.25)radius=s->radius;
         wsGeometry(w,s,f.origin.x,f.origin.y,f.size.width,radius);
         if(!s->visible){_snowClip[k].hidden=YES;continue;}
-        if(initial)wsDust(w,s,face.interior?.82:(face.shape==WCDSnowCircle291?3.25:1.48));
-        if(!_snowClip[k])[self makeCap:k];
         s->visibleMin=MAX(s->visibleMin,CGRectGetMinX(clip));
         s->visibleMax=MIN(s->visibleMax,CGRectGetMaxX(clip));
+        _clip[k]=clip; _alpha[k]=alpha;
+    }
+}
+// Allocate the first cap only AFTER the solver accepts a visible impact.
+// Place it in that same transaction. Empty rims need no compositing layers.
+- (void)placeSnow:(double)now trackingOnly:(BOOL)tracking {
+    if(!_world->config.accumulate)return;
+    BOOL paint=!tracking&&now>=_nextPaint;
+    if(paint)_nextPaint=now+(_transit?1./15:1./30)-.002;
+    for(int k=0;k<WSN_SURFACES;k++){
+        WSSurface *s=&_world->surfaces[k];
+        if(!s->visible||!s->loaded)continue;
+        if(!_snowClip[k])[self makeCap:k];
+        CGRect clip=_clip[k];
+        CGFloat alpha=_alpha[k];
         CALayer *box=_snowClip[k];
         BOOL cropped=s->visibleMin>s->x+.01||s->visibleMax<s->x+s->width-.01;
         if(box.masksToBounds!=cropped)box.masksToBounds=cropped;
         if(box.hidden)box.hidden=NO;
         if(!CGRectEqualToRect(box.frame,clip))box.frame=clip;
         if(fabs(box.opacity-alpha)>.001)box.opacity=alpha;
-        CGRect bounds=CGRectMake(-1,-21,f.size.width+2,radius+23);
+        CGRect bounds=CGRectMake(-1,-21,s->width+2,s->radius+23);
         if(!CGRectEqualToRect(_snow[k].bounds,bounds))_snow[k].bounds=bounds;
-        CGPoint position=CGPointMake(f.origin.x-clip.origin.x-1,f.origin.y-clip.origin.y-21);
+        CGPoint position=CGPointMake(s->x-clip.origin.x-1,s->y-clip.origin.y-21);
         if(!CGPointEqualToPoint(_snow[k].position,position))_snow[k].position=position;
+        if(s->dirty&&(paint||!_snow[k].path)){
+            CGPathRef path=wsSnowPath291(s);
+            _snow[k].path=path;
+            CGPathRelease(path);
+            s->dirty=false;
+        }
     }
 }
 - (void)render:(double)now elapsed:(double)dt gravity:(double)x shake:(double)shake {
@@ -284,30 +309,22 @@ static BOOL wsBoundaries291;
     // During a push or interactive pop, the compositor still moves the
     // flakes every display frame. Combine only the CPU-side steps.
     dt+=_deferred;
-    if(_transit&&dt<1./30-.002&&!_resetFlights){_deferred=dt;return;}
+    if(_transit&&dt<1./30-.002&&!_resetFlights){
+        _deferred=dt;
+        [self updateSurfaces:now trackingOnly:YES];
+        [self placeSnow:now trackingOnly:YES];
+        return;
+    }
     _deferred=0;
     wsResize(w,self.bounds.size.width,self.bounds.size.height);
     [self prepareAtlas];
-    [self updateSurfaces:now];
+    [self updateSurfaces:now trackingOnly:NO];
 #if DEBUG
     if(wsSim291)x=wsSim291==1?-.76:wsSim291==2?.76:0;
 #endif
     if(w->config.gravity&&w->config.shake&&shake>.83)wsShake(w,shake-.35);
     wsAdvance(w,dt,x);
-    if(now>=_nextPaint){
-        // Position follows the actual view every tick. The changing outline
-        // needs at most 30 redraws/s (15 during navigation), even at 120 Hz.
-        _nextPaint=now+(_transit?1./15:1./30)-.002;
-        for(int j=0;j<WSN_SURFACES;j++){
-            WSSurface *s=&w->surfaces[j];
-            if(s->visible&&s->dirty){
-                CGPathRef p=wsSnowPath291(s);
-                _snow[j].path=p;
-                CGPathRelease(p);
-                s->dirty=false;
-            }
-        }
-    }
+    [self placeSnow:now trackingOnly:NO];
     _batch++;
     for(int i=0;i<WSN_COUNT;i++){
         WSParticle *p=&w->particles[i];

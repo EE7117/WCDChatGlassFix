@@ -36,7 +36,8 @@ static WSConfig wsLoad291(void){
     double _last,_pressureUntil;
     int _slow;
 @public
-    unsigned long _ticks,_late,_navTicks;
+    unsigned long _ticks,_late,_navTicks,_navLate;
+    double _navPeak;
     double _spent,_peak;
     BOOL _pending;
 }
@@ -60,6 +61,7 @@ static WCDSnowManager291 *wsManager291;
             UIApplicationDidEnterBackgroundNotification, UISceneDidActivateNotification, UISceneWillDeactivateNotification,
             UISceneDidDisconnectNotification, UIWindowDidBecomeKeyNotification, UIWindowDidBecomeHiddenNotification,
             UIWindowDidBecomeVisibleNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
+            UIKeyboardWillChangeFrameNotification,
             NSProcessInfoPowerStateDidChangeNotification,NSProcessInfoThermalStateDidChangeNotification,wsGeometryChanged291,wsHostChanged291])
             [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(event:) name:name object:nil];
     }
@@ -88,6 +90,14 @@ static WCDSnowManager291 *wsManager291;
             if(v.window.windowScene&&v.window.windowScene!=note.object&&
                v.window.windowScene.activationState==UISceneActivationStateForegroundActive)another=YES;
         if(!another)[self stop];
+        return;
+    }
+    if([note.name isEqualToString:UIKeyboardWillChangeFrameNotification]){
+        double end=CACurrentMediaTime()+wsClamp([note.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue],0,1)+.05;
+        for(WCDSnowOverlay291 *v in _overlays){
+            v->_keyboardUntil=end;
+            v->_nextDiscovery=end;
+        }
         return;
     }
     if([note.name isEqualToString:wsGeometryChanged291]){
@@ -136,6 +146,7 @@ static WCDSnowManager291 *wsManager291;
         }
         if(view){
             view->_baseWindow=base;
+            if(view->_world->config.accumulate&&!wsOptions291.accumulate)[view clearSnow];
             view->_world->config=wsOptions291;
             view->_nextDiscovery=0;
         }
@@ -171,7 +182,8 @@ static WCDSnowManager291 *wsManager291;
     double dt=_last>0?now-_last:1./_fps;
     _last=now;
     _ticks++;
-    if(dt>1.55/MAX(1,_fps))_late++;
+    BOOL late=dt>1.55/MAX(1,_fps),navigating=NO;
+    if(late)_late++;
     if(_fps==60){
         _slow=dt>.025?_slow+2:MAX(0,_slow-1);
         if(_slow>=12){_pressureUntil=now+12;[self rate:now];}
@@ -192,7 +204,7 @@ static WCDSnowManager291 *wsManager291;
         UINavigationController *nav=[wsNavigation292 objectForKey:view.window];
         UIViewController *root=view.window.rootViewController;
         BOOL busy=nav.transitionCoordinator.isAnimated||root.transitionCoordinator.isAnimated;
-        if(busy)_navTicks++;
+        if(busy){_navTicks++;navigating=YES;}
         [view transition:busy];
         // Root content stays below presented controllers and the keyboard.
         int turns=0;
@@ -207,6 +219,7 @@ static WCDSnowManager291 *wsManager291;
     }
     [CATransaction commit];
     double elapsed=(CACurrentMediaTime()-begin)*1000;
+    if(navigating){_navLate+=late;_navPeak=fmax(_navPeak,elapsed);}
     _spent+=elapsed; _peak=fmax(_peak,elapsed);
 }
 @end
@@ -229,6 +242,7 @@ static void wsSave291(WSConfig c){
     if(!wsManager291||c.enabled!=old.enabled||c.gravity!=old.gravity){
         wsApply291();
     }else for(WCDSnowOverlay291 *v in wsManager291->_overlays){
+        if(old.accumulate&&!c.accumulate)[v clearSnow];
         v->_world->config=c;
         if(c.accumulate!=old.accumulate)v->_nextDiscovery=0;
     }
@@ -236,12 +250,18 @@ static void wsSave291(WSConfig c){
 static void wsReport291(NSMutableString *out){
     NSUInteger count=0,faces=0,upper=0;
     unsigned long plans=0,checks=0,flying=0,pauses=0;
+    unsigned long hits=0,loads=0,input=0,side=0,tool=0;
     if(wsManager291)for(WCDSnowOverlay291 *v in wsManager291->_overlays){
         for(int j=0;j<WSN_COUNT;j++)count+=v->_world->particles[j].active;
         for(int j=0;j<WSN_SURFACES;j++){
             WSSurface *s=&v->_world->surfaces[j];
             faces+=s->visible;upper+=s->visible&&s->interior;
+            if(!s->visible)continue;
+            int role=[v roleAt:j];
+            loads+=s->loaded;
+            input+=role==WS293_INPUT;side+=role==WS293_SIDE;tool+=role==WS293_TOOL;
         }
+        hits+=v->_world->hits;
         plans+=v->_plans;flying+=v->_flying;checks+=v->_checks;pauses+=v->_pauses;
     }
     [out appendFormat:@"snow291 enabled=%d scenes=%lu surfaces=%lu particles=%lu targetFPS=%ld motion=%d\n",
@@ -252,4 +272,6 @@ static void wsReport291(NSMutableString *out){
     if(m)[out appendFormat:@"snow292 extra=%lu checks=%lu ticks=%lu late=%lu transitions=%lu navTicks=%lu plans=%lu samples=%lu avgMs=%.3f peakMs=%.3f\n",
         (unsigned long)upper,checks,m->_ticks,m->_late,pauses,m->_navTicks,plans,flying,
         m->_spent/MAX(1,m->_ticks),m->_peak];
+    if(m)[out appendFormat:@"snow293 hits=%lu contacted=%lu input=%lu sides=%lu tools=%lu navLate=%lu navPeakMs=%.3f\n",
+        hits,loads,input,side,tool,m->_navLate,m->_navPeak];
 }
