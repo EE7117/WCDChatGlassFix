@@ -1,6 +1,8 @@
 // Consume actual bar, host and changed-row events on the main queue. Do not
 // register or release update observers from layout / transaction callbacks.
 static void profileStop275(WCDGlobalGlassBar544 *state){
+    profileRelease279(state);
+    state.glyphSettledAt279=0;state.glyphBridgeUntil279=0;
     state.glyphOwner275=nil;state.glyphUntil275=0;
     state.glyphFirst276=nil;state.glyphSecond276=nil;
 }

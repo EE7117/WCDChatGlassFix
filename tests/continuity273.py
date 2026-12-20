@@ -46,19 +46,19 @@ with TemporaryDirectory() as td:
     subprocess.run(['cc','-std=c11','-Wall','-Werror','-x','c','-','-lm','-o',exe],input=c,text=True,check=True)
     subprocess.run([exe],check=True)
     version=re.findall(r'WCDGlass117 (\d+\.\d+\.\d+) diagnostic',main)
-    assert version==['0.5.278'] and set(re.findall(r'0\.5\.\d+',flow))==set(version)
+    assert version==['0.5.279'] and set(re.findall(r'0\.5\.\d+',flow))==set(version)
     assert 'github.run_id' in flow and 'github.run_attempt' in flow
     gate=flow[flow.index('          grep -F'):flow.index('          rm dist/strings.txt')]
     dest=Path(td)/'dist/strings.txt'
     dest.parent.mkdir()
-    for versions,ok in [(['278'],True),(['277'],False),([],False),(['278','277'],False),(['2780'],False)]:
-        dest.write_text('profileGlyph269\nprofileGlyph273\nprofileGlyph274\nlocation274 direct=\nprofileGlyph275 armed=\nlocation275 taps=\nprofileGlyph276 queued=\nlocation277 shared=\nlocation278 roots=\n'+''.join('WCDGlass117 0.5.'+v+' diagnostic\n' for v in versions))
+    for versions,ok in [(['279'],True),(['278'],False),([],False),(['279','278'],False),(['2790'],False)]:
+        dest.write_text('profileGlyph269\nprofileGlyph273\nprofileGlyph274\nlocation274 direct=\nprofileGlyph275 armed=\nlocation275 taps=\nprofileGlyph276 queued=\nlocation277 shared=\nlocation278 roots=\nnav279 homeEarly=\nprofileGlyph279 paired=\n'+''.join('WCDGlass117 0.5.'+v+' diagnostic\n' for v in versions))
         run=subprocess.run(['bash','-euo','pipefail','-c',gate],cwd=td,capture_output=True)
         assert (run.returncode==0)==ok,versions
         if ok:
             valid=dest.read_text()
             forbidden=('WCD.location275.firstFrame','provisional275','direct276','glyphLink275','UIUpdateLink','setRequiresContinuousUpdates:','beforeCATransactionCommit')
-            invalid=[valid.replace('profileGlyph276','old'),valid.replace('location277','old'),valid.replace('location278','old')]
+            invalid=[valid.replace('nav279','old'),valid.replace('profileGlyph279','old'),valid.replace('profileGlyph276','old'),valid.replace('location277','old'),valid.replace('location278','old')]
             for corrupt in invalid+[valid+k+'\n' for k in forbidden]:
                 dest.write_text(corrupt)
                 assert subprocess.run(['bash','-euo','pipefail','-c',gate],cwd=td,capture_output=True).returncode

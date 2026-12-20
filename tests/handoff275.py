@@ -12,7 +12,7 @@ bind=read('WCDPlusNative252.inc')
 glyph=read('WCDProfileGlyph273.inc')
 motion=read('WCDProfileMotion275.inc')
 refresh=read('WCDProfileRefresh274.inc')
-assert 'WCDGlass117 0.5.278 diagnostic' in main
+assert 'WCDGlass117 0.5.279 diagnostic' in main
 assert 'profileGlyph275 armed=' in main and 'location275 taps=' in read('WCDAttachment249.inc')
 assert 'profileWatch275(state,page)' in read('WCDBarButtons242.inc')
 for token in ['state.glyphFirst276=pair.firstObject','state.glyphSecond276=pair.lastObject',

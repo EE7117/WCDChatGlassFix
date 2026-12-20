@@ -17,14 +17,14 @@ static unsigned long entryMounts192,entryRepairs192,entryFailures192;
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.278: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.279: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.278. Read preferences once on the main thread.
+// WCDGlass117 0.5.279. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -356,6 +356,7 @@ static UINavigationBar *badgeItemBar(UIView *view);
 static UIControl *tabControl265(UIViewController *page,UIBarButtonItem *button,UIView *host);
 static BOOL tabReserved265(UIViewController *page,UIBarButtonItem *item,UIView *host);
 static BOOL tabOwned265(UIViewController *page,UIBarButtonItem *item);
+static BOOL homeReturnSingle279(UINavigationBar *bar,UIViewController *page,UIBarButtonItem *button);
 
 // 0.4.28: home title follows its actual native title host; right entry guard is
 // independent of the existing outgoing shared-platter gate.
@@ -2235,6 +2236,7 @@ static NSUInteger contactsCompactClaims634,contactsCompactReuse634,contactsCompa
 static NSUInteger homeCompactRepairs635,homeCompactKeeps635,homeCompactCollapses635;
 static NSUInteger homePairedCaches636,homePairedYields636,homePairWaits636,homeGlassMoves636,homeGlassWaits636;
 static NSUInteger homeSingle637,homePaired637,homeNativeEnds637,homeNativeCancels637;
+static NSUInteger homeEarly279,homeCover279,homeHandoff279,roomMounts279,roomHosted279;
 static NSUInteger referMessage637,referInput637,referReuses637,referRestores637;
 static NSUInteger mediaQuotes654,boardClips654,boardReuses654,boardRestores654;
 static NSUInteger boardPrepared656,boardRecovered656,boardUpdated656,boardReset656;
@@ -3074,18 +3076,22 @@ static BOOL homePlusNativeModel519(UIView *plate,UIView *host){
         if(named(p,@"NavigationBarPlatterContainer"))break;
     }return NO;
 }
-static BOOL homePlusNativeDraws(UIView *plate,UIView *host){
+static BOOL homePlusDraws279(UIView *plate,UIView *host,BOOL returning){
     if(!plate||!plate.window||plate.window!=host.window||!isWithin(host,plate)||plate.hidden||plate.layer.hidden||plate.alpha<.80)return NO;
     if(objc_getAssociatedObject(plate.layer,&SideGateOpacityKey)||objc_getAssociatedObject(plate.layer,&SuppressKey))return NO;
     if(originalGlass(plate))return homePlusBackingCovers(plate.layer,host);
     for(UIView *p=plate.superview;p&&![p isKindOfClass:UINavigationBar.class];p=p.superview){
         if(named(p,@"SwiftUI._UIInheritedView"))for(CALayer *l in p.layer.sublayers){
             if(l.class!=CALayer.class||[l.delegate isKindOfClass:UIView.class])continue;
-            if(compactBackingPaint633(l)&&homePlusBackingCovers(l,host))return YES;
+            if((returning?profileLayerHasPaint527(l.presentationLayer):compactBackingPaint633(l))&&
+               homePlusBackingCovers(l,host))return YES;
         }
         if(named(p,@"NavigationBarPlatterContainer"))break;
     }
     return NO;
+}
+static BOOL homePlusNativeDraws(UIView *plate,UIView *host){
+    return homePlusDraws279(plate,host,NO);
 }
 static BOOL homePlusWidePresented524(UIView *plate,UIView *host){
     if(!plate||!host.window||plate.window!=host.window)return NO;
@@ -3253,8 +3259,18 @@ static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){
     BOOL plateChanged=!scroll&&s.plusPlate!=plate;if(!scroll)s.plusPlate=plate;if(plateChanged)homePlusPlateChanges++;
     // The scrolling header has no UIKit platter. Its own verified glass is
     // continuously visible whenever its native host is visible.
-    BOOL nativeDraws=!scroll&&homePlusNativeDraws(plate,host);
     UIControl *tabControl=scroll?nil:tabControl265(vc,vc.navigationItem.rightBarButtonItem,host);
+    UIView *returnOwner=scroll?nil:objc_getAssociatedObject(vc,&PlusReturnOwner519Key);
+    BOOL proxyOwns=returnOwner.superview==vc.view&&returnOwner.window&&!returnOwner.hidden;
+    UIBarButtonItem *standalone=scroll?nil:plusCompactItem522(host,vc,nil);
+    BOOL wideModel=plate&&(plate.bounds.size.width>65||plate.frame.size.width>65);
+    BOOL widePresented=homePlusWidePresented524(plate,host);
+    // On pop the button can already be clear while the incoming platter
+    // still only has its destination geometry. Keep its prewarmed material
+    // until the same backing is painted and covers the presented host.
+    BOOL returning=tabControl&&standalone&&!proxyOwns&&!wideModel&&!widePresented&&
+        homeReturnSingle279(vc.navigationController.navigationBar,vc,standalone);
+    BOOL nativeDraws=!scroll&&homePlusDraws279(plate,host,returning);
     // Prewarm even if UIKit is drawing now; never allocate a replacement at
     // the instant its shared platter disappears. Keep only one backup.
     BOOL mounted=NO;
@@ -3281,15 +3297,10 @@ static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){
     // Like Contacts, keep the standalone material mounted on its item
     // across the push. A grouped item belongs to the system even when
     // its presentation layer hasn't reached full width or opacity yet.
-    UIView *returnOwner=scroll?nil:objc_getAssociatedObject(vc,&PlusReturnOwner519Key);
-    BOOL proxyOwns=returnOwner.superview==vc.view&&returnOwner.window&&!returnOwner.hidden;
-    UIBarButtonItem *standalone=scroll?nil:plusCompactItem522(host,vc,nil);
-    BOOL wideModel=plate&&(plate.bounds.size.width>65||plate.frame.size.width>65);
-    BOOL widePresented=homePlusWidePresented524(plate,host);
     BOOL wideNative=widePresented&&nativeDraws;
     NSUInteger budget=36;
     BOOL independent=!scroll&&(originalGlass(plate)||cardExistingGlass(host,0,&budget)||
-        nativeVisible246(vc.navigationController.navigationBar,standalone,host));
+        (!returning&&nativeVisible246(vc.navigationController.navigationBar,standalone,host)));
     BOOL collapsing=standalone&&!wideModel&&((CALayer *)plate.layer.presentationLayer).bounds.size.width>65;
     if(collapsing&&[r isKindOfClass:WCGCompactPlus635.class])watchPlusCollapse635((WCGCompactPlus635 *)r,plate);
     // A shared platter can report its destination width before it draws.
@@ -3308,7 +3319,7 @@ static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){
     // The destination already has a live glass. Keep the local fallback
     // attached, but never draw two materials as the shared gate reopens.
     BOOL desiredHidden=group||independent||proxyOwns||(!retained&&nativeDraws);
-    if(narrow&&!liveSingle&&!ownsCompact&&!proxyOwns&&
+    if(!returning&&narrow&&!liveSingle&&!ownsCompact&&!proxyOwns&&
        !tabReserved265(vc,standalone,host))plusCompactRequest522(host,vc,s,r);
     if(proxyOwns&&!nativeDraws&&!retained)plusBackupHeld519++;
     if(proxyOwns&&retained)homeCompactKeeps635++;
@@ -3319,11 +3330,15 @@ static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){
     // A missing presentation sample must not create a second round glass.
     // An actually empty model falls back immediately; no indefinite lease.
     if(!scroll&&nativeDraws)r.plusNativeGrace519=now+.20;
-    if(plateChanged&&!nativeDraws)r.plusNativeGrace519=0;
-    BOOL grace=!scroll&&!retained&&!nativeDraws&&!proxyOwns&&now<r.plusNativeGrace519&&homePlusNativeModel519(plate,host);
+    if((returning||plateChanged)&&!nativeDraws)r.plusNativeGrace519=0;
+    BOOL grace=!returning&&!scroll&&!retained&&!nativeDraws&&!proxyOwns&&now<r.plusNativeGrace519&&homePlusNativeModel519(plate,host);
     if(grace){desiredHidden=YES;plusModelGrace519++;plusNativeGraceKeeps520++;}
     BOOL changed=r.glass.hidden!=desiredHidden;
-    if(changed){r.glass.hidden=desiredHidden;homePlusNativeHandoffs++;}
+    if(changed){
+        r.glass.hidden=desiredHidden;homePlusNativeHandoffs++;
+        if(returning&&!desiredHidden)homeCover279++;
+        if(returning&&desiredHidden&&nativeDraws)homeHandoff279++;
+    }
     if(nativeDraws)homePlusNativeKeeps++;else if(plate)homePlusCoverageMisses++;
     for(WCGCardRecord *other in [s.records copy])if(other!=r&&other.homeRole==2&&other.plusScroll==scroll)homeDrop(s,other);
     if(!scroll&&!group&&(changed||mounted||ownerChanged||plateChanged||grace))homePlusScheduleChecks(host,vc,s);
@@ -3532,7 +3547,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.278";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.279";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3540,7 +3555,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.278 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.279 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
     [out appendFormat:@"%@\n%@\n",WCD182FontReport(),WCD183Report()];
@@ -3674,6 +3689,9 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"homePlusScrollMounts=%lu homePlusNavMounts=%lu homeAppearPrimes=%lu homeSearchEarlyMounts=%lu\n",(unsigned long)homePlusScrollMounts,(unsigned long)homePlusNavMounts,(unsigned long)homeAppearPrimes,(unsigned long)homeSearchEarlyMounts];
     [out appendFormat:@"homeSearchFastSkips=%lu homeSearchHeaderChanges=%lu homePlusNativeHandoffs=%lu homePlusCoverageMisses=%lu homePlusFollowups=%lu homePlusPlateChanges=%lu sideWideHostCopies=%lu\n",(unsigned long)homeSearchFastSkips,(unsigned long)homeSearchHeaderChanges,(unsigned long)homePlusNativeHandoffs,(unsigned long)homePlusCoverageMisses,(unsigned long)homePlusFollowups,(unsigned long)homePlusPlateChanges,(unsigned long)sideWideHostCopies];
     [out appendFormat:@"contactsPlusMounts=%lu contactsPlusMisses=%lu contactsPlusHostMisses=%lu chatSteadyMounts=%lu chatSteadyNativeKeeps=%lu chatSteadyEmptyBackings=%lu steadyHandoffs=%lu steadyReleases=%lu\n",(unsigned long)contactsPlusMounts,(unsigned long)contactsPlusMisses,(unsigned long)contactsPlusHostMisses,(unsigned long)chatSteadyMounts,(unsigned long)chatSteadyNativeKeeps,(unsigned long)chatSteadyEmptyBackings,(unsigned long)steadyHandoffs,(unsigned long)steadyReleases];
+    [out appendFormat:@"nav279 homeEarly=%lu cover=%lu handoff=%lu roomMount=%lu hosted=%lu\n",
+        (unsigned long)homeEarly279,(unsigned long)homeCover279,(unsigned long)homeHandoff279,
+        (unsigned long)roomMounts279,(unsigned long)roomHosted279];
     [out appendFormat:@"homeNative637 single=%lu paired=%lu finished=%lu cancelled=%lu\n",
         (unsigned long)homeSingle637,(unsigned long)homePaired637,(unsigned long)homeNativeEnds637,(unsigned long)homeNativeCancels637];
     [out appendFormat:@"referThumb637 message=%lu input=%lu reused=%lu restored=%lu\n",
@@ -5896,8 +5914,37 @@ static BOOL forwardPage212(UIViewController *page){
     return [page isKindOfClass:NSClassFromString(@"MsgRecordDetailViewController")];
 }
 static void forwardRecord212(UIViewController *page,UITableView *table);
+static BOOL roomInfo279(UIViewController *page){
+    return page&&page.class==NSClassFromString(@"ChatRoomInfoViewController");
+}
+// A late hosted title may be attached before the item's titleView is
+// published. Follow just the observed central path, never an outgoing
+// transition or one of several candidates. Do not synthesize title text.
+static UIView *roomTitle279(UIViewController *page,UINavigationBar *bar){
+    UIView *title=page.navigationItem.titleView;
+    if(isWithin(title,bar))return title;
+    if(!bar.window||bar.topItem!=page.navigationItem||title.window||
+       page.navigationController.topViewController!=page||
+       page.navigationController.transitionCoordinator.isAnimated)return nil;
+    UIView *node=bar;
+    for(NSString *name in @[@"UIKit.NavigationBarContentView",@"UIKit.NavigationBarTransitionContainer",
+        @"_UINavigationBarHostedViewContainer",@"_UINavigationBarHostedViewWrapper",
+        @"_UINavigationBarTitleControl",@"_UITAMICAdaptorView",@"MMTitleView"]){
+        if(node.subviews.count>16)return nil;
+        UIView *one=nil;
+        for(UIView *v in node.subviews){
+            if(v.hidden||v.alpha<.01||![NSStringFromClass(v.class) isEqualToString:name])continue;
+            if(one)return nil;
+            one=v;
+        }
+        if(!one)return nil;
+        node=one;
+    }
+    CGRect box=[node convertRect:node.bounds toView:bar];
+    return fabs(CGRectGetMidX(box)-CGRectGetMidX(bar.bounds))<=2?node:nil;
+}
 static BOOL managedTitle195(UIViewController *page){
-    return settingsChromePage598(page)||deviceTitlePage195(page)||forwardPage212(page);
+    return settingsChromePage598(page)||deviceTitlePage195(page)||forwardPage212(page)||roomInfo279(page);
 }
 static CGRect titleCapsuleFrame195(CGRect textFrame,CGFloat textWidth,CGFloat available,BOOL flexible){
     // MMTitleView may be only one point wide. Keep the center of the native label.
@@ -5908,12 +5955,13 @@ static CGRect titleCapsuleFrame195(CGRect textFrame,CGFloat textWidth,CGFloat av
     return CGRectMake(CGRectGetMidX(textFrame)-width/2,CGRectGetMidY(textFrame)-height/2,width,height);
 }
 static void settingsTitleSync529(UIViewController *page,UINavigationBar *bar,BOOL allowed){
-    BOOL device=deviceTitlePage195(page),record=forwardPage212(page);
+    BOOL device=deviceTitlePage195(page),record=forwardPage212(page),room=roomInfo279(page);
     if(record&&!listCardsAllowed592())allowed=NO;
     if(!allowed||!title176()||!topPage176(page)||(device&&!On176(G_home_device))){settingsTitleClear529(page);return;}
-    if((device||record)&&(!bar.window||bar.hidden||bar.topItem!=page.navigationItem||
+    if((device||record||room)&&(!bar.window||bar.hidden||bar.topItem!=page.navigationItem||
        page.navigationController.navigationBar!=bar||page.navigationController.topViewController!=page))return;
-    UIView *title=page.navigationItem.titleView;
+    if(room&&visualHoldForBar(bar))return;
+    UIView *title=room?roomTitle279(page,bar):page.navigationItem.titleView;
     BOOL settings=settingsChromePage598(page);
     if(settings&&libraryTitle641(page,bar))return;
     UILabel *system=settings&&!title?settingsSystemTitle596(bar,page.navigationItem.title):nil;
@@ -5939,8 +5987,10 @@ static void settingsTitleSync529(UIViewController *page,UINavigationBar *bar,BOO
         settingsAvatarTitleContrast597(system?:label);
     CGRect textFrame=direct?title.bounds:label.frame;
     if(suffix)textFrame=CGRectUnion(textFrame,suffix.frame);
-    CGFloat textWidth=(direct||suffix)?textFrame.size.width:ceil(textSize(label).width);
-    BOOL flexible=settings||device||record;
+    // Room counts can update after the bar's first reconciliation. The
+    // visible label spans both sides of its 1pt unclipped alignment host.
+    CGFloat textWidth=(direct||suffix||room)?textFrame.size.width:ceil(textSize(label).width);
+    BOOL flexible=settings||device||record||room;
     // The record header has a centered date below its title. Its MMTitleView can be only 1pt wide.
     if(record&&suffix&&textFrame.size.height<=44){
         textFrame.origin.y-=(44-textFrame.size.height)/2;
@@ -5971,7 +6021,8 @@ static void settingsTitleSync529(UIViewController *page,UINavigationBar *bar,BOO
         glass.tag=CardTag;glass.userInteractionEnabled=NO;glass.accessibilityElementsHidden=YES;
         objc_setAssociatedObject(page,&SettingsTitleGlassKey529,glass,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [host insertSubview:glass belowSubview:foreground];
-        if(friendDetailsPage534(page))friendDetailsTitleMounts534++;
+        if(room){roomMounts279++;if(title!=page.navigationItem.titleView)roomHosted279++;}
+        else if(friendDetailsPage534(page))friendDetailsTitleMounts534++;
         else if(contactSettingsPage529(page))settingsTitleMounts529++;
     }
     if(!CGRectEqualToRect(glass.frame,frame))glass.frame=frame;
@@ -12910,6 +12961,10 @@ static void groupRoomSync545(UIViewController *page){
     updating=YES;
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{
+        if(kind==WCGGroupRoomSettings545&&root.window&&!visualBarLayout518){
+            UIView *glass=objc_getAssociatedObject(page,&SettingsTitleGlassKey529);
+            if(!glass.window)settingsTitleSync529(page,page.navigationController.navigationBar,globalGlassEnabled544()&&groupRoomAllowed545());
+        }
         // A preloaded page can gain its chat owner after the first layout.
         if(kind==WCGGroupRoomBackground545)chatBackgroundReleaseSettings652(page);
         BOOL recommendation=kind==WCGFriendRecommendation549;
@@ -29197,6 +29252,8 @@ static UIView *flutterSearchHost666(UIViewController *page,NSArray<UIView *> *pl
 @property(nonatomic,weak) UIBarButtonItem *glyphFirst276,*glyphSecond276;
 @property(nonatomic) BOOL glyphBusy276;
 @property(nonatomic) CFTimeInterval glyphUntil275;
+@property(nonatomic) CFTimeInterval glyphSettledAt279,glyphBridgeUntil279;
+@property(nonatomic,weak) CALayer *glyphLeft279,*glyphRight279;
 @property(nonatomic) NSUInteger created;
 @property(nonatomic) NSUInteger reused;
 @property(nonatomic) BOOL queued;
@@ -30504,6 +30561,7 @@ static void returnPrepare670(UIViewController *page,BOOL pressed){
                current.bar.topItem==shown.navigationItem&&current.bar.window&&
                shown.viewIfLoaded.window==current.bar.window){
                 current.settledProfile274=shown;
+                current.glyphSettledAt279=CACurrentMediaTime();
                 glyphSettled274++;
             }
         }
@@ -30748,6 +30806,8 @@ static void globalGlassReport544(UIViewController *page,UINavigationBar *bar,NSM
         glyphChanged274,glyphGaps274,glyphHolds274,glyphImplicit274];
     [out appendFormat:@"profileGlyph276 queued=%lu merged=%lu stale=%lu checked=%lu pairedAgain=%lu\n",
         glyphQueued274,glyphMerged276,glyphStale276,glyphChecked276,glyphRematch276];
+    [out appendFormat:@"profileGlyph279 paired=%lu bridged=%lu hidden=%lu unmatched=%lu skipped=%lu depth=%lu\n",
+        glyphPaired279,glyphBridged279,glyphHidden279,glyphUnmatched279,glyphSkipped279,glyphDepth279];
     [out appendFormat:@"profileGlyph275 armed=%lu ticks=%lu blocked=%lu dim=%lu overflow=%lu sampled=%lu grouped=%lu blurPairs=%lu repeated=%lu\n",
         glyphArmed275,glyphTicks275,glyphBlocked275,glyphDim275,glyphOverflow275,
         glyphSampled275,glyphGrouped275,glyphBlurPairs275,glyphRepeated275];
@@ -30958,7 +31018,8 @@ static void settingsTitleNativeLayout596(UIView *view,SEL selector){
     if(!view.window||visualBarLayout518)return;
     UINavigationBar *bar=badgeItemBar(view);
     UIViewController *page=navForBar(bar).topViewController;
-    if(bar.topItem==page.navigationItem&&page.navigationItem.titleView==view&&managedTitle195(page)){
+    if(bar.topItem==page.navigationItem&&
+       (page.navigationItem.titleView==view||(roomInfo279(page)&&roomTitle279(page,bar)==view))&&managedTitle195(page)){
         settingsTitleSync529(page,bar,globalGlassEnabled544()&&groupRoomAllowed545());
         // A Kinda list may have finished layout before its identifying
         // title arrives. Reconcile once the title is known, before display.
@@ -35487,7 +35548,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.278";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.279";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

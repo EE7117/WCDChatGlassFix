@@ -130,6 +130,7 @@ static BOOL profileRenewal276(WCDGlobalGlassBar544 *state,UINavigationItem *owne
     NSArray<UIBarButtonItem *> *pair=owner.rightBarButtonItems;
     return pair.count==2&&state.glyphFirst276==pair.firstObject&&state.glyphSecond276==pair.lastObject;
 }
+#import "WCDProfileVisibility279.inc"
 // Animation keys have no stable ordering. A local extra key on one side
 // must not mask the matching pair on a different foreground ancestor.
 static BOOL profileTwin276(unsigned kind,unsigned depth,double duration,double start,
@@ -142,10 +143,13 @@ static BOOL profileMatch276(WCDGlyphMotion273 *a,WCDGlyphMotion273 *b){
 }
 static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *page){
     glyphProbes274++;
-    if(!profileIdle273(state,page)||visualBarLayout518)return;
+    if(!profileIdle273(state,page)||visualBarLayout518){profileRelease279(state);return;}
     UINavigationItem *owner=page.navigationItem;
     NSArray<UIBarButtonItem *> *items=owner.rightBarButtonItems;
-    if(items.count!=2||profileFlags268(items)!=0)return;
+    if(items.count!=2||profileFlags268(items)!=0){profileRelease279(state);return;}
+    CALayer *dim[2]={nil,nil};
+    unsigned depths[2]={0,0};
+    BOOL multiple=NO;
     UIView *plate=nil;
     UIImageView *icons[2]={nil,nil};
     id previous[2]={nil,nil};
@@ -161,16 +165,27 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
         plate=next;
         if(!i)glyphChecks273++;
         UIControl *control=declaredControl265(item.customView);
-        UIView *icon=nil;
+        UIView *icon=nil,*onlyImage=nil;
+        unsigned imageCount=0;
         if(control.subviews.count<=8)for(UIView *v in control.subviews){
-            if(v.hidden||![v isKindOfClass:UIImageView.class])continue;
+            if(![v isKindOfClass:UIImageView.class])continue;
+            onlyImage=v;imageCount++;
+            if(v.hidden)continue;
             if(icon){icon=nil;break;}
             icon=v;
         }
+        // Preserve the ordinary visible-image path when UIKit keeps a
+        // hidden alternate. Only a unique hidden icon proves a drop.
+        if(!icon&&imageCount==1)icon=onlyImage;
         icons[i]=(UIImageView *)icon;
         CALayer *layer=(icon?:control).layer;
         for(unsigned depth=0;layer&&layer!=plate.layer&&depth<8;depth++,layer=layer.superlayer){
-            if(layer.hidden||layer.opacity<.99){glyphDim275++;return;}
+            if(layer.hidden||layer.opacity<.99){
+                if(dim[i])multiple=YES;
+                dim[i]=layer;depths[i]=depth;
+                continue;
+            }
+            if(dim[i])continue;
             NSArray *names=layer.animationKeys;
             if(names.count>16){glyphOverflow275++;return;}
             for(NSString *key in names){
@@ -191,8 +206,16 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
             }
         }
         if(layer!=plate.layer)return;
-        previous[i]=profileSampleGlyph274(entry,control,icons[i]);
+        if(!dim[i])previous[i]=profileSampleGlyph274(entry,control,icons[i]);
     }
+    if(dim[0]||dim[1]){
+        glyphDim275++;
+        if(!multiple&&dim[0]&&dim[1]&&dim[0]!=dim[1]&&depths[0]==depths[1]){
+            profileKeepPair279(state,page,icons[0],icons[1],dim[0],dim[1],depths[0]);
+        }else{glyphUnmatched279++;profileRelease279(state);}
+        return;
+    }
+    profileRelease279(state);
     glyphVerified274++;
     if(icons[0]&&icons[1]&&!icons[0].layer.contents&&!icons[1].layer.contents)glyphGaps274++;
     if(!fades[0]&&!fades[1]&&!blurs[0]&&!blurs[1])

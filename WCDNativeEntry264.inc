@@ -23,6 +23,19 @@ static UIControl *tabControl265(UIViewController *page,UIBarButtonItem *button,U
        !wcdTab265(home,size.width,size.height,z.width,z.height))return nil;
     return control;
 }
+// A visual hold normally excludes all writes. The only exception is the
+// real incoming single home item explicitly bound by visualHoldPrepareHome.
+static BOOL homeReturnSingle279(UINavigationBar *bar,UIViewController *page,UIBarButtonItem *button){
+    WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
+    if(!hold.nativeHome637||hold.emptyPairMode516||hold.bar!=bar||hold.home!=page||
+       hold.nav!=page.navigationController||hold.nav.topViewController!=page||
+       !homeNativeBar637(page,bar)||bar.topItem!=page.navigationItem||
+       objc_getAssociatedObject(bar,&PlusLiveItem520Key)!=page.navigationItem||
+       page.navigationItem.rightBarButtonItems.count!=1||!button)return NO;
+    UIView *host=button.customView;
+    return bar.window&&host.window==bar.window&&isWithin(host,bar)&&
+        tabControl265(page,button,host)&&!steadyMerged512(host,bar);
+}
 static BOOL ownsNative265(WCDGlobalGlassItem544 *entry,UIBarButtonItem *button,UINavigationItem *owner){
     return entry&&entry.owner==owner&&entry.button==button&&entry.host==button.customView&&
         [entry.backgroundClaim isKindOfClass:WCDVisibleClaim242.class]&&
@@ -171,9 +184,11 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
     UIViewController *page,BOOL pushing,BOOL boundary,unsigned firstSide){
     if(!NSThread.isMainThread||visualFinishing||(visualBarLayout518&&!boundary)||!page||!nav||
        !sides176()||!bar.window||bar.hidden||nav.navigationBar!=bar||nav.navigationBarHidden||
-       visualHoldForBar(bar)||!groupRoomAllowed545()||!topPage176(page)||pluginPage176(page)||
+       !groupRoomAllowed545()||!topPage176(page)||pluginPage176(page)||
        !globalBarSupported544(bar)||isChat(page)||foldController(page)||
        UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return nil;
+    BOOL held=visualHoldForBar(bar);
+    if(held&&(pushing||!homeReturnSingle279(bar,page,page.navigationItem.rightBarButtonItem)))return nil;
     BOOL top=nav.topViewController==page&&page.navigationController==nav;
     if(!pushing&&!top)return nil;
     UINavigationItem *item=page.navigationItem;
@@ -197,6 +212,7 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
         for(unsigned side=firstSide;side<2;side++){
             if(!pushing&&(nav.topViewController!=page||(current&&bar.topItem!=item)))break;
             BOOL right=side!=0,tab=right&&plusPage;
+            if(held&&!tab)continue;
             NSArray<UIBarButtonItem *> *items=right?item.rightBarButtonItems:item.leftBarButtonItems;
             if(!items.count||items.count>2||(tab&&(!current||!returnPlusPage511(page)||items.count!=1))||
                (timeline&&!timelineShape265(items,right)))continue;
@@ -245,6 +261,7 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
                 }
                 if(!repair)[prepared addObject:entry];
                 if(repair)state.repairs265++;
+                if(held)homeEarly279++;
                 if(detached)state.fresh264++;else state.live264++;
                 if(!current)state.early265++;
                 if(boundary)state.first265++;
