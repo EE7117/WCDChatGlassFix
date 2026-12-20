@@ -11,7 +11,7 @@ bar = (root/'WCDBarButtons242.inc').read_text()
 stage = (root/'WCDNativeEntry264.inc').read_text()
 split = (root/'WCDProfileSplit268.inc').read_text()
 slots = (root/'WCDProfileNative262.inc').read_text()
-assert 'WCDGlass117 0.5.281 diagnostic' in main
+assert 'WCDGlass117 0.5.282 diagnostic' in main
 for token in ('profileCommit266', 'profileSettle266', 'profileMaterial266', 'profileArrival266',
               'profile-pair-wait-266', 'profilePair266', 'profileJoined266', 'profilePlatter266',
               'WCDProfilePair266', 'WCDProfilePolicy266'):
@@ -107,7 +107,7 @@ int main(void){
 print('268: 16 initial pairs, 64000 item checks, 256 restores and 512 eligibility cases passed')
 for path in sys.argv[1:]:
     log=Path(path).read_text()
-    assert log.startswith(('WCDGlass117 0.5.268 diagnostic','WCDGlass117 0.5.273 diagnostic','WCDGlass117 0.5.274 diagnostic','WCDGlass117 0.5.275 diagnostic','WCDGlass117 0.5.276 diagnostic','WCDGlass117 0.5.277 diagnostic','WCDGlass117 0.5.278 diagnostic','WCDGlass117 0.5.279 diagnostic','WCDGlass117 0.5.280 diagnostic','WCDGlass117 0.5.281 diagnostic'))
+    assert log.startswith(('WCDGlass117 0.5.268 diagnostic','WCDGlass117 0.5.273 diagnostic','WCDGlass117 0.5.274 diagnostic','WCDGlass117 0.5.275 diagnostic','WCDGlass117 0.5.276 diagnostic','WCDGlass117 0.5.277 diagnostic','WCDGlass117 0.5.278 diagnostic','WCDGlass117 0.5.279 diagnostic','WCDGlass117 0.5.280 diagnostic','WCDGlass117 0.5.281 diagnostic','WCDGlass117 0.5.282 diagnostic'))
     row=re.search(r'^profileSplit268 (.+)$',log,re.M)
     assert row
     data=dict(x.split('=',1) for x in row[1].split())

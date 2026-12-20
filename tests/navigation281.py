@@ -14,7 +14,7 @@ art=read('WCDProfileArtwork281.inc')
 glyph=read('WCDProfileGlyph273.inc')
 bridge=read('WCDProfileVisibility279.inc')
 stage=read('WCDNativeEntry264.inc')
-for key in ('WCDGlass117 0.5.281 diagnostic','home281 armed=','profileGlyph281 live=',
+for key in ('WCDGlass117 0.5.282 diagnostic','home281 armed=','profileGlyph281 live=',
             'profileNative262 left=','profileSplit268 current='):
     assert key in flow and key in src+read('WCDProfileSplit268.inc')+read('WCDProfileNative262.inc'),key
 assert src.index('homeFinish281(hold,stayed);') < src.index('if(!stayed&&cardKind(top))homeAppearPrime(top);')
@@ -31,7 +31,7 @@ assert 'state.plusCheckToken++;state.plusCheckPending=NO' in proof
 assert 'ticket.host=item.customView' in proof
 assert 'if(heldSingle&&(!ticket||ticket.item!=standalone||ticket.host!=host' in src
 assert 'ticket.host==host' in src and 'state.return281.host!=host' in guard
-assert 'plusRectNear515(actual,model)&&plusIconReady515(host)' in proof
+assert 'plusRectNear515(actual,model)' in proof and 'BOOL icon=atRest&&plusIconReady515(host)' in proof
 assert guard.count('previous(item,sel,value);')==1
 for key in ('object_getClass(item)==cls','class_getInstanceMethod(class_getSuperclass(cls),sel)',
             'class_getInstanceMethod(cls,sel)!=m','wcgArg(m,2,"Bc")','method_getNumberOfArguments(m)!=3',

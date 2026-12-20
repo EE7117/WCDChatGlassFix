@@ -1,6 +1,43 @@
+static BOOL homeSameTrip282(WCDHomeTrip282 *trip,UIBarButtonItem *item,UINavigationBar *bar){
+    return trip&&item&&item==trip.item&&trip.host&&item.customView==trip.host&&
+        trip.bar==bar&&bar.window&&bar.window==trip.window;
+}
+// A SwiftUI backing may not publish a CGImage or backgroundFilters. Learn
+// its actual model + presented structure on the way out, with the backup
+// hidden. Only match that structure on the same button after pop completion.
+static unsigned homeFeatures282(CALayer *layer){
+    if(!layer||layer.hidden||layer.opacity<.97||layer.sublayers.count>12)return 0;
+    unsigned f=(layer.contents?1:0)|(layer.backgroundFilters.count?2:0)|
+        ((layer.backgroundColor&&CGColorGetAlpha(layer.backgroundColor)>.01)?4:0)|
+        ((layer.borderWidth>0&&layer.borderColor&&CGColorGetAlpha(layer.borderColor)>.01)?8:0)|
+        ((layer.shadowPath&&layer.shadowOpacity>.01)?16:0);
+    unsigned visible=0;
+    for(CALayer *child in layer.sublayers){
+        if(child.hidden||child.opacity<.97||!goodRect(child.bounds))continue;
+        if(!profileLayerHasPaint527(child))continue;
+        CGRect overlap=CGRectIntersection(child.frame,layer.bounds);
+        if(!CGRectIsNull(overlap)&&overlap.size.width>=layer.bounds.size.width*.90&&
+           overlap.size.height>=layer.bounds.size.height*.90)visible++;
+    }
+    return f|(visible<<5);
+}
+static unsigned homeBacking282(CALayer *layer,UIView *host,UIView *plate){
+    @try{
+        CALayer *live=layer.presentationLayer,*button=host.layer.presentationLayer;
+        CALayer *root=host.window.layer.presentationLayer,*surface=plate.layer.presentationLayer;
+        if(!live||!button||!root||!surface||live.bounds.size.width>65||layer.bounds.size.width>65||
+           !homePlusLayerVisible(surface,root)||!homePlusLayerVisible(live,root))return 0;
+        CGRect target=[button convertRect:button.bounds toLayer:root];
+        if(!plusRectNear515([live convertRect:live.bounds toLayer:root],target)||
+           !plusRectNear515([surface convertRect:surface.bounds toLayer:root],target))return 0;
+        unsigned model=homeFeatures282(layer),shown=homeFeatures282(live);
+        return model&&shown?(model<<9)|shown:0;
+    }@catch(__unused NSException *e){return 0;}
+}
 static WCDHomeLanding281 *homeBindLanding281(WCGCardState *state,id hold,UIBarButtonItem *item,UINavigationBar *bar){
     WCDHomeLanding281 *ticket=[WCDHomeLanding281 new];
     ticket.hold=hold;ticket.item=item;ticket.host=item.customView;ticket.bar=bar;ticket.window=bar.window;
+    if(homeSameTrip282(state.trip282,item,bar))ticket.source282=state.trip282.source;
     state.plusCheckToken++;state.plusCheckPending=NO;
     state.return281=ticket;homeArmed281++;
     return ticket;
@@ -47,20 +84,37 @@ static BOOL homeProof280(WCGCompactPlus635 *record,UIView *host,UIView *plate,CA
             }
         }@catch(__unused NSException *e){good=NO;}
     }
-    *painted=good;
-    if(good){
+    BOOL matched=NO;
+    if(!backing)homeMissing282++;
+    else if(!good)homeOpaque282++;
+    // Keep direct paint as the only proof during the animated pop. The
+    // reference path has an additional ownership and foreground check.
+    if(good||(ticket.landing&&ticket.source282&&backing)){
         CGRect actual=CGRectZero,model=CGRectZero;
-        *aligned=plusPresentation515(host,&actual,&model)&&plusRectNear515(actual,model)&&plusIconReady515(host);
-        good=*aligned;
+        BOOL atRest=plusPresentation515(host,&actual,&model)&&plusRectNear515(actual,model);
+        BOOL icon=atRest&&plusIconReady515(host);
+        *aligned=atRest&&icon;
+        if(!atRest)homeMoving282++;
+        else if(!icon)homeIcon282++;
+        if(!good&&icon&&plate.window==bar.window&&named(plate,@"UIPlatformGlassInteractionView")){
+            BOOL owned=tabOwned265(record.page,ticket.item)&&!emptyBackgroundGet513(ticket.item);
+            matched=wcdMatch282(ticket.source282,homeBacking282(backing,host,plate),
+                                 ticket.landing,owned,plate.userInteractionEnabled,atRest,icon);
+            if(matched)homeMatch282++;
+        }
     }
+    same=same&&record.returnMatched282==matched;
+    *painted=good||matched;
+    good=*painted&&*aligned;
     CFTimeInterval now=CACurrentMediaTime();
     int step=wcdProof280(good,same,pass!=record.returnPass280,now-record.returnAt280);
-    if(step==WCDReady280){homeConfirmed280++;return YES;}
+    if(step==WCDReady280){homeConfirmed280++;if(matched)homeTake282++;return YES;}
     if(step==WCDPrime280||step==WCDReset280){
         if(step==WCDReset280&&record.returnBacking280)homeLost280++;
         if(step==WCDPrime280)homePrimed280++;
         record.returnOwner280=owner;record.returnPlate280=plate;
         record.returnBacking280=good?backing:nil;
+        record.returnMatched282=matched;
         record.returnPass280=pass;record.returnAt280=now;
     }
     return NO;
