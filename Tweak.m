@@ -17,14 +17,14 @@ static unsigned long entryMounts192,entryRepairs192,entryFailures192;
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.279: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.280: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.279. Read preferences once on the main thread.
+// WCDGlass117 0.5.280. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -2237,6 +2237,7 @@ static NSUInteger homeCompactRepairs635,homeCompactKeeps635,homeCompactCollapses
 static NSUInteger homePairedCaches636,homePairedYields636,homePairWaits636,homeGlassMoves636,homeGlassWaits636;
 static NSUInteger homeSingle637,homePaired637,homeNativeEnds637,homeNativeCancels637;
 static NSUInteger homeEarly279,homeCover279,homeHandoff279,roomMounts279,roomHosted279;
+static unsigned long homePrimed280,homeLost280,homeConfirmed280,homeWait280;
 static NSUInteger referMessage637,referInput637,referReuses637,referRestores637;
 static NSUInteger mediaQuotes654,boardClips654,boardReuses654,boardRestores654;
 static NSUInteger boardPrepared656,boardRecovered656,boardUpdated656,boardReset656;
@@ -2401,6 +2402,11 @@ typedef NS_ENUM(NSUInteger,WCGSearchMotion570){
 };
 @class WCGSearchFrame570;
 @interface WCGCompactPlus635 : WCGCardRecord
+@property(nonatomic,weak) id returnOwner280;
+@property(nonatomic,weak) UIView *returnPlate280;
+@property(nonatomic,weak) CALayer *returnBacking280;
+@property(nonatomic) NSUInteger returnPass280;
+@property(nonatomic) CFTimeInterval returnAt280;
 @property(nonatomic,weak) UIViewController *page;
 @property(nonatomic,strong) CADisplayLink *settling;
 @property(nonatomic) CFTimeInterval deadline;
@@ -2451,7 +2457,7 @@ static void watchPlusCollapse635(WCGCompactPlus635 *record,UIView *plate);
 @property(nonatomic) NSUInteger appearToken;
 @property(nonatomic,weak) UIView *plusPlate;
 @property(nonatomic) BOOL plusCheckPending;
-@property(nonatomic) NSUInteger plusCheckToken;
+@property(nonatomic) NSUInteger plusCheckToken,plusPass280;
 @property(nonatomic) CFTimeInterval lastLocate;
 @property(nonatomic) CFTimeInterval lastSearchProbe;
 @property(nonatomic) CFTimeInterval lastUpdate;
@@ -3076,7 +3082,9 @@ static BOOL homePlusNativeModel519(UIView *plate,UIView *host){
         if(named(p,@"NavigationBarPlatterContainer"))break;
     }return NO;
 }
-static BOOL homePlusDraws279(UIView *plate,UIView *host,BOOL returning){
+#import "WCDNavigationPolicy280.h"
+#import "WCDHomeReturn280.inc"
+static BOOL homePlusDraws279(UIView *plate,UIView *host,BOOL returning,CALayer **candidate){
     if(!plate||!plate.window||plate.window!=host.window||!isWithin(host,plate)||plate.hidden||plate.layer.hidden||plate.alpha<.80)return NO;
     if(objc_getAssociatedObject(plate.layer,&SideGateOpacityKey)||objc_getAssociatedObject(plate.layer,&SuppressKey))return NO;
     if(originalGlass(plate))return homePlusBackingCovers(plate.layer,host);
@@ -3084,14 +3092,17 @@ static BOOL homePlusDraws279(UIView *plate,UIView *host,BOOL returning){
         if(named(p,@"SwiftUI._UIInheritedView"))for(CALayer *l in p.layer.sublayers){
             if(l.class!=CALayer.class||[l.delegate isKindOfClass:UIView.class])continue;
             if((returning?profileLayerHasPaint527(l.presentationLayer):compactBackingPaint633(l))&&
-               homePlusBackingCovers(l,host))return YES;
+               homePlusBackingCovers(l,host)){
+                if(candidate)*candidate=l;
+                return YES;
+            }
         }
         if(named(p,@"NavigationBarPlatterContainer"))break;
     }
     return NO;
 }
 static BOOL homePlusNativeDraws(UIView *plate,UIView *host){
-    return homePlusDraws279(plate,host,NO);
+    return homePlusDraws279(plate,host,NO,NULL);
 }
 static BOOL homePlusWidePresented524(UIView *plate,UIView *host){
     if(!plate||!host.window||plate.window!=host.window)return NO;
@@ -3142,7 +3153,7 @@ static void homePlusScheduleChecks(UIView *host,UIViewController *vc,WCGCardStat
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delays[i]*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
             WCGCardState *state=weakState;UIView *h=weakHost;UIViewController *page=weakVC;
             if(!state||state.plusCheckToken!=token)return;
-            if(h&&page&&state.plusHost==h&&homePlusIsCurrent(h,page)){homePlusFollowups++;homePlusSync(h,page,state);}
+            if(h&&page&&state.plusHost==h&&homePlusIsCurrent(h,page)){homePlusFollowups++;state.plusPass280++;homePlusSync(h,page,state);}
             if(last)state.plusCheckPending=NO;
         });
     }
@@ -3270,7 +3281,8 @@ static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){
     // until the same backing is painted and covers the presented host.
     BOOL returning=tabControl&&standalone&&!proxyOwns&&!wideModel&&!widePresented&&
         homeReturnSingle279(vc.navigationController.navigationBar,vc,standalone);
-    BOOL nativeDraws=!scroll&&homePlusDraws279(plate,host,returning);
+    CALayer *candidate=nil;
+    BOOL nativeDraws=!scroll&&homePlusDraws279(plate,host,returning,returning?&candidate:NULL);
     // Prewarm even if UIKit is drawing now; never allocate a replacement at
     // the instant its shared platter disappears. Keep only one backup.
     BOOL mounted=NO;
@@ -3316,8 +3328,22 @@ static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){
     if(ownsCompact&&wideModel&&!wideNative)plusWideModelKeeps524++;
     BOOL narrow=standalone&&!wideModel&&!collapsing&&!independent;
     BOOL retained=liveSingle||ownsCompact||(narrow&&compactMatches635(r,standalone));
-    // The destination already has a live glass. Keep the local fallback
-    // attached, but never draw two materials as the shared gate reopens.
+    // Protect an already visible sole backup. Never add another material
+    // to a stable native item or start a new lease for this handoff.
+    BOOL checkAgain=NO;
+    if([r isKindOfClass:WCGCompactPlus635.class]){
+        WCGCompactPlus635 *compact=(WCGCompactPlus635 *)r;
+        if(returning&&!independent&&!retained&&!group&&!r.glass.hidden&&
+           UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&
+           !NSProcessInfo.processInfo.lowPowerModeEnabled&&
+           NSProcessInfo.processInfo.thermalState<NSProcessInfoThermalStateSerious){
+            BOOL ready=homeProof280(compact,host,plate,candidate,vc.navigationController.navigationBar,s.plusPass280);
+            if(nativeDraws&&!ready){
+                homeWait280++;nativeDraws=NO;
+                checkAgain=compact.returnBacking280!=nil;
+            }
+        }else if(compact.returnBacking280)compact.returnBacking280=nil;
+    }
     BOOL desiredHidden=group||independent||proxyOwns||(!retained&&nativeDraws);
     if(!returning&&narrow&&!liveSingle&&!ownsCompact&&!proxyOwns&&
        !tabReserved265(vc,standalone,host))plusCompactRequest522(host,vc,s,r);
@@ -3341,7 +3367,7 @@ static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){
     }
     if(nativeDraws)homePlusNativeKeeps++;else if(plate)homePlusCoverageMisses++;
     for(WCGCardRecord *other in [s.records copy])if(other!=r&&other.homeRole==2&&other.plusScroll==scroll)homeDrop(s,other);
-    if(!scroll&&!group&&(changed||mounted||ownerChanged||plateChanged||grace))homePlusScheduleChecks(host,vc,s);
+    if(!scroll&&!group&&(changed||mounted||ownerChanged||plateChanged||grace||checkAgain))homePlusScheduleChecks(host,vc,s);
 }
 static void homePlusSync(UIView *host,UIViewController *vc,WCGCardState *s){
     if(cardBusy||!NSThread.isMainThread||!homePlusIsCurrent(host,vc))return;
@@ -3547,7 +3573,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.279";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.280";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3555,7 +3581,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.279 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.280 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
     [out appendFormat:@"%@\n%@\n",WCD182FontReport(),WCD183Report()];
@@ -3689,6 +3715,8 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"homePlusScrollMounts=%lu homePlusNavMounts=%lu homeAppearPrimes=%lu homeSearchEarlyMounts=%lu\n",(unsigned long)homePlusScrollMounts,(unsigned long)homePlusNavMounts,(unsigned long)homeAppearPrimes,(unsigned long)homeSearchEarlyMounts];
     [out appendFormat:@"homeSearchFastSkips=%lu homeSearchHeaderChanges=%lu homePlusNativeHandoffs=%lu homePlusCoverageMisses=%lu homePlusFollowups=%lu homePlusPlateChanges=%lu sideWideHostCopies=%lu\n",(unsigned long)homeSearchFastSkips,(unsigned long)homeSearchHeaderChanges,(unsigned long)homePlusNativeHandoffs,(unsigned long)homePlusCoverageMisses,(unsigned long)homePlusFollowups,(unsigned long)homePlusPlateChanges,(unsigned long)sideWideHostCopies];
     [out appendFormat:@"contactsPlusMounts=%lu contactsPlusMisses=%lu contactsPlusHostMisses=%lu chatSteadyMounts=%lu chatSteadyNativeKeeps=%lu chatSteadyEmptyBackings=%lu steadyHandoffs=%lu steadyReleases=%lu\n",(unsigned long)contactsPlusMounts,(unsigned long)contactsPlusMisses,(unsigned long)contactsPlusHostMisses,(unsigned long)chatSteadyMounts,(unsigned long)chatSteadyNativeKeeps,(unsigned long)chatSteadyEmptyBackings,(unsigned long)steadyHandoffs,(unsigned long)steadyReleases];
+    [out appendFormat:@"home280 primed=%lu lost=%lu waited=%lu confirmed=%lu\n",
+        homePrimed280,homeLost280,homeWait280,homeConfirmed280];
     [out appendFormat:@"nav279 homeEarly=%lu cover=%lu handoff=%lu roomMount=%lu hosted=%lu\n",
         (unsigned long)homeEarly279,(unsigned long)homeCover279,(unsigned long)homeHandoff279,
         (unsigned long)roomMounts279,(unsigned long)roomHosted279];
@@ -29252,7 +29280,7 @@ static UIView *flutterSearchHost666(UIViewController *page,NSArray<UIView *> *pl
 @property(nonatomic,weak) UIBarButtonItem *glyphFirst276,*glyphSecond276;
 @property(nonatomic) BOOL glyphBusy276;
 @property(nonatomic) CFTimeInterval glyphUntil275;
-@property(nonatomic) CFTimeInterval glyphSettledAt279,glyphBridgeUntil279;
+@property(nonatomic) CFTimeInterval glyphSettledAt279,glyphBridgeUntil279,glyphBrightAt280;
 @property(nonatomic,weak) CALayer *glyphLeft279,*glyphRight279;
 @property(nonatomic) NSUInteger created;
 @property(nonatomic) NSUInteger reused;
@@ -30563,6 +30591,7 @@ static void returnPrepare670(UIViewController *page,BOOL pressed){
                 current.settledProfile274=shown;
                 current.glyphSettledAt279=CACurrentMediaTime();
                 glyphSettled274++;
+                profileBoundary280(current,shown);
             }
         }
         current.measured=NO;
@@ -30806,6 +30835,8 @@ static void globalGlassReport544(UIViewController *page,UINavigationBar *bar,NSM
         glyphChanged274,glyphGaps274,glyphHolds274,glyphImplicit274];
     [out appendFormat:@"profileGlyph276 queued=%lu merged=%lu stale=%lu checked=%lu pairedAgain=%lu\n",
         glyphQueued274,glyphMerged276,glyphStale276,glyphChecked276,glyphRematch276];
+    [out appendFormat:@"profileGlyph280 early=%lu rejoin=%lu waited=%lu recovered=%lu expired=%lu\n",
+        glyphEarly280,glyphRejoin280,glyphWait280,glyphRecovered280,glyphExpired280];
     [out appendFormat:@"profileGlyph279 paired=%lu bridged=%lu hidden=%lu unmatched=%lu skipped=%lu depth=%lu\n",
         glyphPaired279,glyphBridged279,glyphHidden279,glyphUnmatched279,glyphSkipped279,glyphDepth279];
     [out appendFormat:@"profileGlyph275 armed=%lu ticks=%lu blocked=%lu dim=%lu overflow=%lu sampled=%lu grouped=%lu blurPairs=%lu repeated=%lu\n",
@@ -30931,6 +30962,8 @@ static void barLayout(UINavigationBar *self, SEL cmd) {
         cardSchedule(page);
     }
     globalGlassObserve544(self,nav);
+    if(profile268&&nav.topViewController==profile268&&!pre.priming666)
+        profileBoundary280(pre,profile268);
     }@finally{visualBarLayout518=NO;}
 }
 static void chatLayout(UIViewController *self, SEL cmd) {
@@ -35548,7 +35581,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.279";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.280";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

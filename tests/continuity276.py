@@ -14,7 +14,7 @@ m=read('WCDProfileMotion275.inc')
 s=read('WCDPlusLocation259.inc')
 tap=read('WCDPlusTap275.inc')
 flow=read('.github/workflows/build.yml')
-assert 'WCDGlass117 0.5.279 diagnostic' in main
+assert 'WCDGlass117 0.5.280 diagnostic' in main
 for key in ('UIUpdateLink','setRequiresContinuousUpdates:','glyphLink275','beforeCATransactionCommit'):
     assert key not in main+q+g+m+read('WCDBarButtons242.inc') and key in flow
 assert q.count('dispatch_async(')==1

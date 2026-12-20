@@ -2,7 +2,7 @@
 // register or release update observers from layout / transaction callbacks.
 static void profileStop275(WCDGlobalGlassBar544 *state){
     profileRelease279(state);
-    state.glyphSettledAt279=0;state.glyphBridgeUntil279=0;
+    state.glyphSettledAt279=0;
     state.glyphOwner275=nil;state.glyphUntil275=0;
     state.glyphFirst276=nil;state.glyphSecond276=nil;
 }
@@ -15,6 +15,8 @@ static void profileQueue274(UIViewController *page,UINavigationBar *bar,UIView *
        NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious)return;
     NSArray<UIBarButtonItem *> *items=bar.topItem.rightBarButtonItems;
     if(items.count!=2||(host&&host!=items.firstObject.customView&&host!=items.lastObject.customView))return;
+    // A late item can finish its layout outside the parent bar pass.
+    if(host&&!visualBarLayout518&&!state.priming666)profileBoundary280(state,page);
     if(state.glyphPending274==bar.topItem){glyphMerged276++;return;}
     __weak WCDGlobalGlassBar544 *weakState=state;
     __weak UIViewController *weakPage=page;
@@ -57,11 +59,19 @@ static void profileWatch275(WCDGlobalGlassBar544 *state,UIViewController *page){
     NSArray<UIBarButtonItem *> *pair=item.rightBarButtonItems;
     if(pair.count!=2||pair.firstObject==pair.lastObject)return;
     if(!profileRenewal276(state,item)){
+        // A later, distinct renewal must not inherit an expired key if
+        // there was no final bright layout notification in the last one.
+        if(state.glyphBridgeUntil279>0&&CACurrentMediaTime()>=state.glyphBridgeUntil279){
+            glyphExpired280++;profileRelease279(state);
+        }
         state.glyphOwner275=item;
         state.glyphFirst276=pair.firstObject;
         state.glyphSecond276=pair.lastObject;
         state.glyphUntil275=CACurrentMediaTime()+.15;
         glyphArmed275++;
     }
+    // A repair can be initiated outside bar layout. Catch the confirmed
+    // pair before this transaction commits, then retain the normal audit.
+    if(!visualBarLayout518)profileBoundary280(state,page);
     profileQueue274(page,state.bar,nil);
 }

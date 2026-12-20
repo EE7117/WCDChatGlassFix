@@ -25,7 +25,7 @@ assert nav.index('if(held&&!tab)continue;')<nav.index('if(!entryCandidate264(')<
 update=function(main,'static void homePlusUpdate(UIView *host,UIViewController *vc,WCGCardState *s){')
 for check in ('!proxyOwns&&!wideModel&&!widePresented','!returning&&nativeVisible246(',
               'if(!returning&&narrow','if((returning||plateChanged)&&!nativeDraws)',
-              'BOOL grace=!returning&&','homePlusDraws279(plate,host,returning)','tabReserved265('):
+              'BOOL grace=!returning&&','homePlusDraws279(plate,host,returning,returning?&candidate:NULL)','tabReserved265('):
     assert check in update,check
 assert 'returning?profileLayerHasPaint527(l.presentationLayer)' in main
 assert 'p&&b&&w&&homePlusLayerCovers(p,b,w)' in main

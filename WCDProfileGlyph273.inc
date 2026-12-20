@@ -141,9 +141,9 @@ static BOOL profileTwin276(unsigned kind,unsigned depth,double duration,double s
 static BOOL profileMatch276(WCDGlyphMotion273 *a,WCDGlyphMotion273 *b){
     return a&&b&&profileTwin276(a.kind,a.depth,a.duration,a.begin,b.kind,b.depth,b.duration,b.begin);
 }
-static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *page){
-    glyphProbes274++;
-    if(!profileIdle273(state,page)||visualBarLayout518){profileRelease279(state);return;}
+static void profileInspect280(WCDGlobalGlassBar544 *state,UIViewController *page,BOOL boundary){
+    if(!boundary)glyphProbes274++;
+    if(!profileIdle273(state,page)||(!boundary&&visualBarLayout518)){profileRelease279(state);return;}
     UINavigationItem *owner=page.navigationItem;
     NSArray<UIBarButtonItem *> *items=owner.rightBarButtonItems;
     if(items.count!=2||profileFlags268(items)!=0){profileRelease279(state);return;}
@@ -163,7 +163,7 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
         UIView *next=tracePlate(item.customView,state.bar);
         if(!next||next==plate)return;
         plate=next;
-        if(!i)glyphChecks273++;
+        if(!i&&!boundary)glyphChecks273++;
         UIControl *control=declaredControl265(item.customView);
         UIView *icon=nil,*onlyImage=nil;
         unsigned imageCount=0;
@@ -185,7 +185,7 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
                 dim[i]=layer;depths[i]=depth;
                 continue;
             }
-            if(dim[i])continue;
+            if(boundary||dim[i])continue;
             NSArray *names=layer.animationKeys;
             if(names.count>16){glyphOverflow275++;return;}
             for(NSString *key in names){
@@ -206,16 +206,24 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
             }
         }
         if(layer!=plate.layer)return;
-        if(!dim[i])previous[i]=profileSampleGlyph274(entry,control,icons[i]);
+        if(boundary){
+            // Only the observed 279 opacity drop directly inside each
+            // independent platter. Never walk or remove animations here.
+            if(!icon||!dim[i]||depths[i]!=6||dim[i].superlayer!=plate.layer||
+               dim[i].hidden||dim[i].opacity>.10||
+               ![NSStringFromClass([dim[i].delegate class]) isEqualToString:@"SwiftUI._UIInheritedView"])return;
+        }else if(!dim[i])previous[i]=profileSampleGlyph274(entry,control,icons[i]);
     }
     if(dim[0]||dim[1]){
-        glyphDim275++;
+        if(!boundary)glyphDim275++;
         if(!multiple&&dim[0]&&dim[1]&&dim[0]!=dim[1]&&depths[0]==depths[1]){
+            unsigned long installed=glyphBridged279;
             profileKeepPair279(state,page,icons[0],icons[1],dim[0],dim[1],depths[0]);
+            if(boundary&&installed!=glyphBridged279)glyphEarly280++;
         }else{glyphUnmatched279++;profileRelease279(state);}
         return;
     }
-    profileRelease279(state);
+    profileRecover280(state,icons[0],icons[1]);
     glyphVerified274++;
     if(icons[0]&&icons[1]&&!icons[0].layer.contents&&!icons[1].layer.contents)glyphGaps274++;
     if(!fades[0]&&!fades[1]&&!blurs[0]&&!blurs[1])
@@ -270,4 +278,30 @@ static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *p
         }
     }
     glyphPairs273++;
+}
+
+static void profileForeground273(WCDGlobalGlassBar544 *state,UIViewController *page){
+    profileInspect280(state,page,NO);
+}
+// Synchronous only at an existing layout / real completion boundary. The
+// cheap carrier check keeps all ordinary bar layout calls off this path.
+static void profileBoundary280(WCDGlobalGlassBar544 *state,UIViewController *page){
+    if(!state||!page||!NSThread.isMainThread||state.glyphBusy276||state.transitioning||
+       state.reconciling596||visualFinishing||state.nav.topViewController!=page||
+       state.bar.topItem!=page.navigationItem||!state.bar.window)return;
+    double age=CACurrentMediaTime()-state.glyphSettledAt279;
+    if(!(state.settledProfile274==page&&age>=0&&age<=.25)&&!profileRenewal276(state,page.navigationItem))return;
+    NSArray<UIBarButtonItem *> *pair=page.navigationItem.rightBarButtonItems;
+    if(pair.count!=2||NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateSerious)return;
+    state.glyphBusy276=YES;
+    @try{
+        for(UIBarButtonItem *button in pair){
+            UIView *carrier=button.customView;
+            for(unsigned i=0;i<4&&carrier;i++)carrier=carrier.superview;
+            if(!carrier||carrier.layer.opacity>.10||carrier.hidden||
+               ![NSStringFromClass(carrier.class) isEqualToString:@"SwiftUI._UIInheritedView"])return;
+        }
+        if(profileFlags268(pair)==0)profileInspect280(state,page,YES);
+    }@catch(__unused NSException *e){profileRelease279(state);}
+    @finally{state.glyphBusy276=NO;}
 }
