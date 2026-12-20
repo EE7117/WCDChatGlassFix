@@ -80,6 +80,7 @@ static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
 @private
     CALayer *_sprites[WSN_COUNT],*_snowClip[WSN_SURFACES];
     CAShapeLayer *_snow[WSN_SURFACES],*_water[WSN_SURFACES],*_light[WSN_SURFACES];
+    CAShapeLayer *_splash[WSN_SURFACES];
     UIImage *_rainTrail,*_waterDrop;
     NSArray<UIImage *> *_atlas;
     WSFlight292 _flights[WSN_FLAKES];
@@ -191,20 +192,28 @@ static BOOL wsBoundaries291;
     light.fillColor=nil;
     light.strokeColor=[UIColor colorWithWhite:1 alpha:_dark?.86:.95].CGColor;
     light.lineCap=kCALineCapRound;light.lineWidth=.62;
+    CAShapeLayer *spark=_splash[k];
+    spark.contentsScale=_displayScale;
+    spark.fillColor=[UIColor colorWithRed:.82 green:.94 blue:1 alpha:_dark?.68:.80].CGColor;
+    spark.strokeColor=[UIColor colorWithRed:_dark?.89:.21 green:_dark?.96:.50
+                                       blue:_dark?1:.73 alpha:_dark?.6:.54].CGColor;
+    spark.lineWidth=.44;spark.lineJoin=kCALineJoinRound;
 }
 - (void)waterLayers:(int)k {
-    // Batch all beads and highlights in two local paths per wet surface.
+    // Keep the transient splash separate from the much slower bead paths.
     // Attaching to the existing cap inherits its keyboard and page motion.
     if(!_water[k]){
         _water[k]=[CAShapeLayer layer];_light[k]=[CAShapeLayer layer];
-        _water[k].anchorPoint=_light[k].anchorPoint=CGPointZero;
+        _splash[k]=[CAShapeLayer layer];
+        _water[k].anchorPoint=_light[k].anchorPoint=_splash[k].anchorPoint=CGPointZero;
         [_snow[k] addSublayer:_water[k]];[_snow[k] addSublayer:_light[k]];
+        [_snow[k] addSublayer:_splash[k]];
         [self tintWater:k];
     }
     CGRect b=_snow[k].bounds;
     if(!CGRectEqualToRect(_water[k].bounds,b)){
-        _water[k].bounds=_light[k].bounds=b;
-        _water[k].position=_light[k].position=b.origin;
+        _water[k].bounds=_light[k].bounds=_splash[k].bounds=b;
+        _water[k].position=_light[k].position=_splash[k].position=b.origin;
     }
 }
 - (void)makeCap:(int)k {
@@ -226,11 +235,12 @@ static BOOL wsBoundaries291;
             for(int p=WSN_FLAKES;p<WSN_COUNT;p++)
                 if(_world->particles[p].source==k)_world->particles[p].source=-1;
             WSSurface *previous=&_world->surfaces[k];
+            _world->rainOut+=previous->water.film;
             for(int j=0;j<previous->water.count;j++)_world->rainOut+=previous->water.beads[j].mass;
             memset(previous,0,sizeof(WSSurface));
             if(_snowClip[k]){
                 _snowClip[k].hidden=YES; _snow[k].path=nil;
-                _water[k].path=_light[k].path=nil;
+                _water[k].path=_light[k].path=_splash[k].path=nil;
                 [_snowClip[k] removeFromSuperlayer];
             }
         }
@@ -313,6 +323,17 @@ static BOOL wsBoundaries291;
     if(!CGPointEqualToPoint(_snow[k].position,position))_snow[k].position=position;
     if(box.hidden)box.hidden=NO;
 }
+// Preserve real water and snow across interactive cancellation, but do
+// not freeze a splash in the air or replay it when a movie is closed.
+- (void)retireSplashes298 {
+    for(int k=0;k<WSN_SURFACES;k++){
+        WSSurface *s=&_world->surfaces[k];
+        if(!s->water.active&&!_splash[k].path)continue;
+        s->water.active=0;
+        _splash[k].path=nil;
+        if(!wsHasCap297(s))_snowClip[k].hidden=YES;
+    }
+}
 // The snow overlay outlives the pages. During the slide, keep the old
 // field frozen (including any pending edge mass). Move only the existing
 // paths, clipped to the still exposed part of the owner, never over the
@@ -321,6 +342,7 @@ static BOOL wsBoundaries291;
     if(context){
         if(!_transit){
             _transit=YES;_pauses++;
+            [self retireSplashes298];
             _lastSpan=(WSSpan294){0,self.bounds.size.width};
         }
         if(!_world->config.accumulate)return;
@@ -376,7 +398,7 @@ static BOOL wsBoundaries291;
 - (void)hideDeposits {
     for(int k=0;k<WSN_SURFACES;k++)if(_snowClip[k]){
         _snowClip[k].hidden=YES; _snow[k].path=nil;
-        _water[k].path=_light[k].path=nil;
+        _water[k].path=_light[k].path=_splash[k].path=nil;
         [_snowClip[k] removeFromSuperlayer];
     }
     for(int i=WSN_FLAKES;i<WSN_COUNT;i++)if(_sprites[i]&&!_sprites[i].hidden)_sprites[i].hidden=YES;
@@ -398,7 +420,8 @@ static BOOL wsBoundaries291;
             _rainTrail=nil;_waterDrop=nil;
             for(int k=0;k<WSN_SURFACES;k++)if(_water[k]){
                 [_water[k] removeFromSuperlayer];[_light[k] removeFromSuperlayer];
-                _water[k]=_light[k]=nil;
+                [_splash[k] removeFromSuperlayer];
+                _water[k]=_light[k]=_splash[k]=nil;
             }
         }
         _resetFlights=YES;_deferred=0;
@@ -415,6 +438,7 @@ static BOOL wsBoundaries291;
     self.hidden=covered;
     if(covered){
         _videoEntries++;
+        [self retireSplashes298];
         for(int k=0;k<WSN_SURFACES;k++){
             if([self locallyAttached:k])[_snowClip[k] removeFromSuperlayer];
         }
@@ -483,19 +507,24 @@ static BOOL wsBoundaries291;
     for(int k=0;k<WSN_SURFACES;k++){
         WSSurface *s=&_world->surfaces[k];
         if(!s->visible)continue;
+        if(!s->water.active&&_splash[k].path)_splash[k].path=nil;
         if(!s->water.count&&s->water.dirty){
             _water[k].path=_light[k].path=nil;
             s->water.dirty=false;
-            if(!s->loaded){_snowClip[k].hidden=YES;[_snowClip[k] removeFromSuperlayer];}
         }
-        if(!wsHasCap297(s))continue;
+        if(!wsHasCap297(s)){
+            if(_snowClip[k].superlayer){_snowClip[k].hidden=YES;[_snowClip[k] removeFromSuperlayer];}
+            continue;
+        }
         if(!_snowClip[k])[self makeCap:k];
         [self alignCap:k origin:CGPointMake(s->x,s->y) clip:_clip[k] opacity:_alpha[k]];
-        if(s->water.count&&s->water.dirty&&(paint||!_water[k].path)){
-            [self waterLayers:k];
+        BOOL wet=s->water.count&&(((s->water.dirty||s->dirty)&&paint)||!_water[k].path);
+        if(wet||s->water.active)[self waterLayers:k];
+        if(wet){
             wsPaintWater297(_water[k],_light[k],s);
             s->water.dirty=false;
         }
+        if(s->water.active)wsPaintSplash298(_splash[k],s,_world->time);
         if(s->dirty&&(paint||!_snow[k].path)){
             CGPathRef path=wsSnowPath291(s);
             _snow[k].path=path;
@@ -555,8 +584,12 @@ static BOOL wsBoundaries291;
             BOOL rain=p->type==WSN_RAIN;
             UIImage *tex=rain?_rainTrail:(chip&&p->type!=WSN_CHIP?_waterDrop:_atlas[chip?WSN_GRAIN:p->type]);
             if(layer.contents!=(__bridge id)tex.CGImage)layer.contents=(__bridge id)tex.CGImage;
-            if(!chip)layer.anchorPoint=CGPointMake(.5,rain?.95:.5);
-            layer.bounds=CGRectMake(0,0,rain?1.8+1.12*p->depth:p->size,p->size);
+            if(!chip){
+                CGPoint anchor=CGPointMake(.5,rain?.95:.5);
+                if(!CGPointEqualToPoint(layer.anchorPoint,anchor))layer.anchorPoint=anchor;
+            }
+            CGRect bounds=CGRectMake(0,0,rain?1.8+1.12*p->depth:p->size,p->size);
+            if(!CGRectEqualToRect(layer.bounds,bounds))layer.bounds=bounds;
         }
         if(chip){
             layer.position=CGPointMake(p->x,p->y);

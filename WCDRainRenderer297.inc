@@ -58,3 +58,40 @@ static void wsPaintWater297(CAShapeLayer *body,CAShapeLayer *light,const WSSurfa
     body.path=drops;light.path=glints;
     CGPathRelease(drops);CGPathRelease(glints);
 }
+
+// One short, local path for all crowns and micro-drops on this piece of
+// glass. No animation objects, layers or timers per impact.
+static void wsPaintSplash298(CAShapeLayer *layer,const WSSurface *s,double time){
+    CGMutablePathRef path=CGPathCreateMutable();
+    for(int i=0;i<s->water.active;i++){
+        const WSSplash298 *v=s->water.splashes+i;
+        double dt=time-v->born;
+        if(dt<0||dt>=v->duration)continue;
+        double x=v->u*s->width,y=wsBeadBase297(s,x);
+        // A thin sheet spreads along the tangent, rises at the two lips
+        // and folds back into the wet spot before the ballistic drops land.
+        double f=fmin(1,(dt+.006)/(.63*v->duration));
+        double lift=(.78+1.78*v->energy)*4*f*(1-f);
+        if(lift>.16)for(int side=-1;side<=1;side+=2){
+            double bias=1+.28*v->bias*side;
+            double reach=side*(1.75+(3.2+1.9*v->energy)*f)*bias;
+            double a=wsClamp(x+reach,0,s->width);
+            double dx=a-x;
+            if(fabs(dx)<.7)continue;
+            double b=wsBeadBase297(s,a),h=lift*bias;
+            CGPathMoveToPoint(path,NULL,x,y-.35);
+            CGPathAddCurveToPoint(path,NULL,x+.6*dx,y-.1*h,a-.25*dx,b-.42*h,a,b-h);
+            CGPathAddQuadCurveToPoint(path,NULL,a,b+.23*h,x,y-.35);
+            CGPathCloseSubpath(path);
+        }
+        for(int j=0;j<v->count;j++){
+            WSPoint298 p;
+            if(!wsJetPoint298(v,j,dt,&p))continue;
+            double px=x+p.x,py=y-.68+p.y;
+            if(px>=0&&px<=s->width&&py>wsBeadBase297(s,px))continue;
+            CGPathAddEllipseInRect(path,NULL,CGRectMake(px-p.r,py-p.r,2*p.r,2*p.r));
+        }
+    }
+    layer.path=path;
+    CGPathRelease(path);
+}

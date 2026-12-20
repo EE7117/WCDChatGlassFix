@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 with TemporaryDirectory() as td:
-    for name in ("snow291", "snow292", "snow293", "snow294", "snow295", "snow296", "weather297"):
+    for name in ("snow291", "snow292", "snow293", "snow294", "snow295", "snow296", "weather297", "rain298"):
         exe = Path(td) / name
         subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
                         str(root/"tests"/(name+".c")), "-lm", "-o", str(exe)], check=True)
@@ -50,7 +50,7 @@ assert update.index("||_transit)return") < update.index("[self discover:now]")
 assert "context.isAnimated" in manager and "snow292 extra=" in manager
 assert "snow292.c" in read(".github/workflows/build.yml")
 assert "wsDust(" not in renderer+manager+layout
-assert "if(!s->visible)continue" in renderer and "if(!wsHasCap297(s))continue" in renderer
+assert "if(!s->visible)continue" in renderer and "if(!wsHasCap297(s)){" in renderer
 assert "wsWeather297(_world,config.weather)" in renderer and "removeAllAnimations" in renderer
 assert 'stored[@"weather"]' in manager and '@"weather":@(c.weather)' in manager
 assert 'wsKey291=@"WCDGlass117.Snow.v1"' in manager and "applyWeather:wsOptions291" in manager
@@ -98,3 +98,7 @@ for target in ["build-ios.sh", ".github/workflows/build.yml"]:
     assert "-framework AVFoundation" in read(target)
 assert "snow293 hits=" in manager and "snow293.c" in read(".github/workflows/build.yml")
 print("PASS snow release wiring, public layout, motion, lifecycle and settings checks")
+assert "wsPaintSplash298(" in renderer and "retireSplashes298" in transition
+assert "rain298 bursts=" in manager and "rain298.c" in read(".github/workflows/build.yml")
+assert "WSN_SPRAY" not in read("WCDSnowPhysics.h") and "wsJetPoint298" in read("WCDRainRenderer297.inc")
+assert "view->_world->conserve=" in manager and "wsSplash298(" in read("WCDRain297.h")

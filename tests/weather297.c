@@ -25,6 +25,8 @@ static void audit(void){
         if(w.config.weather==WS297_RAIN)assert(!s->loaded);
         if(w.config.weather==WS297_SNOW)assert(!s->water.count);
         assert(s->water.count>=0&&s->water.count<=WS297_BEADS);
+        assert(isfinite(s->water.film)&&s->water.film>=0);
+        rain+=s->water.film;
         for(int j=0;j<s->water.count;j++){
             WSBead297 b=s->water.beads[j];
             assert(isfinite(b.v)&&b.u>=0&&b.u<=1&&b.mass>0);
@@ -39,7 +41,7 @@ static void audit(void){
         if(j<WSN_FLAKES)assert((p.type==WSN_RAIN)==wsRainSlot297(w.config.weather,j));
         else if(p.type==WSN_DRIP)rain+=p.mass;
         else if(p.type==WSN_CHIP)snow+=p.mass;
-        else assert(p.type==WSN_SPRAY&&p.mass==0);
+        else assert(0 && "unexpected debris type");
     }
     assert(fabs(rain-w.rainIn)<1e-7*fmax(1,w.rainIn));
     assert(fabs(snow-w.landed)<1e-7*fmax(1,w.landed));
@@ -57,9 +59,10 @@ static void impacts(void){
     assert(w.rainHits==1&&w.surfaces[1].water.count==1&&!w.surfaces[9].water.count);
     p=rain(201,505,518);assert(wsLand(&w,&p));
     assert(w.surfaces[1].water.count==1&&w.surfaces[1].water.beads[0].mass==8);
-    int flashes=0;
-    for(int i=WSN_FLAKES;i<WSN_COUNT;i++)flashes+=w.particles[i].active&&w.particles[i].type==WSN_SPRAY;
-    assert(flashes==4);
+    // Two immediate impacts on the same spot retain both masses but
+    // share one short, two-jet splash in the local surface path.
+    assert(w.splashes==1&&w.mergedSpray==1);
+    assert(w.surfaces[1].water.active==1&&w.surfaces[1].water.splashes[0].count==2);
     p=rain(311,510,620);assert(wsLand(&w,&p)&&w.surfaces[9].water.count==1);
     audit();
     WSWater297 q=w.surfaces[1].water;
@@ -93,7 +96,7 @@ static void motion(void){
     puts("PASS tilt in both directions, settle, shake, edge runoff and second rim");
 }
 static unsigned long simulate(int mode,int hz){
-    start(mode);geometry();
+    start(mode);geometry();w.conserve=(hz==30);
     for(int frame=0;frame<hz*32;frame++){
         double g=frame<hz*10?0:frame<hz*21?.65:-.54;
         wsAdvance(&w,1./hz,g);

@@ -12,7 +12,7 @@ static void wsDebug291(NSInteger row){
             if(w->config.weather!=WS297_RAIN)wsDust(w,s,8);
             if(w->config.weather!=WS297_SNOW){
                 WSParticle test={.type=WSN_RAIN,.mass=2};
-                for(int j=0;j<5;j++)wsRainContact297(w,k,&test,s->x+s->width*(j+1)/6);
+                for(int j=0;j<5;j++)wsRainContact297(w,k,&test,s->x+s->width*(j+1)/6,1);
             }
         }
         if(row==6||row==8)[v clearSnow];

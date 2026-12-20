@@ -268,6 +268,9 @@ static WCDSnowManager291 *wsManager291;
             default:break;
         }
         double x=wsLateral(g.x,g.y,g.z,turns);
+        // Under frame pressure cut only transient glints. Keep the same
+        // rain population, real impacts, water mass and motion clock.
+        view->_world->conserve=(_fps<=30||late||_slow>2);
         [view render:now elapsed:dt gravity:x shake:shake];
     }
     [CATransaction commit];
@@ -307,6 +310,7 @@ static void wsReport291(NSMutableString *out){
     unsigned long direct=0,strip=0,tier=0,attached=0,video=0,skipped=0;
     unsigned long land[WS296_EMOJI]={0},emoji=0,boards=0,boardHits=0;
     unsigned long rain=0,flakes=0,beads=0,rainHits=0,drips=0;
+    unsigned long splashes=0,active=0,limited=0;
     double boardRadius=0;
     if(wsManager291)for(WCDSnowOverlay291 *v in wsManager291->_overlays){
         for(int j=0;j<WSN_COUNT;j++){
@@ -316,6 +320,7 @@ static void wsReport291(NSMutableString *out){
             if(j<WSN_FLAKES){if(p->type==WSN_RAIN)rain++;else flakes++;}
         }
         rainHits+=v->_world->rainHits;drips+=v->_world->runoff;
+        splashes+=v->_world->splashes;limited+=v->_world->mergedSpray;
         for(int j=0;j<WSN_SURFACES;j++){
             WSSurface *s=&v->_world->surfaces[j];
             faces+=s->visible;upper+=s->visible&&s->interior;
@@ -327,7 +332,7 @@ static void wsReport291(NSMutableString *out){
             if(face.part>=1&&face.part<=WS296_EMOJI)land[face.part-1]+=s->contacts;
             attached+=[v locallyAttached:j];
             if(!s->visible)continue;
-            beads+=s->water.count;
+            beads+=s->water.count;active+=s->water.active;
             emoji+=face.part==WS296_EMOJI;
             if(role==WS296_BOARD){boards++;boardRadius=s->radius;boardHits+=s->contacts;}
             inputSnow+=role==WS293_INPUT&&s->loaded;
@@ -358,4 +363,5 @@ static void wsReport291(NSMutableString *out){
         emoji,land[WS296_EMOJI-1],boards,boardRadius,boardHits];
     [out appendFormat:@"weather297 mode=%d rain=%lu snow=%lu beads=%lu rainHits=%lu drips=%lu\n",
         wsOptions291.weather,rain,flakes,beads,rainHits,drips];
+    [out appendFormat:@"rain298 bursts=%lu active=%lu limited=%lu\n",splashes,active,limited];
 }
