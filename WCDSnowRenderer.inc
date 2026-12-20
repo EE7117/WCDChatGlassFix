@@ -71,7 +71,10 @@ static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
     double _nextDiscovery,_nextBase,_deferred,_keyboardUntil;
     BOOL _resetFlights,_transit;
     unsigned long _plans,_checks,_flying,_pauses,_swaps,_resumed;
-    double _nextPaint;
+    double _nextPaint,_nextVideo;
+    unsigned long _videoSkips,_videoEntries;
+    BOOL _movie;
+    __weak UIViewController *_videoPage;
 @private
     CALayer *_sprites[WSN_COUNT],*_snowClip[WSN_SURFACES];
     CAShapeLayer *_snow[WSN_SURFACES];
@@ -97,6 +100,8 @@ static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
 - (void)render:(double)now elapsed:(double)dt gravity:(double)x shake:(double)shake;
 - (void)transition:(id<UIViewControllerTransitionCoordinator>)context page:(UIViewController *)page;
 - (void)clearSnow;
+- (void)videoCover:(BOOL)covered;
+- (BOOL)locallyAttached:(int)slot;
 - (WCDSnowSurface291 *)faceAt:(int)index;
 @end
 
@@ -128,7 +133,12 @@ static BOOL wsBoundaries291;
     }
     return self;
 }
-- (void)dealloc { free(_world); }
+- (void)dealloc {
+    // Local caps have a parent outside the overlay. Their lifetime is
+    // strictly that of this scene, also when Reduce Motion is switched on.
+    for(int k=0;k<WSN_SURFACES;k++)[_snowClip[k] removeFromSuperlayer];
+    free(_world);
+}
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     // Full-screen presentations can temporarily detach the entire root view.
@@ -166,12 +176,12 @@ static BOOL wsBoundaries291;
     cap.lineJoin=kCALineJoinRound;
     [self tint:cap];
     [box addSublayer:cap];
-    [self.layer insertSublayer:box atIndex:0];
 }
 - (void)bind:(WCDSnowSurface291 *)face slot:(int)k {
     WCDSnowSurface291 *old=_faces[k];
     if(!old&&!face)return;
-    if(!face||old.anchor!=face.anchor||old.role!=face.role||old.interior!=face.interior||!CGRectEqualToRect(old.rect,face.rect)){
+    if(!face||old.anchor!=face.anchor||old.part!=face.part||old.role!=face.role||
+       old.interior!=face.interior||(!face.part&&!CGRectEqualToRect(old.rect,face.rect))){
         // This slot can be reassigned while debris from its previous owner
         // is still airborne. Those particles may land on the replacement.
         if(old){
@@ -180,6 +190,7 @@ static BOOL wsBoundaries291;
             memset(&_world->surfaces[k],0,sizeof(WSSurface));
             if(_snowClip[k]){
                 _snowClip[k].hidden=YES; _snow[k].path=nil;
+                [_snowClip[k] removeFromSuperlayer];
             }
         }
     }
@@ -211,7 +222,9 @@ static BOOL wsBoundaries291;
         if(!v){if(_faces[k])[self bind:nil slot:k];continue;}
         WCDSnowSurface291 *match=nil;
         for(NSUInteger j=0;j<visible.count;j++){
-            if(visible[j].anchor==v){match=visible[j];used[j]=YES;break;}
+            if(!used[j]&&visible[j].anchor==v&&visible[j].part==_faces[k].part){
+                match=visible[j];used[j]=YES;break;
+            }
         }
         [self bind:match slot:k];
     }
@@ -227,7 +240,29 @@ static BOOL wsBoundaries291;
 - (void)alignCap:(int)k origin:(CGPoint)origin clip:(CGRect)clip opacity:(CGFloat)alpha {
     WSSurface *s=&_world->surfaces[k];
     CALayer *box=_snowClip[k];
-    BOOL cropped=CGRectGetMinX(clip)>origin.x+.01||CGRectGetMaxX(clip)<origin.x+s->width-.01;
+    WCDSnowSurface291 *face=_faces[k];
+    UIView *mount=face.mount,*anchor=face.anchor;
+    // A presentationLayer sample is already a displayed frame. Replaying its
+    // position on the next commit leaves the snow behind a moving keyboard.
+    // Put just the path into the non-clipping local coordinate system. CA
+    // then applies the same ancestor animations to glass and cap atomically.
+    BOOL local=NO;
+    if(!_transit&&mount&&mount.window==self.window&&!mount.clipsToBounds&&!mount.layer.mask&&
+       (mount==anchor||anchor.superview==mount)){
+        CGRect r=face.placement;
+        if(!CGRectIsEmpty(r)&&fabs(r.size.width-s->width)<.5){
+            local=YES;
+            origin=r.origin;
+            clip=CGRectMake(origin.x-1,origin.y-21,s->width+2,s->radius+23);
+            alpha=anchor==mount?1:anchor.alpha;
+        }
+    }
+    CALayer *parent=local?mount.layer:self.layer;
+    if(box.superlayer!=parent){
+        [box removeFromSuperlayer];
+        if(local)[parent addSublayer:box];else [parent insertSublayer:box atIndex:0];
+    }
+    BOOL cropped=!local&&(CGRectGetMinX(clip)>origin.x+.01||CGRectGetMaxX(clip)<origin.x+s->width-.01);
     if(box.masksToBounds!=cropped)box.masksToBounds=cropped;
     if(!CGRectEqualToRect(box.frame,clip))box.frame=clip;
     if(fabs(box.opacity-alpha)>.001)box.opacity=alpha;
@@ -300,6 +335,7 @@ static BOOL wsBoundaries291;
 - (void)hideDeposits {
     for(int k=0;k<WSN_SURFACES;k++)if(_snowClip[k]&&_snow[k].path){
         _snowClip[k].hidden=YES; _snow[k].path=nil;
+        [_snowClip[k] removeFromSuperlayer];
     }
     for(int i=WSN_FLAKES;i<WSN_COUNT;i++)if(_sprites[i]&&!_sprites[i].hidden)_sprites[i].hidden=YES;
     _nextDiscovery=_nextPaint=0;
@@ -307,6 +343,25 @@ static BOOL wsBoundaries291;
 - (void)clearSnow {
     wsClear293(_world);
     [self hideDeposits];
+}
+- (BOOL)locallyAttached:(int)k {
+    CALayer *parent=_snowClip[k].superlayer;
+    return parent&&parent!=self.layer&&!_snowClip[k].hidden;
+}
+- (void)videoCover:(BOOL)covered {
+    _movie=covered;
+    self.hidden=covered;
+    if(covered){
+        _videoEntries++;
+        for(int k=0;k<WSN_SURFACES;k++){
+            if([self locallyAttached:k])[_snowClip[k] removeFromSuperlayer];
+        }
+        // Stop feeding the compositor while the recording is on screen.
+        for(int k=0;k<WSN_FLAKES;k++)if(_sprites[k])[_sprites[k] removeAllAnimations];
+    }else{
+        _nextDiscovery=_nextBase=_nextPaint=_deferred=0;
+        _resetFlights=YES;
+    }
 }
 - (void)updateSurfaces:(double)now {
     WSWorld *w=_world;
@@ -316,7 +371,7 @@ static BOOL wsBoundaries291;
     CGRect keyboard=!movingKeyboard?self.superview.keyboardLayoutGuide.layoutFrame:CGRectZero;
     BOOL raised=keyboard.size.height>self.superview.safeAreaInsets.bottom+1;
     WSVisibility293 cache[64]={0};
-    CALayer *canvas=(movingKeyboard||_faces[0]||_faces[1])?self.layer.presentationLayer:nil;
+    CALayer *canvas=self.layer.presentationLayer;
     for(int k=0;k<WSN_SURFACES;k++){
         WSSurface *s=&w->surfaces[k];
         s->visible=false;
@@ -324,7 +379,12 @@ static BOOL wsBoundaries291;
         if(!face)continue;
         CGFloat radius=0,alpha=0;
         CGRect clip=CGRectZero;
-        BOOL moving=movingKeyboard&&face.role;
+        UIView *port=face.viewport;
+        BOOL tracking=[port isKindOfClass:UIScrollView.class]&&
+            (((UIScrollView *)port).dragging||((UIScrollView *)port).decelerating);
+        BOOL moving=movingKeyboard||(!tracking&&s->loaded);
+        if(face.part==WS295_MAIN&&!movingKeyboard&&
+           !CGSizeEqualToSize(face.measured,face.anchor.bounds.size))_nextDiscovery=0;
         CGRect f=wsReadRect291(face,self,canvas,cache,moving,&radius,&alpha,&clip);
         if(CGRectIsNull(f)||(raised&&CGRectContainsPoint(keyboard,CGPointMake(CGRectGetMidX(f),CGRectGetMinY(f))))){
             _snowClip[k].hidden=YES; continue;

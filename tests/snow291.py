@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 with TemporaryDirectory() as td:
-    for name in ("snow291", "snow292", "snow293", "snow294"):
+    for name in ("snow291", "snow292", "snow293", "snow294", "snow295"):
         exe = Path(td) / name
         subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
                         str(root/"tests"/(name+".c")), "-lm", "-o", str(exe)], check=True)
@@ -67,5 +67,19 @@ assert layout.index("if(wsInputGroup294(") < layout.index("int role=wsComposer29
 assert "if(button&&v!=bar)return" not in layout and "wsRow294(boxes" in layout
 assert "snow294 swaps=" in manager and "snow294.c" in read(".github/workflows/build.yml")
 assert "UIKeyboardWillChangeFrameNotification" in manager
+assert "snow295 direct=" in manager and "snow295.c" in read(".github/workflows/build.yml")
+assert "wsRowFromBar295(bar,root,items)" in layout and "wsTier295(" in layout and "wsBottom295(" in layout
+assert layout.index("wsRowFromBar295(bar,root,items)") < layout.index("wsTools293(sibling")
+assert "face.part=i+1" in layout and "face.mount=bar;" in layout
+assert "!used[j]&&visible[j].anchor==v&&visible[j].part==_faces[k].part" in renderer
+assert "(!face.part&&!CGRectEqualToRect" in renderer and "wsPartRect295(item,v,src)" in layout
+assert "if(mount==v)item.placement=local" in layout and "CGRect r=face.placement;" in renderer
+assert "if(local)[parent addSublayer:box]" in renderer and "if(!_transit&&mount" in renderer
+assert renderer.count("[_snowClip[k] removeFromSuperlayer]")>=4
+assert "AVPlayerLayer.class" in manager and "AVSampleBufferDisplayLayer.class" in manager
+assert manager.index("if(movie){view->_videoSkips++;continue;}") < manager.index("[view render:now")
+assert "wsVideoLayer295" in manager and "wsMovie295" in manager and "_resetFlights=YES" in renderer
+for target in ["build-ios.sh", ".github/workflows/build.yml"]:
+    assert "-framework AVFoundation" in read(target)
 assert "snow293 hits=" in manager and "snow293.c" in read(".github/workflows/build.yml")
 print("PASS snow release wiring, public layout, motion, lifecycle and settings checks")

@@ -1,4 +1,5 @@
 #import <CoreMotion/CoreMotion.h>
+#import <AVFoundation/AVSampleBufferDisplayLayer.h>
 #import "WCDSnowPhysics.h"
 #import "WCDSnowFlight292.h"
 #import "WCDSnowLayout.inc"
@@ -50,6 +51,49 @@ static WSConfig wsLoad291(void){
     if(owner)[owner tick:link]; else [link invalidate];
 }
 @end
+
+// Only the existing full-screen media viewer qualifies. Look for a visible
+// video output, never the media URL, item, playback controls or a chat cell.
+static BOOL wsVideoLayer295(CALayer *layer,CALayer *root,int depth,int *budget){
+    if(depth>14||*budget<=0)return NO;
+    --*budget;
+    if(layer.hidden||layer.opacity<.02)return NO;
+    if([layer isKindOfClass:AVPlayerLayer.class]||[layer isKindOfClass:AVSampleBufferDisplayLayer.class]){
+        if([layer isKindOfClass:AVPlayerLayer.class]&&!((AVPlayerLayer *)layer).readyForDisplay)return NO;
+        CGRect r=[layer convertRect:layer.bounds toLayer:root];
+        return wsMovie295(root.bounds.size.width,root.bounds.size.height,wsBox295(r,root.bounds));
+    }
+    for(CALayer *l in layer.sublayers.reverseObjectEnumerator){
+        if(*budget<=0)break;
+        if(wsVideoLayer295(l,root,depth+1,budget))return YES;
+    }
+    return NO;
+}
+
+static BOOL wsVideo295(WCDSnowOverlay291 *overlay,UIViewController *root,
+                       UIViewController *top,double now){
+    if(!overlay->_movie&&now<overlay->_nextVideo)return NO;
+    UIViewController *p=root.presentedViewController?:top.presentedViewController?:top?:root;
+    for(int i=0;i<6;i++){
+        UIViewController *next=p.presentedViewController;
+        if(!next&&[p isKindOfClass:UINavigationController.class])next=((UINavigationController *)p).topViewController;
+        if(!next&&[p isKindOfClass:UITabBarController.class])next=((UITabBarController *)p).selectedViewController;
+        if(!next||next==p)break;
+        p=next;
+    }
+    if(p==overlay->_videoPage&&now<overlay->_nextVideo)return overlay->_movie;
+    overlay->_videoPage=p;
+    overlay->_nextVideo=now+.25;
+    UIView *view=p.viewIfLoaded;
+    if(![NSStringFromClass(p.class) isEqualToString:@"MMImagePreviewBrowserController"]||
+       view.window!=overlay.window||view.hidden||view.alpha<.95)return NO;
+    CGRect r=[view convertRect:view.bounds toView:overlay];
+    CGRect shown=CGRectIntersection(r,overlay.bounds);
+    if(shown.size.width<.94*overlay.bounds.size.width||shown.size.height<.94*overlay.bounds.size.height)return NO;
+    int budget=128;
+    return wsVideoLayer295(view.layer,view.layer,0,&budget);
+}
+
 
 static WCDSnowManager291 *wsManager291;
 
@@ -208,6 +252,10 @@ static WCDSnowManager291 *wsManager291;
         if(!context.isAnimated)context=nil;
         if(context){_navTicks++;navigating=YES;}
         [view transition:context page:nav.topViewController?:root];
+        if(context)view->_nextVideo=0;
+        BOOL movie=!context&&wsVideo295(view,root,nav.topViewController,now);
+        if(movie!=view->_movie)[view videoCover:movie];
+        if(movie){view->_videoSkips++;continue;}
         // Root content stays below presented controllers and the keyboard.
         int turns=0;
         switch(scene.interfaceOrientation){
@@ -254,6 +302,8 @@ static void wsReport291(NSMutableString *out){
     unsigned long plans=0,checks=0,flying=0,pauses=0;
     unsigned long hits=0,loads=0,input=0,side=0,tool=0;
     unsigned long swaps=0,resumed=0,grouped=0,bound=0,inputSnow=0,sideSnow=0;
+    unsigned long direct=0,strip=0,tier=0,attached=0,video=0,skipped=0;
+    unsigned long land[3]={0};
     if(wsManager291)for(WCDSnowOverlay291 *v in wsManager291->_overlays){
         for(int j=0;j<WSN_COUNT;j++)count+=v->_world->particles[j].active;
         for(int j=0;j<WSN_SURFACES;j++){
@@ -263,6 +313,9 @@ static void wsReport291(NSMutableString *out){
             int role=face.role;
             bound+=role==WS293_INPUT||role==WS293_SIDE;
             grouped+=face.grouped;
+            direct+=face.method==1;strip+=face.method==2;tier+=face.method==3;
+            if(face.part>=1&&face.part<=3)land[face.part-1]+=s->contacts;
+            attached+=[v locallyAttached:j];
             if(!s->visible)continue;
             inputSnow+=role==WS293_INPUT&&s->loaded;
             sideSnow+=role==WS293_SIDE&&s->loaded;
@@ -270,6 +323,7 @@ static void wsReport291(NSMutableString *out){
             input+=role==WS293_INPUT;side+=role==WS293_SIDE;tool+=role==WS293_TOOL;
         }
         swaps+=v->_swaps;resumed+=v->_resumed;
+        video+=v->_videoEntries;skipped+=v->_videoSkips;
         hits+=v->_world->hits;
         plans+=v->_plans;flying+=v->_flying;checks+=v->_checks;pauses+=v->_pauses;
     }
@@ -285,4 +339,6 @@ static void wsReport291(NSMutableString *out){
         hits,loads,input,side,tool,m->_navLate,m->_navPeak];
     if(m)[out appendFormat:@"snow294 swaps=%lu resumed=%lu grouped=%lu bound=%lu inputSnow=%lu sideSnow=%lu\n",
         swaps,resumed,grouped,bound,inputSnow,sideSnow];
+    if(m)[out appendFormat:@"snow295 direct=%lu strip=%lu tier=%lu local=%lu inputHits=%lu leftHits=%lu rightHits=%lu video=%lu skipped=%lu\n",
+        direct,strip,tier,attached,land[0],land[1],land[2],video,skipped];
 }

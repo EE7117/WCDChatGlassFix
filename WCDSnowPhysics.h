@@ -31,6 +31,7 @@ typedef struct {
     double base[WSN_BINS],height[WSN_BINS],speed[WSN_BINS+1];
     double pending[2],edgeSpeed[2],delay[2];
     bool visible,dirty,sleeping,interior,loaded;
+    unsigned long contacts;
 } WSSurface;
 typedef struct {
     WSConfig config;
@@ -313,6 +314,7 @@ static inline bool wsContact293(WSWorld *w,WSParticle *p,bool collect,uint32_t m
     p->active=false;
     if(!collect)return true;
     w->hits++;
+    w->surfaces[hit].contacts++;
     wsDeposit(w,&w->surfaces[hit],p->previousX+(p->x-p->previousX)*best,
               p->mass,2.6+.69*p->size);
     if(p->type!=WSN_CHIP)w->landed+=p->mass;

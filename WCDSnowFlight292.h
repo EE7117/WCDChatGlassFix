@@ -102,6 +102,50 @@ static inline bool wsRow294(const WSBox294 *boxes,int n,double width,double heig
     return true;
 }
 
+// A confirmed composer has three stable slots even when the framework
+// replaces its anonymous descendants. Positions are relative to bar.bounds.
+enum { WS295_MAIN=1, WS295_LEFT, WS295_RIGHT };
+static inline bool wsBottom295(double width,double height,WSBox294 strip,WSBox294 out[3]){
+    // Full-width, bottom-aligned material strip measured in the bar. Only
+    // infer the gutters when a hosting layer doesn't expose its children.
+    double d=strip.h;
+    if(!(isfinite(width)&&isfinite(height)&&isfinite(strip.y)&&d>=32&&d<=72&&
+         width>=5*d&&fabs(strip.x)<1&&fabs(strip.w-width)<1&&strip.y>=-1&&
+         fabs(strip.y+d-height)<1))return false;
+    double inset=d+d/8;
+    out[0]=(WSBox294){inset,strip.y,width-2*inset,d};
+    out[1]=(WSBox294){0,strip.y,d,d};
+    out[2]=(WSBox294){width-d,strip.y,d,d};
+    WSRow294 row;
+    return wsRow294(out,3,width,height,&row);
+}
+// Measured shortcut strip is a sibling of the verified glass input bar.
+// This last resort is only for the single-line, two-tier arrangement.
+static inline bool wsTier295(double w,double h,double top,double thickness,WSBox294 out[3]){
+    double d=thickness*1.2, gap=h-d-top-thickness;
+    if(!(top>=-1&&top<=thickness*.35&&gap>=thickness*.15&&gap<=thickness*.35))return false;
+    return wsBottom295(w,h,(WSBox294){0,h-d,w,d},out);
+}
+static inline WSBox294 wsFit295(WSBox294 b,int part,double dw,double dh){
+    if(part==WS295_MAIN){
+        b.w+=dw;
+        // The composing field expands upwards while the side controls stay
+        // attached to the lower edge. Large layout changes are remeasured.
+        double grow=fmax(-b.h+27,dh);
+        b.h+=grow;b.y+=dh-grow;
+    }else{
+        if(part==WS295_RIGHT)b.x+=dw;
+        b.y+=dh;
+    }
+    return b;
+}
+static inline bool wsMovie295(double w,double h,WSBox294 b){
+    if(!(w>0&&h>0&&b.w>0&&b.h>0&&isfinite(b.x)&&isfinite(b.y)&&
+         isfinite(b.w)&&isfinite(b.h)))return false;
+    double x=fmin(w,b.x+b.w)-fmax(0,b.x),y=fmin(h,b.y+b.h)-fmax(0,b.y);
+    return x>=.85*w&&y>=.20*h&&x*y>=.21*w*h;
+}
+
 // Snow lives above both pages. Intersect it with the departing page, then
 // subtract a foreground destination. A pop has the opposite stacking order.
 // Fail closed for ambiguous, detached or non-horizontal transitions.

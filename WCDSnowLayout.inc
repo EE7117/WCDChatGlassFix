@@ -4,9 +4,11 @@ static NSMapTable<UIView *,NSArray *> *wsCustom291;
 static NSString *const wsGeometryChanged291=@"WCDGlass117.Snow.Geometry";
 
 @interface WCDSnowSurface291 ()
-@property(nonatomic) CGRect candidate;
+@property(nonatomic) CGRect candidate,placement;
 @property(nonatomic) BOOL interior,grouped;
-@property(nonatomic) int role;
+@property(nonatomic) int role,part,method;
+@property(nonatomic) CGSize measured;
+@property(nonatomic,weak) UIView *mount,*target;
 @property(nonatomic,weak) UIView *viewport;
 @end
 
@@ -138,6 +140,12 @@ static WCDSnowSurface291 *wsInclude292(NSMutableArray<WCDSnowSurface291 *> *item
     WCDSnowSurface291 *surface=[WCDSnowSurface291 on:view rect:CGRectNull
           shape:radius>0?WCDSnowRounded291:WCDSnowCapsule291 radius:radius];
     surface.candidate=f; surface.interior=YES; surface.viewport=clip;
+    // An ordinary, unclipped backing can carry its own decoration during
+    // scrolling. Never put layers inside the effect's material hierarchy.
+    UIView *parent=view.superview;
+    if(parent.class==UIView.class&&!parent.clipsToBounds&&!parent.layer.mask&&
+       [view isKindOfClass:UIVisualEffectView.class]&&
+       CGRectEqualToRect(view.frame,parent.bounds)&&parent!=root)surface.mount=parent;
     [items addObject:surface];
     return surface;
 }
@@ -166,30 +174,92 @@ static void wsBarSide292(NSArray<UIBarButtonItem *> *buttons,UIView *root,UINavi
         if(v.bounds.size.height>=28&&[v isDescendantOfView:bar])wsInclude292(items,v,root,0);
     }
 }
-// Match the three actual outer hosts before descending to their inner
-// editor, glyph and hit-target views. This also handles control wrappers.
+// Bar + part owns the field. An individual child only supplies geometry,
+// never the lifetime or the parent layer of the stored snow.
+static BOOL wsBindRow295(UIView *bar,UIView *root,NSMutableArray *items,
+                         WSBox294 boxes[3],NSArray<UIView *> *targets,int method){
+    if(items.count+3>WSN_SURFACES-2||![bar isDescendantOfView:root])return NO;
+    for(int i=0;i<3;i++){
+        WSBox294 b=boxes[i];
+        CGRect local=CGRectMake(b.x,b.y,b.w,b.h);
+        WCDSnowSurface291 *face=[WCDSnowSurface291 on:bar rect:local
+            shape:i?WCDSnowCircle291:WCDSnowRounded291 radius:MIN(boxes[1].h,b.h)*.5];
+        face.role=i?WS293_SIDE:WS293_INPUT;
+        face.part=i+1;face.method=method;face.measured=bar.bounds.size;
+        face.grouped=YES;face.interior=YES;face.mount=bar;
+        if(targets)face.target=targets[i];
+        face.candidate=[bar convertRect:CGRectOffset(local,bar.bounds.origin.x,bar.bounds.origin.y) toView:root];
+        [items addObject:face];
+    }
+    return YES;
+}
+
+static WSBox294 wsBox295(CGRect f,CGRect bounds){
+    return (WSBox294){f.origin.x-bounds.origin.x,f.origin.y-bounds.origin.y,f.size.width,f.size.height};
+}
+
 static BOOL wsInputGroup294(NSArray<UIView *> *children,UIView *bar,UIView *root,NSMutableArray *items){
     NSUInteger n=children.count;
     if(n<3||n>WS294_CHILDREN)return NO;
     WSBox294 boxes[WS294_CHILDREN]={0};
-    CGRect bounds=[bar convertRect:bar.bounds toView:root];
+    CGRect bounds=bar.bounds;
     for(NSUInteger j=0;j<n;j++){
         UIView *child=children[j];
         if(child.hidden||child.alpha<.02)continue;
-        CGRect f=[child convertRect:child.bounds toView:root];
-        boxes[j]=(WSBox294){f.origin.x-bounds.origin.x,f.origin.y-bounds.origin.y,
-                            f.size.width,f.size.height};
+        boxes[j]=wsBox295([child convertRect:child.bounds toView:bar],bounds);
     }
     WSRow294 row;
     if(!wsRow294(boxes,(int)n,bounds.size.width,bounds.size.height,&row))return NO;
-    int indices[]={row.input,row.left,row.right};
-    for(int i=0;i<3;i++){
-        UIView *anchor=children[indices[i]];
-        WCDSnowSurface291 *face=wsInclude292(items,anchor,root,i?0:row.radius);
-        face.role=i?WS293_SIDE:WS293_INPUT;
-        face.grouped=YES;
+    WSBox294 parts[]={boxes[row.input],boxes[row.left],boxes[row.right]};
+    return wsBindRow295(bar,root,items,parts,@[children[row.input],children[row.left],children[row.right]],1);
+}
+
+// Search only within the existing bar. A non-clipping zero-size group or
+// a control wrapper must not terminate the search before its children.
+static BOOL wsRowTree295(UIView *v,UIView *bar,UIView *root,NSMutableArray *items,
+                         int depth,int *budget,WSBox294 *strip){
+    if(depth>12||*budget<=0||v.hidden||v.alpha<.02)return NO;
+    --*budget;
+    NSArray<UIView *> *children=v.subviews;
+    if(wsInputGroup294(children,bar,root,items))return YES;
+    if([v isKindOfClass:UITextView.class]||[v isKindOfClass:UITextField.class]||
+       [v isKindOfClass:UIScrollView.class])return NO;
+    if(!strip->h&&depth<=7){
+        int probes=12;
+        for(CALayer *l in v.layer.sublayers){
+            if(--probes<0)break;
+            if(l.hidden||l.opacity<.02||[l.delegate isKindOfClass:UIView.class])continue;
+            WSBox294 b=wsBox295([l convertRect:l.bounds toLayer:bar.layer],bar.bounds),parts[3];
+            if(wsBottom295(bar.bounds.size.width,bar.bounds.size.height,b,parts)){*strip=b;break;}
+        }
     }
-    return YES;
+    for(UIView *child in children){
+        if(*budget<=0)break;
+        if(wsRowTree295(child,bar,root,items,depth+1,budget,strip))return YES;
+    }
+    return NO;
+}
+
+static BOOL wsRowFromBar295(UIView *bar,UIView *root,NSMutableArray *items){
+    WSBox294 strip={0},parts[3];
+    int budget=64;
+    if(wsRowTree295(bar,bar,root,items,0,&budget,&strip))return YES;
+    CGSize size=bar.bounds.size;
+    if(wsBottom295(size.width,size.height,strip,parts))
+        return wsBindRow295(bar,root,items,parts,nil,2);
+    // Bound to the chat UI observed in the device trace. A generic horizontal
+    // accessory view or an unrelated text editor must not create a ledge.
+    BOOL glass=NO;
+    for(UIView *child in bar.subviews)
+        if(!child.hidden&&child.alpha>=.02&&[NSStringFromClass(child.class) isEqualToString:@"WCGlassEffectTransitionView"]){glass=YES;break;}
+    if(!glass)return NO;
+    for(UIView *s in bar.superview.subviews){
+        if(s.hidden||s.alpha<.02||![NSStringFromClass(s.class) isEqualToString:@"WCPulseToolBarView"])continue;
+        CGRect f=[s convertRect:s.bounds toView:bar];
+        if(f.size.width>=size.width*.9&&wsTier295(size.width,size.height,f.origin.y-bar.bounds.origin.y,f.size.height,parts))
+            return wsBindRow295(bar,root,items,parts,nil,3);
+    }
+    return NO;
 }
 
 // Locate the clipped text capsule and the two round controls without
@@ -202,7 +272,6 @@ static void wsInput293(UIView *v,UIView *bar,UIView *root,NSMutableArray *items,
        [v isKindOfClass:UILabel.class]||[v isKindOfClass:UICollectionView.class]||
        [v isKindOfClass:UITableView.class])return;
     NSArray<UIView *> *children=v.subviews;
-    if(wsInputGroup294(children,bar,root,items))return;
     BOOL button=[v isKindOfClass:UIControl.class];
     CGFloat radius=v.layer.cornerRadius;
     if(v!=bar&&(button||(v.clipsToBounds&&radius>=10))){
@@ -231,7 +300,9 @@ static void wsTools293(UIView *v,UIView *root,NSMutableArray *items,int depth,in
     if(inCell&&[v isKindOfClass:UIVisualEffectView.class]){
         CGSize z=v.bounds.size;
         if(((UIVisualEffectView *)v).effect&&z.height>=24&&z.height<=76&&z.width>=z.height*.85){
-            wsInclude292(items,v,root,v.layer.cornerRadius).role=WS293_TOOL;
+            WCDSnowSurface291 *tool=wsInclude292(items,v,root,v.layer.cornerRadius);
+            tool.role=WS293_TOOL;
+            if(!v.superview.clipsToBounds)tool.mount=v.superview;
         }
         return;
     }
@@ -247,7 +318,7 @@ static void wsChat293(UIViewController *page,UIView *root,NSMutableArray *items)
     UIView *bar=chatInputBar293(page);
     if(!bar||bar.hidden||bar.alpha<.02)return;
     int controls=80,tools=80;
-    wsInput293(bar,bar,root,items,0,&controls);
+    if(!wsRowFromBar295(bar,root,items))wsInput293(bar,bar,root,items,0,&controls);
     for(UIView *sibling in bar.superview.subviews){
         if(tools<=0)break;
         if(sibling!=bar&&sibling.bounds.size.height<=100)wsTools293(sibling,root,items,0,&tools,NO);
@@ -358,16 +429,44 @@ static CGFloat wsVisibility293(UIView *v,UIView *root,WSVisibility293 *cache){
     return opacity;
 }
 
-// Ordinary scrolls use model geometry. During navigation and keyboard
-// motion read the source, viewport and overlay in the SAME presentation tree.
+static CGRect wsPartRect295(WCDSnowSurface291 *item,UIView *bar,CALayer *src){
+    UIView *v=item.target;
+    CGRect bounds=src?src.bounds:bar.bounds;
+    if(v&&[v isDescendantOfView:bar]){
+        CALayer *shown=src?v.layer.presentationLayer:nil;
+        if(v.hidden||v.alpha<.02)return CGRectNull;
+        if(!src||shown){
+            CGRect f=shown?[shown convertRect:shown.bounds toLayer:src]:[v convertRect:v.bounds toView:bar];
+            if(f.size.width>=18&&f.size.height>=18&&CGRectIntersectsRect(f,bounds))return f;
+        }
+    }
+    WSBox294 b=wsFit295(wsBox295(item.rect,CGRectZero),item.part,
+                        bounds.size.width-item.measured.width,bounds.size.height-item.measured.height);
+    return CGRectMake(b.x+bounds.origin.x,b.y+bounds.origin.y,b.w,b.h);
+}
+
+// Sample the source, viewport and overlay in the same presentation tree.
+// Direct scroll tracking uses model coordinates to avoid a one-tick delay.
 static CGRect wsReadRect291(WCDSnowSurface291 *item,UIView *overlay,CALayer *canvas,
                              WSVisibility293 *cache,BOOL moving,CGFloat *radius,CGFloat *opacity,CGRect *clip){
     UIView *v=item.anchor,*root=overlay.superview;
     if(!v||!root||v.window!=overlay.window||v.hidden||v.alpha<.01)return CGRectNull;
     CALayer *src=canvas&&(moving||!item.interior)?v.layer.presentationLayer:nil;
-    CGRect local=CGRectIsNull(item.rect)?(src?src.bounds:v.bounds):item.rect;
+    CGRect local=item.part?wsPartRect295(item,v,src):
+        (CGRectIsNull(item.rect)?(src?src.bounds:v.bounds):item.rect);
+    if(CGRectIsEmpty(local))return CGRectNull;
     *clip=overlay.bounds; *opacity=src?src.opacity:v.alpha;
     CGRect frame=src?[src convertRect:local toLayer:canvas]:[v convertRect:local toView:overlay];
+    UIView *mount=item.mount;
+    if(mount){
+        // Keep the relative transform, never a previous screen origin. With
+        // the keyboard, common ancestor travel cancels in this conversion.
+        if(mount==v)item.placement=local;
+        else if(v.superview==mount){
+            CALayer *parent=src.superlayer;
+            item.placement=parent?[src convertRect:local toLayer:parent]:[v convertRect:local toView:mount];
+        }else item.placement=CGRectNull;
+    }
     if(item.interior){
         if(!wsRim292(frame.origin.x,frame.origin.y,frame.size.width,frame.size.height,
                      overlay.bounds.size.width,overlay.bounds.size.height))return CGRectNull;
