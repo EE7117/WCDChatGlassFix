@@ -17,14 +17,14 @@ static unsigned long entryMounts192,entryRepairs192,entryFailures192;
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.285: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.286: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.285. Read preferences once on the main thread.
+// WCDGlass117 0.5.286. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -3534,7 +3534,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.285";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.286";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3542,7 +3542,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.285 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.286 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
     [out appendFormat:@"%@\n%@\n",WCD182FontReport(),WCD183Report()];
@@ -6202,6 +6202,7 @@ static void homePaintInvalidated197(WCGProfileFillObserver535 *observer,UIViewCo
 static void addressBookMarkGlass559(UIView *surface);
 static char ContactSelectionRadius560,ContactSelectionMask560;
 static void contactSelectionSync560(WCGSettingsCards530 *state);
+static UIControl *homeDeviceButton563(UITableViewCell *cell);
 static void contactSelectionClear560(WCGSettingsCards530 *state);
 static NSUInteger remarkCardMounts538,remarkCardRestores538;
 static NSUInteger remarkTableReflows540,remarkPhoneAnimations540,remarkForegroundRepairs540;
@@ -14266,7 +14267,25 @@ static void contactSelectionClip560(UIView *view,UITableViewCell *cell,WCGSettin
         }
     }@finally{[CATransaction commit];}
 }
+// The device button has its own full-row highlight image. The existing
+// hover clip is on a sibling, so it cannot clip this paint. Keep the actual
+// control and its hit area intact, including on cancelled presses.
+static void homeDevicePress286(UITableViewCell *cell,WCGSettingsCards530 *state,UIView *button){
+    if(!button||!state||!state.selectionMasks560)return;
+    UIView *card=[state.selectionSurfaces560 objectForKey:cell];
+    CGRect row=card.superview?[cell convertRect:cell.bounds toView:card]:CGRectZero;
+    BOOL centered=goodRect(row)&&CGRectContainsPoint(row,CGPointMake(CGRectGetMidX(card.bounds),CGRectGetMidY(card.bounds)));
+    if(!On176(G_home_device)||!On176(G_global_press)||!card.superview||card.hidden||
+       card.window!=cell.window||!cell.window||button.superview!=cell.contentView||
+       state!=objc_getAssociatedObject(state.page566,&HomeSessionCardsKey561)||
+       !isWithin(cell,state.table)||!wcdSingleRow246(row.size.height,card.bounds.size.height,centered)){
+        contactSelectionRestore560(state,button);return;
+    }
+    contactSelectionClip560(button,cell,state);
+}
 static void contactSelectionScan560(UIView *host,UITableViewCell *cell,WCGSettingsCards530 *state,NSUInteger depth){
+    if(host==cell&&[NSStringFromClass(cell.class) isEqualToString:@"MainFrameBannerCell"])
+        homeDevicePress286(cell,state,homeDeviceButton563(cell));
     for(UIView *child in host.subviews){
         if(contactSelectionDecoration560(child)||
            (child==cell.selectedBackgroundView&&child.class==UIView.class&&!child.subviews.count))
@@ -15609,6 +15628,8 @@ static void homeSessionReport561(UIViewController *page,NSMutableString *out){
         [out appendFormat:@"homeDevice563 card=%d plate=%d platePainted=%d buttonPainted=%d\n",
             [state.selectionSurfaces560 objectForKey:cell].superview!=nil,plate!=nil,
             homeConversationLayerPaint562(plate),homeConversationLayerPaint562(button)];
+        WCGSelectionClip561 *clip=[state.selectionMasks560 objectForKey:button];
+        [out appendFormat:@"devicePress286 clipped=%d\n",clip.clip!=nil&&clip.host.mask==clip.clip];
         break;
     }
     for(NSInteger section=0;section<MIN(table.numberOfSections,8);section++)
@@ -31908,6 +31929,7 @@ static void contactSelectionInstall560(void){
 
 static char SwipeMenuKey605,SwipeCellKey605,SwipeCellHostsKey606;
 static NSUInteger swipeMenuMounts605,swipeMenuRestores605;
+static NSUInteger swipeProbes286,swipeNoCard286,swipeNoContent286,swipeStarts286,swipeMoved286,swipeWakes286;
 
 @interface WCGSwipeOption605 : NSObject
 @property(nonatomic,strong) UIView *view;
@@ -31922,7 +31944,11 @@ static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling);
 @interface WCGSwipeMenu605 : NSObject
 @property(nonatomic,weak) CADisplayLink *settle285;
 @property(nonatomic) CFTimeInterval until285;
-@property(nonatomic) CGRect card285;
+@property(nonatomic) CFTimeInterval idleUntil286;
+@property(nonatomic) CGFloat lastModel286;
+@property(nonatomic,weak) UITableView *table286;
+@property(nonatomic,weak) UIView *surface286;
+- (void)armFade286;
 - (void)stopFade285;
 @property(nonatomic,weak) UIView *host;
 @property(nonatomic,weak) UITableViewCell *cell;
@@ -31938,20 +31964,29 @@ static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling);
 @property(nonatomic,strong) NSMapTable<UIButton *,WCGSwipeOption605 *> *options;
 @end
 @implementation WCGSwipeMenu605
+- (void)armFade286 {
+    if(_settle285||_retired606||!_cell.window||!_host.window||_host.hidden)return;
+    CADisplayLink *link=[CADisplayLink displayLinkWithTarget:self selector:@selector(settleRow285:)];
+    _settle285=link;
+    _lastModel286=NAN;
+    swipeStarts286++;
+    [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
 - (void)stopFade285 {
     [_settle285 invalidate];_settle285=nil;
+    _surface286=nil;
     [_fade285 clear];
 }
 - (void)settleRow285:(CADisplayLink *)link {
     UITableViewCell *cell=_cell;
     if(link!=_settle285){[link invalidate];return;}
-    if(_retired606||!cell.window||_host.hidden||!isWithin(_host,cell)||
+    if(_retired606||!cell.window||_host.hidden||!isWithin(_host,cell)||!isWithin(cell,_table286)||
        objc_getAssociatedObject(cell,&SwipeCellKey605)!=self||!On176(G_home_slide)||
        UIApplication.sharedApplication.applicationState!=UIApplicationStateActive){
         [self stopFade285];return;
     }
     [CATransaction begin];[CATransaction setDisableActions:YES];
-    @try{swipeFade285(self,_card285,YES);}
+    @try{swipeFade285(self,CGRectZero,YES);}
     @catch(__unused NSException *exception){[self stopFade285];}
     @finally{[CATransaction commit];}
 }
@@ -32009,66 +32044,84 @@ static void swipeMenuRemoveButton605(UIButton *button){
         UIView *host=current.host;
         if(!current)return;
         if(!host.window||!isWithin(host,current.cell)){swipeMenuRestore605(current);return;}
-        if(!current.fade285||current.retired606)return;
+        if(current.retired606)return;
         for(UIView *child in host.subviews)
             if(!child.hidden&&[child isKindOfClass:NSClassFromString(@"MenuButton")]&&goodRect(child.frame))return;
         [current stopFade285];
     });
 }
 
-static CGRect swipeCardFrame285(UITableViewCell *cell,UITableView *table){
+static CGRect swipeSurfaceFrame286(UIView *surface,UITableViewCell *cell){
+    if(!surface.superview||surface.hidden||surface.window!=cell.window||isWithin(surface,cell))return CGRectZero;
+    CGRect card=[surface convertRect:surface.bounds toView:cell];
+    CGRect row=cell.bounds;
+    if(!goodRect(card)||card.size.width<row.size.width*.60||CGRectGetMinX(card)<CGRectGetMinX(row)-1||
+       CGRectGetMaxX(card)>CGRectGetMaxX(row)+1||CGRectGetMidY(row)<CGRectGetMinY(card)||
+       CGRectGetMidY(row)>CGRectGetMaxY(card))return CGRectZero;
+    return card;
+}
+
+static CGRect swipeCardFrame285(WCGSwipeMenu605 *record,UITableView *table){
+    UITableViewCell *cell=record.cell;
     WCGSettingsCards530 *state=[contactSelectionOwners560 objectForKey:cell];
-    if(state.table!=table||!state.surfaces.count){
-        state=nil;
-        // Press feedback may be off while list glass is still enabled.
-        for(WCGSettingsCards530 *candidate in listCardOwners592){
-            if(candidate.table==table&&candidate.surfaces.count){state=candidate;break;}
+    UIView *mapped=state.table==table?[state.selectionSurfaces560 objectForKey:cell]:nil;
+    CGRect card=swipeSurfaceFrame286(mapped,cell);
+    if(goodRect(card)){record.surface286=mapped;return card;}
+    // A menu may be created before the press map, or with press feedback off.
+    for(WCGSettingsCards530 *candidate in listCardOwners592){
+        if(candidate.table==table)for(UIView *surface in candidate.surfaces.objectEnumerator){
+            card=swipeSurfaceFrame286(surface,cell);
+            if(goodRect(card)){record.surface286=surface;return card;}
         }
     }
-    CGRect row=cell.bounds;
-    for(UIView *surface in state.surfaces.objectEnumerator){
-        if(!surface.superview||surface.hidden||surface.window!=cell.window||isWithin(surface,cell))continue;
-        CGRect card=[surface convertRect:surface.bounds toView:cell];
-        CGFloat inset=CGRectGetMaxX(row)-CGRectGetMaxX(card);
-        if(goodRect(card)&&inset>=0&&inset<=24&&CGRectGetMidY(row)>=CGRectGetMinY(card)&&
-           CGRectGetMidY(row)<=CGRectGetMaxY(card))return card;
-    }
+    record.surface286=nil;
     return CGRectZero;
 }
 
 static void swipeFade285(WCGSwipeMenu605 *record,CGRect card,BOOL settling){
     UITableViewCell *cell=record.cell;
+    // Some cells expose a nested content view. Clip the moving direct child,
+    // never the cell, the fixed glass, the action host or the native gradient.
     UIView *content=cell.contentView;
-    if(!goodRect(card)||content.superview!=cell||isWithin(record.host,content)||isWithin(record.bar,content)){
-        [record stopFade285];return;
+    for(NSUInteger depth=0;content&&content!=cell&&content.superview!=cell&&depth<3;depth++)
+        content=content.superview;
+    if(!content||content.superview!=cell||isWithin(record.host,content)||isWithin(record.bar,content)||
+       isWithin(record.gradientView,content)){
+        swipeNoContent286++;[record stopFade285];return;
     }
-    CGRect row=cell.bounds;
-    CGRect foreground=[content convertRect:content.bounds toView:cell];
-    CGFloat model=CGRectGetMinX(row)-CGRectGetMinX(foreground),travel=model,ramp=0;
-    // A release can set the final x before the native spring reaches it.
-    // Only follow the moved foreground during that animation, never the list.
-    if(!settling)record.card285=card;
-    if(record.settle285||UIView.inheritedAnimationDuration>0||
-       [content.layer animationForKey:@"position"]||[content.layer animationForKey:@"position.x"]){
-        CALayer *shown=content.layer.presentationLayer;
-        CGFloat actual=shown?CGRectGetMinX(row)-CGRectGetMinX(shown.frame):model;
-        CFTimeInterval now=CACurrentMediaTime();
-        if(shown&&goodRect(shown.frame)&&fabs(actual-model)>.25&&(!settling||now<record.until285)){
-            travel=actual;
-            if(!record.settle285){
-                CADisplayLink *link=[CADisplayLink displayLinkWithTarget:record selector:@selector(settleRow285:)];
-                record.settle285=link;
-                record.until285=now+.65;
-                [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-            }
-        }else if(settling){
-            [record.settle285 invalidate];record.settle285=nil;
-        }
+    if(!settling){
+        swipeProbes286++;
+        [record armFade286];
+    }else{
+        card=swipeSurfaceFrame286(record.surface286,cell);
+        if(!goodRect(card))card=swipeCardFrame285(record,record.table286);
+    }
+    CGRect row=cell.bounds,foreground=content.frame;
+    if(!goodRect(card)||!goodRect(foreground)){
+        if(!goodRect(card))swipeNoCard286++;
+        // One chance to resolve the card after the menu's layout transaction.
+        if(settling)[record stopFade285];else [record.fade285 clear];
+        return;
+    }
+    CGFloat model=CGRectGetMinX(row)-CGRectGetMinX(foreground),ramp=0;
+    CFTimeInterval now=CACurrentMediaTime();
+    if(!isfinite(record.lastModel286)||fabs(model-record.lastModel286)>.01){
+        record.lastModel286=model;
+        record.idleUntil286=now+.12;
+        record.until285=now+.65;
+    }
+    BOOL spring=UIView.inheritedAnimationDuration>0||[content.layer animationForKey:@"position"]||
+                [content.layer animationForKey:@"position.x"]||[content.layer animationForKey:@"transform"];
+    CALayer *shown=spring?content.layer.presentationLayer:nil;
+    CGFloat actual=shown&&goodRect(shown.frame)?CGRectGetMinX(row)-CGRectGetMinX(shown.frame):model;
+    CGFloat travel=swipeTravel286(model,actual,spring,now<record.until285);
+    if(settling&&!swipeFollow286(travel,model,now,record.idleUntil286)){
+        [record.settle285 invalidate];record.settle285=nil;
     }
     CGRect band=swipeBand285(row,card,travel,&ramp);
     if(!goodRect(band)){[record.fade285 clear];return;}
+    if(settling)swipeMoved286++;
     if(!record.fade285)record.fade285=[WCDCardFade285 new];
-    // The two native menu carriers are siblings of this foreground.
     CGRect local=[cell convertRect:band toView:content];
     local.origin.x+=travel-model;
     [record.fade285 apply:content band:local ramp:ramp recent:NO];
@@ -32226,8 +32279,10 @@ static void swipeMenuSync605(UIView *host){
         CAGradientLayer *gradientLayer=swipeGradientLayer605(gradient);
         UIView *carrier=gradientLayer?gradient:cell;
         CGRect anchor=gradientLayer?gradient.bounds:[leading convertRect:leading.bounds toView:cell];
-        CGRect card=swipeCardFrame285(cell,table);
+        record.table286=table;
+        CGRect card=swipeCardFrame285(record,table);
         CGFloat inset=goodRect(card)?CGRectGetMaxX(row)-CGRectGetMaxX(card):0;
+        if(inset<0||inset>24)inset=0; // Only the action bar uses the right inset limit.
         CGRect frame=swipeBarFrame605(anchor,gradientLayer!=nil,host.bounds.size.width-inset);
         if(!goodRect(frame)||frame.size.height<24||frame.size.width<36){[record stopFade285];return;}
         swipeFade285(record,card,NO);
@@ -32290,10 +32345,50 @@ static void swipeMenuReport606(NSMutableString *out){
     [out appendFormat:@"edge285 swipe=%lu recent=%lu released=%lu occupied=%lu active=%d\n",
         (unsigned long)swipeFades285,(unsigned long)forwardFades285,(unsigned long)fadeReleases285,
         (unsigned long)fadeConflicts285,record.fade285.owner.mask==record.fade285.mask&&record.fade285.mask!=nil];
+    [out appendFormat:@"swipe286 probes=%lu noCard=%lu noContent=%lu starts=%lu movingFrames=%lu wakes=%lu tracking=%d\n",
+        (unsigned long)swipeProbes286,(unsigned long)swipeNoCard286,(unsigned long)swipeNoContent286,
+        (unsigned long)swipeStarts286,(unsigned long)swipeMoved286,(unsigned long)swipeWakes286,record.settle285!=nil];
     [out appendFormat:@"swipeMenu606 row=%@ actions=%lu paintMasked=%d gradientCarrier=%d mounts=%lu restores=%lu\n",
         NSStringFromClass(record.cell.class)?:@"-",(unsigned long)record.options.count,
         record.paintMask606&&record.host.layer.mask==record.paintMask606,record.gradientLayer!=nil,
         (unsigned long)swipeMenuMounts605,(unsigned long)swipeMenuRestores605];
+}
+
+// Changing the native carrier's x alone need not trigger layoutSubviews.
+// A resumed drag only rearms the existing row. Do not restyle its buttons.
+static void swipeCarrierMoved286(UIView *view,Class cls,CGFloat oldX){
+    if(!NSThread.isMainThread||view.class!=cls||fabs(view.center.x-oldX)<.01)return;
+    UIView *cell=view.superview;
+    WCGSwipeMenu605 *record=objc_getAssociatedObject(cell,&SwipeCellKey605);
+    if(!record||record.settle285||record.cell!=cell||!record.bar.superview||
+       (record.gradientView&&record.gradientView!=view)||!On176(G_home_slide)||!record.options.count)return;
+    [record armFade286];
+    if(record.settle285)swipeWakes286++;
+}
+
+static void swipeCarrierInstall286(Class cls,SEL sel){
+    Method method=class_getInstanceMethod(cls,sel);
+    if(!method||method_getNumberOfArguments(method)!=3)return;
+    BOOL frame=sel==@selector(setFrame:);
+    char result[16]={0},arg[128]={0};
+    method_getReturnType(method,result,sizeof(result));
+    method_getArgumentType(method,2,arg,sizeof(arg));
+    if(strcmp(result,"v")||strcmp(arg,frame?@encode(CGRect):@encode(CGPoint)))return;
+    IMP prior=method_getImplementation(method),hook;
+    if(frame){
+        hook=imp_implementationWithBlock(^(UIView *view,CGRect next){
+            CGFloat oldX=NSThread.isMainThread?view.center.x:0;
+            ((void(*)(UIView *,SEL,CGRect))prior)(view,sel,next);
+            swipeCarrierMoved286(view,cls,oldX);
+        });
+    }else{
+        hook=imp_implementationWithBlock(^(UIView *view,CGPoint next){
+            CGFloat oldX=NSThread.isMainThread?view.center.x:0;
+            ((void(*)(UIView *,SEL,CGPoint))prior)(view,sel,next);
+            swipeCarrierMoved286(view,cls,oldX);
+        });
+    }
+    if(hook&&!class_addMethod(cls,sel,hook,method_getTypeEncoding(method)))method_setImplementation(method,hook);
 }
 
 static void swipeMenuInstall605(void){
@@ -32358,6 +32453,8 @@ static void swipeMenuInstall605(void){
     Class gradient=NSClassFromString(@"ColorGradientView");
     SEL layout=@selector(layoutSubviews);
     if(!gradient||![gradient isSubclassOfClass:UIView.class])return;
+    swipeCarrierInstall286(gradient,@selector(setFrame:));
+    swipeCarrierInstall286(gradient,@selector(setCenter:));
     Method method=class_getInstanceMethod(gradient,layout);
     char result[16]={0};
     if(method)method_getReturnType(method,result,sizeof(result));
@@ -32472,6 +32569,7 @@ static void homeBannerPrime562(UITableViewCell *cell){
     WCGSettingsCards530 *state=objc_getAssociatedObject(page,&HomeSessionCardsKey561);
     UIView *plate=homeDevicePlate563(cell);
     UIView *glass=[state.selectionSurfaces560 objectForKey:cell];
+    homeDevicePress286(cell,state,button);
     if(glass.superview&&profileBackdropBehind532(state.profileBackdrop,table)&&
        !settingsHasFill530(plate)&&!settingsHasFill530(button))return;
     NSIndexPath *path=[table indexPathForCell:cell];
@@ -35609,7 +35707,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.285";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.286";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

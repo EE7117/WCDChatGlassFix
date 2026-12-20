@@ -11,8 +11,23 @@ static CGRect swipeBand285(CGRect row,CGRect card,CGFloat travel,CGFloat *ramp){
     CGFloat width=CGRectGetMaxX(row)-start;
     if(width<32)return CGRectZero;
     // At rest the avatar starts only four points inside the glass.
-    *ramp=MIN(MIN(20,width*.15),3+travel*.75);
+    // Match the recent-forward sample's 14.5 pt feather. Grow from
+    // the resting avatar margin to avoid a jump on touch-down.
+    *ramp=MIN(MIN(14.5,width*.15),2.5+travel*.75);
     return CGRectMake(start,row.origin.y,width,row.size.height);
+}
+
+// Live dragging commits the model and its mask together. During an actual
+// position spring only, the model can already be at its destination.
+static CGFloat swipeTravel286(CGFloat model,CGFloat shown,BOOL spring,BOOL withinLimit){
+    if(spring&&withinLimit&&isfinite(shown)&&fabs(shown-model)>.25)return shown;
+    return model;
+}
+
+// Wait for movement even when the strip arrived first. Stop on a quiet
+// foreground, independently of whether the menu remains open.
+static BOOL swipeFollow286(CGFloat travel,CGFloat model,double now,double idleUntil){
+    return now<idleUntil||fabs(travel-model)>.25;
 }
 
 static CGRect recentBand285(CGRect viewport,CGRect card,CGFloat margin,CGFloat *ramp){
