@@ -305,7 +305,7 @@ static UIWindow *plusVisibleSheet252(UIWindowScene *scene){
         // The system keeps this menu alive in the app switcher. Releasing
         // the old list here would expose it beneath the active location page.
         self.paused275=YES;screen.revision++;screen.queued=NO;
-        screen.contact275=nil;screen.pressedRow275=nil;
+        screen.contact275=nil;screen.pressedRow275=nil;screen.releasedRow277=nil;
         screen.handoff.foldEnd=0;
         [screen.handoff syncBackdrop];
         plusParked275++;

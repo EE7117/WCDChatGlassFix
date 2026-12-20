@@ -56,9 +56,10 @@ static void plusRestoreRow258(UIView *content){
 @interface WCDPlusScreen253 : NSObject
 @property(nonatomic,copy) NSString *locationName;
 @property(nonatomic,weak) UIView *sourceRow,*locationHeader,*locationFront,*pendingTitle274;
-@property(nonatomic,strong) WCDPlusHandoff259 *handoff,*provisional275;
+@property(nonatomic,strong) WCDPlusHandoff259 *handoff;
 @property(nonatomic,weak) UITouch *contact275;
-@property(nonatomic,weak) UIView *pressedRow275;
+@property(nonatomic,weak) UIView *pressedRow275,*releasedRow277;
+@property(nonatomic) CFTimeInterval releasedAt277;
 @property(nonatomic) CGPoint down275;
 @property(nonatomic) NSTimeInterval stamp275;
 @property(nonatomic,weak) WCDPlusBinding252 *binding;
@@ -77,7 +78,7 @@ static void plusRestoreRow258(UIView *content){
 static void plusEndLocation259(WCDPlusBinding252 *binding){
     WCDPlusScreen253 *screen=binding.base?[plusScreens253 objectForKey:binding.base]:nil;
     if(screen.binding==binding){
-        [screen.provisional275 finish];screen.provisional275=nil;
+        screen.releasedRow277=nil;
         screen.contact275=nil;screen.pressedRow275=nil;
         screen.revision++;screen.queued=NO;
     }
@@ -102,7 +103,6 @@ static void plusWindow258(UIView *content,SEL cmd){
             }
         }
         WCDPlusScreen253 *screen=base?[plusScreens253 objectForKey:base]:nil;
-        if(screen.provisional275.awaiting275)plusFirstFrame275(screen,content);
         if(screen.locationName&&[NSStringFromClass(content.superview.class) isEqualToString:@"_UIContextMenuSubmenuTitleView"]&&
            !objc_getAssociatedObject(content,&plusArrival259)){
             objc_setAssociatedObject(content,&plusArrival259,@(CACurrentMediaTime()),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -240,11 +240,41 @@ static void plusWindow258(UIView *content,SEL cmd){
     UIView *transition=plusChild253(root,@"_UIContextMenuPlatterTransitionView");
     return plusChild253(transition,@"_UIContextMenuView");
 }
+// Both entry points use the dwell transition, including its real title
+// geometry and attachment time. The release marker only labels a completed
+// match for the report. It cannot select a target or modify the animation.
+- (void)startLocation277:(UIView *)source header:(UIView *)header front:(UIView *)front
+                 parents:(NSArray<UIView *> *)parents{
+    if(self.handoff.backs)return;
+    WCDPlusHandoff259 *effect=plusStart259(source,header,front,parents);
+    if(!effect)return;
+    self.handoff=effect;
+    CFTimeInterval age=effect.arrival274-self.releasedAt277;
+    if(source==self.releasedRow277&&age>=0&&age<.4)plusTapMatched277++;
+    else plusOtherMatched277++;
+    self.releasedRow277=nil;
+    // One presentation check tied to this lease, not the coalesced cell
+    // batches that can restart when UIKit adds the next submenu action.
+    CFTimeInterval now=CACurrentMediaTime();
+    CFTimeInterval delay=MAX(.013,effect.arrival274+.044-now);
+    if(effect.foldEnd<=now+delay||parents.count!=1)return;
+    __weak WCDPlusScreen253 *weak=self;
+    __weak WCDPlusHandoff259 *ticket=effect;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(delay*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+        WCDPlusScreen253 *screen=weak;
+        WCDPlusHandoff259 *live=ticket;
+        if(!live||screen.handoff!=live||!live.backs||live.concealed.count)return;
+        @try{
+            if([screen active]&&[screen attached275])
+                [live guardFold277:live.front.superview at:CACurrentMediaTime()];
+        }@catch(__unused NSException *e){}
+    });
+}
 // The previous pass matched the entire primary page. Validate that same
 // source and the native Location title without waiting for either action
 // cell. No layout requests or visible-cell queries during didMoveToWindow.
 - (void)attachLocation274:(UIView *)header menu:(UIView *)menu{
-    UIView *source=self.provisional275.tapRow275?:self.sourceRow;
+    UIView *source=self.sourceRow;
     if(!menu||!source||!header||self.handoff.backs||!self.matched||!self.locationName||
        ![self.levels.firstObject containsObject:self.locationName]||self.secondary.count!=2||
        UIAccessibilityIsReduceMotionEnabled()||UIAccessibilityIsVoiceOverRunning()||
@@ -264,11 +294,7 @@ static void plusWindow258(UIView *content,SEL cmd){
     for(UIView *other in menu.subviews)
         if(other!=top&&other!=page&&!other.hidden&&
            [NSStringFromClass(other.class) isEqualToString:@"_UIContextMenuListView"])return;
-    self.handoff=plusStart259(source,header,front,@[back],self.provisional275);
-    if(self.handoff&&self.provisional275){
-        if(self.handoff!=self.provisional275)[self.provisional275 finish];
-        self.provisional275=nil;
-    }
+    [self startLocation277:source header:header front:front parents:@[back]];
     if(self.handoff){self.pendingTitle274=nil;plusDirect274++;}
 }
 - (void)alignVisible{
@@ -276,7 +302,7 @@ static void plusWindow258(UIView *content,SEL cmd){
     UIView *menu=[self activeMenu274];
     // UIKit sometimes attaches the heading before its label is populated.
     // Retry with the existing coalesced batch and the last verified row.
-    if(self.pendingTitle274&&(self.sourceRow||self.provisional275.tapRow275)&&!self.handoff.backs)
+    if(self.pendingTitle274&&self.sourceRow&&!self.handoff.backs)
         [self attachLocation274:self.pendingTitle274 menu:menu];
     self.sourceRow=nil;self.locationHeader=nil;self.locationFront=nil;
     NSMutableArray<UIView *> *parents=[NSMutableArray array];
@@ -297,11 +323,7 @@ static void plusWindow258(UIView *content,SEL cmd){
         [self.handoff finish];
     }
     if(self.locationFront&&self.locationHeader&&self.sourceRow){
-        self.handoff=plusStart259(self.sourceRow,self.locationHeader,self.locationFront,parents,self.provisional275);
-        if(self.handoff&&self.provisional275){
-            if(self.handoff!=self.provisional275)[self.provisional275 finish];
-            self.provisional275=nil;
-        }
+        [self startLocation277:self.sourceRow header:self.locationHeader front:self.locationFront parents:parents];
         if(!self.handoff)plusFallbackCount259++;
     }
 }
@@ -322,9 +344,6 @@ static void plusWindow258(UIView *content,SEL cmd){
             screen.queued=NO;
             @try{[screen alignVisible];}
             @catch(__unused NSException *e){screen.revision++;}
-            if((delay.integerValue==400||revision!=screen.revision)&&screen.provisional275.awaiting275){
-                [screen.provisional275 finish];screen.provisional275=nil;
-            }
         });
     }
 }
@@ -333,7 +352,6 @@ static void plusWindow258(UIView *content,SEL cmd){
     if(!base)return;
     if(!plusScreens253)plusScreens253=[NSMapTable weakToWeakObjectsMapTable];
     WCDPlusScreen253 *prior=[plusScreens253 objectForKey:base];
-    [prior.provisional275 finish];
     [prior.handoff finish];
     [plusScreens253 setObject:self forKey:base];
     plusCentered258=0;
@@ -343,8 +361,5 @@ static void plusWindow258(UIView *content,SEL cmd){
             install(cls,@selector(didMoveToWindow),(IMP)plusWindow258,(IMP *)&plusContentWindow258);
     }
     [self schedule];
-}
-- (void)dealloc{
-    if(NSThread.isMainThread)[_provisional275 finish];
 }
 @end

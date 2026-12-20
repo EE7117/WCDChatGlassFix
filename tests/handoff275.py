@@ -12,7 +12,7 @@ bind=read('WCDPlusNative252.inc')
 glyph=read('WCDProfileGlyph273.inc')
 motion=read('WCDProfileMotion275.inc')
 refresh=read('WCDProfileRefresh274.inc')
-assert 'WCDGlass117 0.5.276 diagnostic' in main
+assert 'WCDGlass117 0.5.277 diagnostic' in main
 assert 'profileGlyph275 armed=' in main and 'location275 taps=' in read('WCDAttachment249.inc')
 assert 'profileWatch275(state,page)' in read('WCDBarButtons242.inc')
 for token in ['state.glyphFirst276=pair.firstObject','state.glyphSecond276=pair.lastObject',
@@ -36,15 +36,12 @@ end=main.index('if(observe184&&',entry)
 assert main[entry:end].count('prior)(window,sel,event);')==1
 for token in ('touch==screen.contact275','row==screen.pressedRow275','touch.phase!=UITouchPhaseEnded',
               'UITouchTypeDirect','UIAccessibilityIsVoiceOverRunning()','UIAccessibilityIsReduceMotionEnabled()',
-              'plusOrigin275(screen,row)','plusPlay275(tap,back,back,row,row,tap.arrival274)',
-              'top.superview!=page.superview','top.superview!=[screen activeMenu274]','enter.removedOnCompletion=YES'):
+              'plusOrigin275(screen,row)','screen.releasedRow277=row;', 'screen.releasedAt277=CACurrentMediaTime()'):
     assert token in tap,token
 assert not re.search(r'\.(?:alpha|hidden|frame|bounds|transform|opacity)\s*=(?!=)',tap)
-adoption=loc.split('if(adopting){',1)[1].split('return tap;',1)[0]
-assert 'tap.awaiting275=NO' in adoption and 'plusLease259' in adoption
-assert 'plusPlay275(' not in adoption and 'finish]' not in adoption
-assert 'parents.count==1' in loc and 'tap.tapRow275==source' in loc
-assert 'delay.integerValue==400' in screen and '[screen.provisional275 finish]' in screen
+assert 'plusPlay275(' not in tap and 'addAnimation:' not in tap and 'schedule]' not in tap
+assert 'plusLease259' in loc and 'provisional275' not in loc+screen+tap
+assert 'if(self.handoff.backs)return;' in screen and 'plusStart259(source,header,front,parents)' in screen
 assert 'if(!self.paused275||self.retired||note.object!=self.base.windowScene)' in bind
 suspend=bind.split('- (void)invalidate:(NSNotification *)note{',1)[1].split('- (void)activate275:',1)[0]
 assert suspend.index('self.paused275=YES')<suspend.index('[screen.handoff syncBackdrop]')<suspend.index('plusEndLocation259(self)')
@@ -89,7 +86,7 @@ with TemporaryDirectory() as tmp:
     exe=Path(tmp)/'tap'
     subprocess.run(['cc','-std=c11','-Wall','-Werror','-x','c','-','-lm','-o',exe],input=c,text=True,check=True)
     subprocess.run([exe],check=True)
-print('PASS sampled curves of 2..128 points, 481461 tap samples, menu adoption, scene and refresh scope')
+print('PASS sampled curves of 2..128 points, 481461 tap samples, read-only tap diagnostics, scene and refresh scope')
 if len(sys.argv)>1:
     menu,profile,chat,back=[Path(x).read_text() for x in sys.argv[1:]]
     for log in menu,profile,chat,back:assert log.startswith('WCDGlass117 0.5.274 diagnostic')

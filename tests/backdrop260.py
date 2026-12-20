@@ -12,8 +12,8 @@ assert 'fade.delegate=effect;' in source
 assert 'out.delegate=effect;' in source and 'animationDidStop:' in source
 assert 'if(!NSThread.isMainThread||!self.backs)return;' in source
 cancel=source.split('if(!completed){',1)[1].split('\n    }',1)[0]
-assert 'self.direct276&&!self.awaiting275&&!self.concealed.count' in cancel
-assert 'animation.duration==plusTapExit276' in cancel and 'return;' in cancel
+assert 'animation.duration!=plusExitDuration273||self.concealed.count' in cancel
+assert 'plusInterrupted277++' in cancel and 'return;' in cancel
 assert 'CACurrentMediaTime()<self.foldEnd' in source
 assert 'if(reduced)continue;' in source and '[effect syncBackdrop];' in source
 assert 'effect.foldEnd=now+(reduced?0:plusExitDuration273);' in source
@@ -23,7 +23,8 @@ assert 'objc_getAssociatedObject(header,&plusLease259)!=self' in source
 assert '[header isDescendantOfView:front]' in source
 assert 'if(!view||view.hidden)return;' in source and 'if(owner&&owner!=self)return;' in source
 assert 'if(objc_getAssociatedObject(view,&plusHidden260)!=self)continue;' in source
-assert source.count('[self conceal:')==2
+assert source.count('[self conceal:')==3
+assert '[self conceal:back];' in source
 assert '[self conceal:plusChild253(back,@"UIVisualEffectView")];' in source
 assert '[self conceal:page];' in source
 assert 'self.backs=nil;' in source and source.index('self.backs=nil;')<source.index('[layer removeAnimationForKey:plusOut259]')<source.index('[layer removeAnimationForKey:plusExit274]')
@@ -62,8 +63,8 @@ for hz in (60, 90, 120):
     # Maximum display intervals until the parent page is transparent.
     assert (end*hz+999)//1000 <= {60:5,90:7,120:9}[hz]
 cases=0
-for mask in range(4):
-    original={x for i,x in enumerate([197,199]) if mask&(1<<i)}
+for mask in range(8):
+    original={x for i,x in enumerate([197,198,199]) if mask&(1<<i)}
     for reduced in (False,True):
         for close in (0,24,109,110,111,126,180,end-1,end,end+1,239,240,401):
             for generation in range(10):
@@ -75,7 +76,7 @@ for mask in range(4):
                         owned.clear()
                         assert hidden==original
                     elif reduced or tick>=end:
-                        for v in (199,197):
+                        for v in (199,198,197):
                             if v not in hidden:hidden.add(v);owned.add(v)
                         assert not any(visible(v,hidden) for v in (197,198,199,200))
                     else:

@@ -7,7 +7,7 @@ root=Path(__file__).resolve().parents[1]
 loc=(root/'WCDPlusLocation259.inc').read_text()
 screen=(root/'WCDPlusScreen253.inc').read_text()
 native=(root/'WCDPlusNative252.inc').read_text()
-assert 'WCDGlass117 0.5.276 diagnostic' in (root/'Tweak.m').read_text()
+assert 'WCDGlass117 0.5.277 diagnostic' in (root/'Tweak.m').read_text()
 assert 'location259 arrows=' in (root/'WCDAttachment249.inc').read_text()
 assert 'screen.locationName=name;' in native
 assert '[UIMenu menuWithTitle:name image:icon identifier:nil options:0 children:@[send,share]]' in native
@@ -30,7 +30,7 @@ for token in ['removeAllAnimations','updateVisibleMenuWithBlock:', 'menuAttachme
 assert not re.search(r'\.(frame|center|bounds|transform|alpha|opacity|position|anchorPoint)\s*=(?!=)',loc)
 assert re.findall(r'([a-zA-Z0-9_.]+)\.hidden\s*=\s*(YES|NO)',loc)==[('view','YES'),('view','NO')]
 assert 'if(arrow){arrow=nil;break;}' in loc
-assert 'if(!origin||(!adopting&&front.layer.opacity<.99))return nil;' in loc
+assert 'if(!origin||front.layer.opacity<.99)return nil;' in loc
 assert 'page.superview!=front.superview.superview' in loc
 assert 'UIAccessibilityIsReduceMotionEnabled()' in loc and 'UIAccessibilityIsVoiceOverRunning()' in loc
 assert 'out.removedOnCompletion=NO' in loc and 'out.fillMode=kCAFillModeBoth' in loc

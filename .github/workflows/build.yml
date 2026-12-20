@@ -32,12 +32,12 @@ jobs:
             -framework CoreText \
             -framework UniformTypeIdentifiers \
             -Wl,-install_name,@rpath/WCDChatGlassFix.dylib \
-            Tweak.m -o dist/WCDGlass117-0.5.276.dylib
-          file dist/WCDGlass117-0.5.276.dylib
+            Tweak.m -o dist/WCDGlass117-0.5.277.dylib
+          file dist/WCDGlass117-0.5.277.dylib
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          xcrun lipo dist/WCDGlass117-0.5.276.dylib -verify_arch arm64
-          strings dist/WCDGlass117-0.5.276.dylib > dist/strings.txt
-          grep -F 'WCDGlass117 0.5.276 diagnostic' dist/strings.txt
+          xcrun lipo dist/WCDGlass117-0.5.277.dylib -verify_arch arm64
+          strings dist/WCDGlass117-0.5.277.dylib > dist/strings.txt
+          grep -F 'WCDGlass117 0.5.277 diagnostic' dist/strings.txt
           grep -F 'profileGlyph269' dist/strings.txt
           grep -F 'profileGlyph273' dist/strings.txt
           grep -F 'profileGlyph274' dist/strings.txt
@@ -45,19 +45,23 @@ jobs:
           grep -F 'profileGlyph275 armed=' dist/strings.txt
           grep -F 'location275 taps=' dist/strings.txt
           grep -F 'profileGlyph276 queued=' dist/strings.txt
-          grep -F 'location276 synced=' dist/strings.txt
+          grep -F 'location277 shared=' dist/strings.txt
+          if grep -E 'WCD\.location275\.firstFrame|provisional275|direct276' dist/strings.txt; then
+            echo 'Unexpected tap-only menu animation in dylib' >&2
+            exit 1
+          fi
           if grep -E 'glyphLink275|UIUpdateLink|setRequiresContinuousUpdates:|beforeCATransactionCommit' dist/strings.txt; then
             echo 'Unexpected profile update observer in dylib' >&2
             exit 1
           fi
           versions="$(grep -Eo 'WCDGlass117 [0-9]+\.[0-9]+\.[0-9]+ diagnostic' dist/strings.txt | sort -u)"
-          test "$versions" = 'WCDGlass117 0.5.276 diagnostic'
+          test "$versions" = 'WCDGlass117 0.5.277 diagnostic'
           rm dist/strings.txt
-          shasum -a 256 dist/WCDGlass117-0.5.276.dylib
+          shasum -a 256 dist/WCDGlass117-0.5.277.dylib
       - name: Upload dylib
         uses: actions/upload-artifact@v4
         with:
-          name: WCDGlass117-0.5.276-${{ github.run_id }}-${{ github.run_attempt }}
-          path: dist/WCDGlass117-0.5.276.dylib
+          name: WCDGlass117-0.5.277-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/WCDGlass117-0.5.277.dylib
           if-no-files-found: error
           retention-days: 14
