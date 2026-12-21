@@ -30,7 +30,7 @@ for f,h in [('WCDNativeGlass239.inc','2a5d3440adc5e6103c385eca991609ed8e9f52bee9
         assert code.count(renderer)==1
         code=code.replace(renderer,b'i==1?titleBacking288(bounds,frame.size.height/2,canvas):nil')
     assert hashlib.sha256(code).hexdigest()==h
-assert 'WCDGlass117 0.5.317 diagnostic' in src
+assert 'WCDGlass117 0.5.318 diagnostic' in src
 for word in ('WCDRightCapsule243','WCDMomentButton244','WCDMomentsHaptic245','UIImpactFeedbackGenerator',
              'transform=', 'animateWithDuration:', 'addAnimation:', 'dispatch_after(', 'dispatch_async(',
              'hitTest:', 'sendActions','addTarget:', 'addGestureRecognizer:', 'method_setImplementation'):

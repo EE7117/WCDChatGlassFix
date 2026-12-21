@@ -6,7 +6,7 @@ static NSString *const wsGeometryChanged291=@"WCDGlass117.Snow.Geometry";
 
 @interface WCDSnowSurface291 ()
 @property(nonatomic) CGRect candidate,placement;
-@property(nonatomic) BOOL interior,grouped;
+@property(nonatomic) BOOL interior,grouped,toast318;
 @property(nonatomic) int role,part,method;
 @property(nonatomic) CGSize measured;
 @property(nonatomic) CGFloat fieldWidth;
@@ -17,6 +17,21 @@ static NSString *const wsGeometryChanged291=@"WCDGlass117.Snow.Geometry";
 // The registries observe only buttons built by this project, and navigation
 // controllers already resolved during normal bar layout. Never retain a page.
 static NSMapTable<UIView *,NSNumber *> *wsButtons292;
+// Only plugin-created operation capsules. A WeToast presenter can sit outside
+// the main root. Map its upper rim into the existing scene's weather world.
+static NSHashTable<UIView *> *wsToastRims318;
+static BOOL wsToastWindow318(UIView *pill,UIWindow *base){
+    UIWindow *w=pill.window;
+    return w&&base&&!w.hidden&&w.alpha>.01&&!pill.hidden&&pill.alpha>.01&&
+        (w==base||(base.windowScene&&w.windowScene==base.windowScene&&w.windowLevel>=base.windowLevel));
+}
+static CGRect wsToastBox318(UIView *pill,UIView *target){
+    UIWindow *from=pill.window,*to=target.window;
+    if(!wsToastWindow318(pill,to))return CGRectNull;
+    CGRect box=[pill convertRect:pill.bounds toView:from];
+    if(from!=to)box=[from convertRect:box toWindow:to];
+    return [target convertRect:box fromView:to];
+}
 // Device tiles live in a private scrolling sheet. Record the actual glass
 // when the plugin creates it instead of inspecting the scroll view contents.
 static NSMapTable<UIView *,NSNumber *> *wsDeviceRims316;
@@ -419,6 +434,14 @@ static NSArray<WCDSnowSurface291 *> *wsGlass292(UIView *root,NSArray<WCDSnowSurf
         [items addObject:item];
     }
     NSUInteger bottom=items.count;
+    for(UIView *pill in wsToastRims318){
+        if(items.count>=WSN_SURFACES-2)break;
+        CGRect box=wsToastBox318(pill,root);
+        if(CGRectIsEmpty(box)||!CGRectIntersectsRect(root.bounds,box))continue;
+        WCDSnowSurface291 *face=[WCDSnowSurface291 on:pill rect:CGRectNull shape:WCDSnowCapsule291 radius:0];
+        face.candidate=box;face.interior=YES;face.toast318=YES;face.mount=pill;
+        [items addObject:face];
+    }
     UINavigationController *nav=page.navigationController;
     if(nav.topViewController==page)wsChat293(nav.topViewController,root,items);
     UINavigationBar *bar=nav.isViewLoaded&&nav.topViewController==page&&
@@ -508,6 +531,16 @@ static CGRect wsPartRect295(WCDSnowSurface291 *item,UIView *bar,CALayer *src){
 static CGRect wsReadRect291(WCDSnowSurface291 *item,UIView *overlay,CALayer *canvas,
                              WSVisibility293 *cache,BOOL moving,CGFloat *radius,CGFloat *opacity,CGRect *clip){
     UIView *v=item.anchor,*root=overlay.superview;
+    if(item.toast318){
+        if(!root||!v||![wsToastRims318 containsObject:v])return CGRectNull;
+        CGRect box=wsToastBox318(v,overlay);
+        if(CGRectIsEmpty(box)||!CGRectIntersectsRect(overlay.bounds,box))return CGRectNull;
+        *opacity=wsVisibility293(v,v.window,cache);
+        if(*opacity<.02)return CGRectNull;
+        *clip=overlay.bounds;*radius=MIN(box.size.width,box.size.height)*.5;
+        item.placement=v.bounds;
+        return box;
+    }
     if(!v||!root||v.window!=overlay.window||v.hidden||v.alpha<.01)return CGRectNull;
     CALayer *src=canvas&&(moving||!item.interior)?v.layer.presentationLayer:nil;
     CGRect local=item.part?wsPartRect295(item,v,src):

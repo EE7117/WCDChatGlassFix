@@ -335,7 +335,8 @@ static BOOL wsBoundaries291;
     // Put just the path into the non-clipping local coordinate system. CA
     // then applies the same ancestor animations to glass and cap atomically.
     BOOL local=NO;
-    if(!_transit&&mount&&mount.window==self.window&&!mount.clipsToBounds&&!mount.layer.mask&&
+    if(!_transit&&mount&&(mount.window==self.window||(face.toast318&&wsToastWindow318(mount,self.window)))&&
+       !mount.clipsToBounds&&!mount.layer.mask&&
        (mount==anchor||anchor.superview==mount)){
         CGRect r=face.placement;
         if(!CGRectIsEmpty(r)&&fabs(r.size.width-s->width)<.5){

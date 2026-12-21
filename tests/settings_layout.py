@@ -19,7 +19,7 @@ assert '@"微信页面",@"字体与管理"' in main
 assert sections[0] == ['G_master', 'G_global_top', 'EE7SwitchRow179']
 assert sections[-1] == ['FontRow180', '-1', '-2']
 assert sorted(sum(sections[1:-1], [])) == sorted([groups[i] for i in bounds[:-1]] + ['SnowRow291'])
-assert bounds[-1] == 101 and sum(e-s-1 for s,e in zip(bounds,bounds[1:])) == 90
+assert bounds[-1] == 102 and sum(e-s-1 for s,e in zip(bounds,bounds[1:])) == 91
 assert 'return sections181()[path.section][path.row].integerValue;' in settings
 assert 'if(self.matches)return self.matches[path.row].integerValue;' in settings
 assert 'if(!path.section)return self.groupIndex;' in settings
