@@ -110,46 +110,35 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     XCTAssertEqualObjects(conflict[@"errors"],@0);
     XCTAssertLessThan(CGRectGetMidX(remove.frame),CGRectGetMidX(more.frame));
 }
-- (void)testAnchorGeometry {
-    XCUIApplication *app=[XCUIApplication new];
-    app.launchArguments=@[@"-Multi307",@"-Geometry311"];
-    [app launch];
-    for(int i=0;i<6;i++){
-        [app.buttons[[NSString stringWithFormat:@"probe%d",i]] tap];
-        XCUIElement *one=[[app descendantsMatchingType:XCUIElementTypeAny] matchingPredicate:
-            [NSPredicate predicateWithFormat:@"label == '逐条转发'"]].firstMatch;
-        XCUIElement *two=[[app descendantsMatchingType:XCUIElementTypeAny] matchingPredicate:
-            [NSPredicate predicateWithFormat:@"label == '合并转发'"]].firstMatch;
-        XCTAssertTrue([one waitForExistenceWithTimeout:5]);
-        NSLog(@"TITLE306_UI geometry311 i=%d screen=%@ one=%@ two=%@ menu=%@",i,
-              NSStringFromCGRect(app.frame),NSStringFromCGRect(one.frame),NSStringFromCGRect(two.frame),
-              app.menus.firstMatch.exists?NSStringFromCGRect(app.menus.firstMatch.frame):@"-");
-        [one tap];
-    }
-}
 - (void)testForwardMenu {
     XCUIApplication *app=[XCUIApplication new];
     app.launchArguments=@[@"-Multi307",@"-Five309",@"-Forward310"];
     [app launch];
     XCUIElement *status=app.staticTexts[@"multiStats"];
     XCTAssertTrue([status waitForExistenceWithTimeout:12]);
-    NSDictionary *initial=readStats(status,@"mf310-start");
+    NSDictionary *initial=readStats(status,@"mf311-start");
     XCTAssertEqualObjects(initial[@"scene"],@1);
     XCUIElement *forward=app.buttons[@"forward"];
-    for(int i=0;i<4;i++){
-        CGFloat sourceY=CGRectGetMinY(forward.frame);
+    for(int i=0;i<7;i++){
         [forward tap];
         XCUIElement *option=[[app descendantsMatchingType:XCUIElementTypeAny] matchingPredicate:
             [NSPredicate predicateWithFormat:@"label == %@",i==1?@"合并转发":@"逐条转发"]].firstMatch;
         if(![option waitForExistenceWithTimeout:5]){
-            readStats(status,@"mf310-missing");
+            readStats(status,@"mf311-missing");
             XCTFail(@"Expected the native menu in pass %d",i);
             return;
         }
         XCTAssertFalse(app.buttons[@"original2"].exists);
-        XCTAssertLessThan(CGRectGetMidY(option.frame),sourceY);
+        XCUIElement *other=[[app descendantsMatchingType:XCUIElementTypeAny] matchingPredicate:
+            [NSPredicate predicateWithFormat:@"label == %@",i==1?@"逐条转发":@"合并转发"]].firstMatch;
+        CGRect rows=CGRectUnion(option.frame,other.frame);
+        CGFloat dx=CGRectGetMidX(rows)-[initial[@"safeX"] doubleValue],dy=CGRectGetMidY(rows)-[initial[@"safeY"] doubleValue];
+        NSLog(@"TITLE306_UI geometry311 pass=%d action=%@ other=%@ dx=%.1f dy=%.1f",i,
+              NSStringFromCGRect(option.frame),NSStringFromCGRect(other.frame),dx,dy);
+        XCTAssertLessThanOrEqual(fabs(dx),8.);
+        XCTAssertLessThanOrEqual(fabs(dy),10.);
         if(i<2)[option tap];
-        else if(i==2)[[app coordinateWithNormalizedOffset:CGVectorMake(.8,.25)] tap];
+        else if(i!=3)[[app coordinateWithNormalizedOffset:CGVectorMake(.8,.25)] tap];
         else {
             [XCUIDevice.sharedDevice pressButton:XCUIDeviceButtonHome];
             [app activate];
@@ -157,7 +146,16 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
         NSPredicate *closed=[NSPredicate predicateWithFormat:@"label CONTAINS 'showing=0'"];
         [self expectationForPredicate:closed evaluatedWithObject:status handler:nil];
         [self waitForExpectationsWithTimeout:5 handler:nil];
-        NSDictionary *v=readStats(status,[NSString stringWithFormat:@"mf310-pass%d",i]);
+        NSDictionary *v=readStats(status,[NSString stringWithFormat:@"mf311-pass%d",i]);
+        XCTAssertEqualObjects(v[@"masks"],@(i+1));
+        XCTAssertEqualObjects(v[@"retired"],@(i+1));
+        if(i==2)XCTAssertEqualObjects(v[@"rebound"],@1);
+        if(i==3){
+            XCTAssertEqualObjects(v[@"woke"],@1);
+            XCTAssertEqualObjects(v[@"parked"],@1);
+            XCTAssertGreaterThan([v[@"waited"] integerValue],0);
+        }
+        if(i>=2)XCTAssertEqualObjects(v[@"covered"],@1);
         XCTAssertEqualObjects(v[@"forward"],@(i+1));
         XCTAssertEqualObjects(v[@"opened"],@(i+1));
         XCTAssertEqualObjects(v[@"singles"],@1);
@@ -172,9 +170,9 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     XCUIElement *cancel=app.buttons[@"original2"];
     XCTAssertTrue([cancel waitForExistenceWithTimeout:4]);
     [cancel tap];
-    NSDictionary *v=readStats(status,@"mf310-unrelated");
-    XCTAssertEqualObjects(v[@"opened"],@4);
-    XCTAssertEqualObjects(v[@"cancels"],@3);
+    NSDictionary *v=readStats(status,@"mf311-unrelated");
+    XCTAssertEqualObjects(v[@"opened"],@7);
+    XCTAssertEqualObjects(v[@"cancels"],@6);
     XCTAssertEqualObjects(v[@"singles"],@1);
     XCTAssertEqualObjects(v[@"merges"],@1);
     XCTAssertEqualObjects(v[@"showing"],@0);

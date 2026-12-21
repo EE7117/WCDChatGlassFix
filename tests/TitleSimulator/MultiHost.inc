@@ -34,7 +34,9 @@ static BOOL multiForwardObserve310(UIWindow *window);
 @property(nonatomic) unsigned copied;
 @property(nonatomic,strong) WCActionSheet *sheet310;
 @property(nonatomic) unsigned singles,merges,cancels;
-@property(nonatomic) BOOL recovered;
+@property(nonatomic) BOOL recovered,covered311;
+@property(nonatomic) NSUInteger masks311;
+@property(nonatomic,strong) CALayer *prior311;
 @property(nonatomic) unsigned initialConfigs;
 @property(nonatomic,strong) NSArray<UIImage *> *initialIcons;
 @property(nonatomic) unsigned forwarded,saved,removed,more;
@@ -84,8 +86,11 @@ static BOOL multiForwardObserve310(UIWindow *window);
     WCActionSheet *w=self.sheet310;
     UIView *panel=w.rootViewController.view.subviews[1];
     UIView *shade=w.rootViewController.view.subviews.firstObject;
+    if(self.forwarded<=7&&w.rootViewController.view.layer.mask!=self.prior311&&
+       w.rootViewController.view.accessibilityElementsHidden)self.masks311++;
     w.hidden=YES;
-    self.recovered=!panel.layer.mask&&!shade.layer.mask&&!panel.accessibilityElementsHidden&&
+    self.recovered=w.rootViewController.view.layer.mask==self.prior311&&
+        !w.rootViewController.view.accessibilityElementsHidden&&!panel.layer.mask&&!shade.layer.mask&&!panel.accessibilityElementsHidden&&
         w.rootViewController.view.subviews.count==2;
     [self.window makeKeyWindow];
     self.sheet310=nil;
@@ -108,7 +113,11 @@ static BOOL multiForwardObserve310(UIWindow *window);
     [root addSubview:panel];
     // Switch the row order on alternate presentations. Use both sibling
     // UILabels and attributed titles. Last presentation is not a forward.
-    BOOL unrelated=self.forwarded==5;
+    BOOL unrelated=self.forwarded==8;
+    self.prior311=[CALayer layer];
+    self.prior311.frame=root.bounds;
+    self.prior311.backgroundColor=UIColor.whiteColor.CGColor;
+    root.layer.mask=self.prior311;
     NSArray *names=@[@"逐条转发",unrelated?@"其他操作":@"合并转发",@"取消"];
     for(unsigned i=0;i<3;i++){
         unsigned slot=(i<2&&self.forwarded%2==0)?(1-i):i;
@@ -127,6 +136,32 @@ static BOOL multiForwardObserve310(UIWindow *window);
         }
     }
     [w makeKeyAndVisible];
+    unsigned pass=self.forwarded;
+    if(pass==3||pass==5||pass==6){
+        // Replace Cancel, invalidate other command geometry, or repeat a
+        // release while the old menu owns the sheet. These tests don't
+        // inspect UIKit's internal menu classes.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,180*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+            if(self.sheet310!=w)return;
+            UIButton *cancel=(UIButton *)[panel viewWithTag:3];
+            if(pass==3){
+                UIButton *fresh=[UIButton buttonWithType:UIButtonTypeCustom];
+                fresh.tag=3;
+                fresh.frame=cancel.frame;
+                fresh.accessibilityIdentifier=@"original2";
+                [fresh setTitle:@"取消" forState:UIControlStateNormal];
+                [fresh addTarget:self action:@selector(original310:) forControlEvents:UIControlEventTouchUpInside];
+                [cancel removeFromSuperview];
+                [panel addSubview:fresh];
+            }else if(pass==5){
+                ((UIButton *)[panel viewWithTag:1]).enabled=NO;
+            }else {
+                WCDMultiState307 *state=objc_getAssociatedObject(self,&multiStateKey307);
+                for(int i=0;i<6;i++)multiForwardTap310(state,self->m_btnForward);
+            }
+            self.covered311=root.layer.mask!=self.prior311&&root.accessibilityElementsHidden;
+        });
+    }
 }
 - (void)hit307:(UIButton *)b {
     if(b==m_btnForward){
@@ -180,6 +215,9 @@ static BOOL multiForwardObserve310(UIWindow *window);
     multiForwardReport310(line);
     [line appendFormat:@"singles=%u merges=%u cancels=%u recovered=%d scene=%d showing=%d ",
         v.singles,v.merges,v.cancels,v.recovered,v.window.windowScene!=nil,v.sheet310!=nil];
+    CGRect safe=UIEdgeInsetsInsetRect(v.window.bounds,v.window.safeAreaInsets);
+    [line appendFormat:@"masks=%lu covered=%d safeX=%.1f safeY=%.1f ",(unsigned long)v.masks311,v.covered311,
+        CGRectGetMidX(safe),CGRectGetMidY(safe)];
     WCDMultiState307 *state=objc_getAssociatedObject(v,&multiStateKey307);
     unsigned configs=0,originals=0,labels=0;
     for(unsigned i=0;i<v.keys.count;i++){
@@ -196,39 +234,6 @@ static BOOL multiForwardObserve310(UIWindow *window);
 }
 @end
 
-// Simulator-only reference: measure the two native rows, not the invisible button.
-static void measureMenu311(UIView *root){
-    NSArray *args=NSProcessInfo.processInfo.arguments;
-    if(![args containsObject:@"-Geometry311"])return;
-    for(int i=0;i<6;i++){
-        UIButton *trigger=[UIButton buttonWithType:UIButtonTypeSystem];
-        trigger.frame=CGRectMake(10+63*i,160,58,44);
-        trigger.accessibilityIdentifier=[NSString stringWithFormat:@"probe%d",i];
-        [trigger setTitle:[NSString stringWithFormat:@"%d",i] forState:UIControlStateNormal];
-        __weak UIView *weak=root;
-        [trigger addAction:[UIAction actionWithHandler:^(__unused UIAction *a){
-            UIView *view=weak;
-            CGRect safe=UIEdgeInsetsInsetRect(view.bounds,view.safeAreaInsets);
-            CGFloat w=i==0||i==3?2:i==5?180:250,h=i==2?104:2;
-            CGFloat x=CGRectGetMidX(safe),y=CGRectGetMidY(safe)+(i==2?0:i==3||i==4?56:-56);
-            UIButton *anchor=[[WCDForwardAnchor310 alloc] initWithFrame:CGRectMake(x-w/2,y-h/2,w,h)];
-            anchor.isAccessibilityElement=NO;
-            NSMutableArray *actions=[NSMutableArray array];
-            for(unsigned j=0;j<2;j++){
-                [actions addObject:[UIAction actionWithTitle:j?@"合并转发":@"逐条转发"
-                    image:[UIImage systemImageNamed:j?@"square.stack":@"arrowshape.turn.up.right"]
-                    identifier:nil handler:^(__unused UIAction *item){}]];
-            }
-            anchor.menu=[UIMenu menuWithTitle:@"" children:actions];
-            anchor.preferredMenuElementOrder=UIContextMenuConfigurationElementOrderFixed;
-            anchor.showsMenuAsPrimaryAction=YES;
-            [view addSubview:anchor];
-            dispatch_async(dispatch_get_main_queue(),^{[anchor performPrimaryAction];});
-        }] forControlEvents:UIControlEventTouchUpInside];
-        [root addSubview:trigger];
-    }
-}
-
 static void installMultiFixture307(UIWindow *w){
     multiInstall307();
     w.rootViewController=[BaseMsgContentViewController new];
@@ -239,11 +244,25 @@ static void installMultiFixture307(UIWindow *w){
     MMMultiSelectToolView *bar=[[MMMultiSelectToolView alloc] initWithFrame:
         CGRectMake(0,box.size.height-97,box.size.width,97)];
     [root addSubview:bar];
-    measureMenu311(root);
     if([NSProcessInfo.processInfo.arguments containsObject:@"-Forward310"]){
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification
             object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
                 multiForwardPause310(w.windowScene,NO);
+                if(bar.forwarded==4)bar.sheet310.hidden=YES;
+            }];
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
+            object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
+                WCActionSheet *sheet=bar.sheet310;
+                if(sheet&&bar.forwarded==4){
+                    UIButton *cancel=(UIButton *)[sheet.rootViewController.view viewWithTag:3];
+                    cancel.enabled=NO;
+                    [sheet makeKeyAndVisible];
+                    bar.covered311=sheet.rootViewController.view.layer.mask!=bar.prior311;
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+                        cancel.enabled=YES;
+                    });
+                }
+                multiForwardWake311(w.windowScene);
             }];
     }
     MultiStats307 *stats=[[MultiStats307 alloc] initWithFrame:CGRectMake(10,120,box.size.width-20,50)];

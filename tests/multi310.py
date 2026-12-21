@@ -16,9 +16,9 @@ assert "if(multiForwardObserve310(sheet))return;" in src
 assert "multiForwardPause310(scene,NO);" in src and "multiForwardPause310(scene,YES);" in src
 assert "multiForwardClosed310(window);" in src
 for token in ("ordered[role-1]", "callEvent652(b)", "buttons.count!=3", "now[0]==self.buttons[0]",
-              "self.sheet.windowScene!=self.scene", "self.sent=YES", "if(old.buttons)return;",
+              "self.sheet.windowScene!=self.scene", "self.sent=YES", "if(old.buttons&&old.sheet&&!old.sheet.hidden)return;",
               "anchor.menu=[UIMenu", "anchor.showsMenuAsPrimaryAction=YES", "animator addCompletion:end",
-              "self.panel.accessibilityElementsHidden=self.oldAX", "if([weak owned]&&!weak.opened&&!weak.sent)"):
+              "root.accessibilityElementsHidden=self.oldAX", "if([weak owned]&&!weak.opened&&!weak.sent&&weak.epoch311==epoch&&!weak.parked311)"):
     assert token in menu, token
 assert menu.count('sendActionsForControlEvents:')==1
 assert menu.index('self.sent=YES') < menu.index('[control sendActionsForControlEvents:event]')
