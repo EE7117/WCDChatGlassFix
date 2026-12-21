@@ -14,7 +14,7 @@ for token in ('WCCustomNavigationBar','MMPageSheetNavigationBar','MMUINavigation
               'messageOwnMethod613(cls,sel)','@encode(CGPoint)','!titleQueryBar303',
               'titleMenu303(','UIContextMenuInteraction.class','titleVisible288(',
               'titleInside288(','titleOwnsPoint303(','titleOverlap303++','p.clipsToBounds',
-              'titleQueryBar303=NULL','material hitTest:local withEvent:event'):
+              'titleQueryBar303=NULL','receiver hitTest:local withEvent:event'):
     assert token in route, token
 assert route.count('prior)(bar,sel,point,event)') == 1
 assert route.index('prior)(bar,sel,point,event)') < route.index('return titleResolve303(bar,point,event,hit)')

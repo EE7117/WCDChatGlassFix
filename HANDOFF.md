@@ -1,5 +1,14 @@
 # WCDGlass117 技术交接
 
+## 0.5.305 · 普通顶部标题由系统玻璃按钮跟踪
+
+接续 fix/profile-272-continuity 的 0.5.304（afb87e7，构建 50710750156-1）。仅调整标题的实际触摸接收控件及验证，不修改左右按钮、原有业务手势、名片或转场。
+
+- 四份 304 真机诊断来自发现、通讯录、聊天和群资料。标题大小分别为 124×38、125×38、94×44、132×36 pt，第四个为独立标题。title289 direct 的进程累计读数依次为 12、12、13、14，最后 title290 bar=12 local=1 caption=1，title303 protected=0，title304 directOut=14 directBack=1 directEnd=13。标题命中的是带 UIGlassEffect 的 UIVisualEffectView，旧逻辑此时跳过补动画。触摸命中无法证明按钮高亮或玻璃发生形变。四份日志均未提交。
+- WCDTitleButton305.inc 复用 nativeStyle246 的 glassButtonConfiguration 和折叠聊天返回按钮的胶囊配置。普通文字标题只建一个可接收触摸的 UIButton，无业务动作。Tweak.m 仅将原有不可交互的文字副本放入按钮，独立标题仍在原位。WCDTitle288.inc 对该按钮跳过手动高亮、几何动画和按压中写 frame。原 MFTitleView 首页路径、分栏和菜单等原控件优先的路径及缺少系统工厂时的回退保留。WCDTitleRoute303.inc 在既有命中保护后交付给真实按钮。不替换微信标签，不扩大热区，不拦截全局窗口。
+- title305 的 buttons、fallback 和 bypass 区分创建成功、工厂不可用及真实触摸交给其他响应者。down / tracking、highlight / release、exit / enter、upIn / upOut / cancel 由目标按钮事件与配置更新读取，按前后增量判断。保留 title288 至 title304 诊断供交叉核对。按下与松开过快可能合并配置更新，计数不能单独证明视觉效果。
+- tests/title305.py 可传入本次四份诊断核对尺寸及旧路径。已通过本地 73 项 Python、16 项 C 检查，发行及调试 ARC 语法检查、iOS arm64 交叉编译，二进制校验增加 title305，共 40 项。提交消息含 [title-ui] 时同一次流水线使用 Xcode 26.3 运行 tests/TitleSimulator/run.py。它在临时目录抽取真实按钮、文字壳及导航命中代码，构造四种布局，XCUITest 在 1 pt 对齐框外长按及向外拖动，并比较首个标题的按前、按中及松开后像素。测试用的窗口、截图及延时均不进入插件。模拟器结果以当次 CI 为准，无法代替在微信中验证原生材质、切页或应用手势。
+
 ## 0.5.304 · 顶部标题命中保护与触摸归属
 
 接续 fix/profile-272-continuity 的 0.5.303（5ff8a07，构建 50709047380-1）。保留名片入场、左右按钮、现有标题样式、开关及原生交互材质。

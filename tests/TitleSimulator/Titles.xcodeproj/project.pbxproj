@@ -1,0 +1,90 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        AA0000000000000000000001 = {
+            isa = PBXProject;
+            attributes = {
+                TargetAttributes = {
+                    AA0000000000000000000011 = {TestTargetID = AA0000000000000000000010;};
+                };
+            };
+            buildConfigurationList = AA0000000000000000000020;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            knownRegions = (en,Base);
+            mainGroup = AA0000000000000000000002;
+            productRefGroup = AA0000000000000000000003;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (AA0000000000000000000010,AA0000000000000000000011);
+        };
+        AA0000000000000000000002 = {isa = PBXGroup; children = (AA0000000000000000000004,AA0000000000000000000005,AA0000000000000000000003); sourceTree = "<group>";};
+        AA0000000000000000000003 = {isa = PBXGroup; children = (AA0000000000000000000006,AA0000000000000000000007); name = Products; sourceTree = "<group>";};
+        AA0000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Host.m; sourceTree = "<group>";};
+        AA0000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = TitleUI.m; sourceTree = "<group>";};
+        AA0000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Titles.app; sourceTree = BUILT_PRODUCTS_DIR;};
+        AA0000000000000000000007 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TitleUI.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+        AA0000000000000000000008 = {isa = PBXBuildFile; fileRef = AA0000000000000000000004;};
+        AA0000000000000000000009 = {isa = PBXBuildFile; fileRef = AA0000000000000000000005;};
+        AA0000000000000000000010 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = AA0000000000000000000021;
+            buildPhases = (AA0000000000000000000012,AA0000000000000000000014);
+            buildRules = ();
+            dependencies = ();
+            name = Titles;
+            productName = Titles;
+            productReference = AA0000000000000000000006;
+            productType = "com.apple.product-type.application";
+        };
+        AA0000000000000000000011 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = AA0000000000000000000022;
+            buildPhases = (AA0000000000000000000013,AA0000000000000000000015);
+            buildRules = ();
+            dependencies = (AA0000000000000000000016);
+            name = TitleUI;
+            productName = TitleUI;
+            productReference = AA0000000000000000000007;
+            productType = "com.apple.product-type.bundle.ui-testing";
+        };
+        AA0000000000000000000012 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AA0000000000000000000008); runOnlyForDeploymentPostprocessing = 0;};
+        AA0000000000000000000013 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AA0000000000000000000009); runOnlyForDeploymentPostprocessing = 0;};
+        AA0000000000000000000014 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+        AA0000000000000000000015 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+        AA0000000000000000000016 = {isa = PBXTargetDependency; target = AA0000000000000000000010; targetProxy = AA0000000000000000000017;};
+        AA0000000000000000000017 = {isa = PBXContainerItemProxy; containerPortal = AA0000000000000000000001; proxyType = 1; remoteGlobalIDString = AA0000000000000000000010; remoteInfo = Titles;};
+        AA0000000000000000000020 = {isa = XCConfigurationList; buildConfigurations = (AA0000000000000000000023); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug;};
+        AA0000000000000000000021 = {isa = XCConfigurationList; buildConfigurations = (AA0000000000000000000024); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug;};
+        AA0000000000000000000022 = {isa = XCConfigurationList; buildConfigurations = (AA0000000000000000000025); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug;};
+        AA0000000000000000000023 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                CLANG_ENABLE_OBJC_ARC = YES;
+                GCC_OPTIMIZATION_LEVEL = 0;
+                GENERATE_INFOPLIST_FILE = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                CURRENT_PROJECT_VERSION = 1;
+                MARKETING_VERSION = 1.0;
+                SDKROOT = iphoneos;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Debug;
+        };
+        AA0000000000000000000024 = {isa = XCBuildConfiguration; buildSettings = {
+            PRODUCT_BUNDLE_IDENTIFIER = org.wcd.Titles;
+            INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+            INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+        }; name = Debug;};
+        AA0000000000000000000025 = {isa = XCBuildConfiguration; buildSettings = {
+            PRODUCT_BUNDLE_IDENTIFIER = org.wcd.TitleUI;
+            TEST_TARGET_NAME = Titles;
+        }; name = Debug;};
+    };
+    rootObject = AA0000000000000000000001;
+}

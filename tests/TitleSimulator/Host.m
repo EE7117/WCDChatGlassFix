@@ -1,0 +1,158 @@
+// Standalone iOS test application. All title logic comes from the plugin.
+#import <UIKit/UIKit.h>
+#import <objc/message.h>
+#import <objc/runtime.h>
+#define title176() YES
+#define On176(x) YES
+#define supportsGlassOS661() YES
+#define wcgSearchStyleSurface573(...) nil
+#define nativeHost246(...) nil
+#define wcgBuildSearchStyle661(...) nil
+#define nativeBacking246(...) nil
+static id nativeTracking246;
+static void wsRememberButton292(UIButton *button, CGFloat radius) {}
+#import "Functions.inc"
+#import "WCDTitle288.inc"
+#import "Shell.inc"
+#import "WCDTitleRoute303.inc"
+
+@interface WCCustomNavigationBar : UINavigationBar @end
+@implementation WCCustomNavigationBar @end
+@interface MMTitleView : UIView @end
+@implementation MMTitleView @end
+static int pixelsDuring=-1,pixelsRestored=-1;
+@interface Stats : UILabel @end
+@implementation Stats
+- (NSString *)accessibilityLabel {
+    NSMutableString *s=[NSMutableString string];
+    titleReport305(s);
+    [s appendFormat:@"bar=%lu caption=%lu narrow=%lu routed=%lu held=%lu",
+        (unsigned long)titleBar290,(unsigned long)titlePanel290,
+        (unsigned long)titleNarrowDirect303,(unsigned long)titleRouted303,
+        (unsigned long)titleProtected303];
+    [s appendFormat:@" during=%d restored=%d",pixelsDuring,pixelsRestored];
+    return [s stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+}
+@end
+
+// Compare actual composited crops at rest, during the press and after release.
+// Kept in the fixture only. The plugin itself never snapshots the screen.
+static NSData *crop(UIWindow *window){
+    const size_t width=164,height=76;
+    UIGraphicsImageRendererFormat *format=[UIGraphicsImageRendererFormat defaultFormat];
+    format.scale=1;
+    format.opaque=YES;
+    format.preferredRange=UIGraphicsImageRendererFormatRangeStandard;
+    UIGraphicsImageRenderer *renderer=[[UIGraphicsImageRenderer alloc]
+        initWithSize:CGSizeMake(width,height) format:format];
+    __block BOOL drawn=NO;
+    UIImage *image=[renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx){
+        CGRect r=window.bounds;
+        r.origin=CGPointMake(width*.5-r.size.width*.5,height*.5-r.size.height*.2);
+        drawn=[window drawViewHierarchyInRect:r afterScreenUpdates:YES];
+    }];
+    if(!drawn||!image.CGImage)return nil;
+    NSMutableData *pixels=[NSMutableData dataWithLength:width*height];
+    CGColorSpaceRef gray=CGColorSpaceCreateDeviceGray();
+    CGContextRef context=CGBitmapContextCreate(pixels.mutableBytes,width,height,8,width,gray,kCGImageAlphaNone);
+    CGColorSpaceRelease(gray);
+    if(!context)return nil;
+    CGContextDrawImage(context,CGRectMake(0,0,width,height),image.CGImage);
+    CGContextRelease(context);
+    return pixels;
+}
+static int changed(NSData *a,NSData *b){
+    if(!a.length||a.length!=b.length)return -1;
+    const uint8_t *x=a.bytes,*y=b.bytes;
+    int count=0;
+    for(NSUInteger i=0;i<a.length;i++)if(abs(x[i]-y[i])>=5)count++;
+    return count;
+}
+@interface TestWindow : UIWindow
+@property(nonatomic,strong) NSData *baseline;
+@property(nonatomic) BOOL sampled;
+@end
+@implementation TestWindow
+- (void)sendEvent:(UIEvent *)event {
+    if(!self.sampled&&event.type==UIEventTypeTouches&&
+       event.allTouches.anyObject.phase==UITouchPhaseBegan){
+        self.sampled=YES;
+        self.baseline=crop(self);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,200*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+            pixelsDuring=changed(self.baseline,crop(self));
+        });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,1700*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+            pixelsRestored=changed(self.baseline,crop(self));
+            self.baseline=nil;
+        });
+    }
+    [super sendEvent:event];
+    if(event.type==UIEventTypeTouches)titleAfterEvent288(self,event.allTouches.anyObject);
+}
+@end
+
+static UILabel *caption(CGRect bounds,NSString *text){
+    UILabel *label=[[UILabel alloc] initWithFrame:bounds];
+    label.text=text;
+    label.textAlignment=NSTextAlignmentCenter;
+    label.numberOfLines=2;
+    label.font=[UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    return label;
+}
+
+static void installTitles(UIView *root){
+    CGSize sizes[]={{124,38},{125,38},{94,44},{132,36}};
+    NSArray *names=@[@"发现",@"通讯录",@"聊天\n副标题",@"聊天信息"];
+    CGFloat w=root.bounds.size.width,h=root.bounds.size.height;
+    for(NSUInteger i=0;i<4;i++){
+        CGRect frame=CGRectMake(0,h*(.20+i*.15)-27,w,54);
+        WCCustomNavigationBar *bar=[[WCCustomNavigationBar alloc] initWithFrame:frame];
+        [root addSubview:bar];
+        CGFloat width=sizes[i].width,height=sizes[i].height;
+        CGRect box=CGRectMake((w-width)/2,(54-height)/2,width,height);
+        MMTitleView *slot=[[MMTitleView alloc] initWithFrame:CGRectMake((w-1)/2,9,1,36)];
+        [bar addSubview:slot];
+        CGRect local=CGRectOffset(box,-slot.frame.origin.x,-slot.frame.origin.y);
+        UILabel *label=caption(local,names[i]);
+        [slot addSubview:label];
+        if(i==3){
+            WCDTitleSurface289 *surface=titleBacking288(local,height/2,slot);
+            if(!surface)continue;
+            [slot insertSubview:surface belowSubview:label];
+            titleCaption290(surface,label,slot);
+        }else{
+            WCDTextGlass289 *shell=[[WCDTextGlass289 alloc] initWithFrame:box];
+            shell.titleAnchor288=label;
+            [bar addSubview:shell];
+            if(![shell configureRadius:height/2])continue;
+            [shell syncMaterial289];
+            [shell.contentView addSubview:caption(shell.contentView.bounds,names[i])];
+            label.alpha=0;
+        }
+    }
+    Stats *stats=[[Stats alloc] initWithFrame:CGRectMake(12,h*.83,w-24,40)];
+    stats.text=@"Title diagnostics";
+    stats.isAccessibilityElement=YES;
+    stats.accessibilityIdentifier=@"stats";
+    [root addSubview:stats];
+}
+
+@interface Delegate : UIResponder <UIApplicationDelegate>
+@property(nonatomic,strong) UIWindow *window;
+@end
+@implementation Delegate
+- (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
+    titleInstall303();
+    self.window=[[TestWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    self.window.rootViewController=[UIViewController new];
+    [self.window makeKeyAndVisible];
+    UIView *root=self.window.rootViewController.view;
+    root.backgroundColor=UIColor.systemGroupedBackgroundColor;
+    [root layoutIfNeeded];
+    installTitles(root);
+    return YES;
+}
+@end
+int main(int argc,char **argv){
+    @autoreleasepool {return UIApplicationMain(argc,argv,nil,NSStringFromClass(Delegate.class));}
+}

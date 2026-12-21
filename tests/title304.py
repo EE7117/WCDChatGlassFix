@@ -10,8 +10,8 @@ title = (root/'WCDTitle288.inc').read_text()
 resolve = route.split('static UIView *titleResolve303(')[1].split('\n}',1)[0]
 assert 'titleOccupied290(' not in route and 'title304 empty=' in main
 assert resolve.index('titleAtPoint303(') < resolve.index('titleOwnsPoint303(hit,bar,chosen)')
-assert resolve.index('titleOwnsPoint303(hit,bar,chosen)') < resolve.index('[material hitTest:')
-assert resolve.index('titleOverlap303++') < resolve.index('[material hitTest:')
+assert resolve.index('titleOwnsPoint303(hit,bar,chosen)') < resolve.index('[receiver hitTest:')
+assert resolve.index('titleOverlap303++') < resolve.index('[receiver hitTest:')
 assert 'titleDirectHost289(shell.superview,label,shell)' in route
 assert 'if(!hit){titleEmpty304++;return YES;}' in route
 assert route.index('titleMenu303(') < route.index('titleEmpty304++')
@@ -21,7 +21,7 @@ for guard in ('titleSystem304(p.class)','wcdTitleFull304(', 'node.appInteraction
     assert guard in route, guard
 assert 'addGestureRecognizer:' not in route and 'sendActions' not in route
 delivery = title.split('static WCDTitleSurface289 *titleRecipient304(')[1].split('\n}',1)[0]
-assert delivery.index('isWithin(touch.view,candidate.material)') < delivery.index('if(only)ambiguous=YES;')
+assert delivery.index('isWithin(touch.view,candidate.receiver305)') < delivery.index('if(only)ambiguous=YES;')
 assert 'return ambiguous?nil:only;' in delivery
 for token in ('titleDirectCancel304++','titleDirectEnd304++','titleDirectOut304++','titleDirectBack304++'):
     assert token in title and token not in route

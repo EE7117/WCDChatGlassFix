@@ -1,8 +1,13 @@
+#import "WCDTitleButton305.inc"
+static UIView *homeTitleHost(UILabel *label);
+
 // Only our title artwork may live inside the interactive material. WeChat's
 // labels, controls, gestures and accessibility hierarchy stay in place.
 @interface WCDTitleSurface289 : UIView
 @property(nonatomic,strong) UIVisualEffectView *material;
-@property(nonatomic,strong) UIButton *control303;
+@property(nonatomic,strong) UIButton *control303; // passive, WeChat owns the original action
+@property(nonatomic,strong) UIButton *button305;  // direct, UIKit owns the complete sequence
+@property(nonatomic,readonly) UIView *receiver305;
 @property(nonatomic,weak) UIView *ink;
 @property(nonatomic,weak) UIView *caption290;
 @property(nonatomic) CGFloat bias290;
@@ -62,8 +67,13 @@ static void titleRelease289(BOOL animated){
 static void titleReset288(void){titleRelease289(NO);}
 
 @implementation WCDTitleSurface289
+- (UIView *)receiver305 {
+    return (UIView *)_button305?:_material;
+}
 - (void)applyGeometry289 {
-    if(_control303)return;
+    // A configured button follows normal autoresizing. In particular, never
+    // write its frame while UIKit is applying an interactive transform.
+    if(_button305||_control303)return;
     CGRect b=self.bounds;
     CGRect box=titlePressedFrame290(b,_expanded,UIAccessibilityIsReduceMotionEnabled(),_bias290);
     if(!CGRectEqualToRect(_material.frame,box))_material.frame=box;
@@ -81,7 +91,7 @@ static void titleReset288(void){titleRelease289(NO);}
     [self applyGeometry289];
 }
 - (void)press289:(BOOL)pressed animated:(BOOL)animated {
-    if(_expanded==pressed)return;
+    if(_button305||_expanded==pressed)return;
     _expanded=pressed;
     if(_control303){
         [_control303 setHighlighted:pressed];
@@ -135,11 +145,17 @@ static WCDTitleSurface289 *titleBuild303(CGRect frame,CGFloat radius,UIView *anc
     if(!anchor||!title176()||!On176(G_master)||!supportsGlassOS661()||
        UIAccessibilityIsReduceTransparencyEnabled())return nil;
     CGRect bounds=(CGRect){CGPointZero,frame.size};
+    // MFTitleView already gets a working local interaction. Preserve it
+    // and keep original gesture owners separate from plain bar titles.
+    BOOL home=[anchor isKindOfClass:UILabel.class]&&homeTitleHost((UILabel *)anchor)!=nil;
+    BOOL wantsButton=!retainTouch&&!home;
+    UIButton *button=wantsButton?titleButton305(bounds):nil;
+    if(wantsButton&&!button)titleFallback305++;
     UIButton *renderer=retainTouch?nativeBacking246(bounds,radius):nil;
-    UIVisualEffectView *live=renderer?nil:nativeHost246(bounds,radius);
-    BOOL direct=live!=nil;
-    if(!renderer&&!live)live=(UIVisualEffectView *)wcgBuildSearchStyle661(bounds,radius,NULL,NULL,NO);
-    if(!renderer&&![live isKindOfClass:UIVisualEffectView.class]){titleUnavailable289++;return nil;}
+    UIVisualEffectView *live=(button||renderer)?nil:nativeHost246(bounds,radius);
+    BOOL direct=button!=nil||(!retainTouch&&live!=nil);
+    if(!button&&!renderer&&!live)live=(UIVisualEffectView *)wcgBuildSearchStyle661(bounds,radius,NULL,NULL,NO);
+    if(!button&&!renderer&&![live isKindOfClass:UIVisualEffectView.class]){titleUnavailable289++;return nil;}
     WCDTitleSurface289 *surface=[[WCDTitleSurface289 alloc] initWithFrame:frame];
     surface.userInteractionEnabled=NO;
     surface.isAccessibilityElement=NO;
@@ -148,7 +164,10 @@ static WCDTitleSurface289 *titleBuild303(CGRect frame,CGFloat radius,UIView *anc
     surface.interactiveMaterial=direct;
     surface.material=live;
     surface.control303=renderer;
-    if(renderer){
+    surface.button305=button;
+    if(button){
+        [surface addSubview:button];
+    }else if(renderer){
         renderer.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
         [surface addSubview:renderer];
     }else{
@@ -252,7 +271,7 @@ static BOOL titleCaptionPoint290(WCDTitleSurface289 *surface,CGPoint point){
 static BOOL titleVisible288(WCDTitleSurface289 *v,UIWindow *window,UIView *hit){
     UIView *anchor=[titleAnchors288 objectForKey:v];
     if(!window||!hit||hit==window||v.window!=window||anchor.window!=window||hit.window!=window)return NO;
-    BOOL same=isWithin(hit,v.material)||isWithin(hit,anchor)||isWithin(anchor,hit);
+    BOOL same=isWithin(hit,v.receiver305)||isWithin(hit,anchor)||isWithin(anchor,hit);
     for(UIView *p=v;p;p=p.superview){
         if(p.hidden||p.alpha<.02||p.layer.opacity<.02)return NO;
         if(p==window)return same;
@@ -277,7 +296,9 @@ static WCDTitleSurface289 *titleRecipient304(UIWindow *window,UITouch *touch){
     for(WCDTitleSurface289 *candidate in titleAnchors288.keyEnumerator){
         if(candidate.window!=window||!titleContains288(candidate,touch))continue;
         if(!titleVisible288(candidate,window,touch.view)){titleMiss289++;continue;}
-        if(candidate.interactiveMaterial&&isWithin(touch.view,candidate.material))return candidate;
+        if(candidate.interactiveMaterial&&isWithin(touch.view,candidate.receiver305))return candidate;
+        // A protected WeChat control won. Never synthesize a button press.
+        if(candidate.button305){titleBypass305++;continue;}
         if(only)ambiguous=YES;
         only=candidate;
     }
@@ -310,7 +331,7 @@ static void titleAfterEvent288(UIWindow *window,UITouch *touch){
             titleTracking288=candidate;
             candidate.tracking=touch;
             candidate.inside=YES;
-            candidate.direct=candidate.interactiveMaterial&&isWithin(touch.view,candidate.material);
+            candidate.direct=candidate.interactiveMaterial&&isWithin(touch.view,candidate.receiver305);
             if(candidate.direct){
                 titleDirect289++;
                 if(candidate.caption290){

@@ -1,0 +1,66 @@
+"""Run isolated title code on iOS 26 with XCUITest. No WeChat binaries or diagnostics."""
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+here = Path(__file__).resolve().parent
+root = here.parents[1]
+
+def prepare(dest):
+    src = (root/'Tweak.m').read_text()
+    ee7 = (root/'EE7Window.inc').read_text()
+    def function(text, signature):
+        start = text.index(signature)
+        return text[start:text.index('\n}', start)+2]+'\n'
+    helpers = function(ee7, 'static UIButtonConfiguration *nativeStyle246(void){')
+    for signature in ('static BOOL isWithin(UIView *v, UIView *ancestor) {',
+                      'static BOOL wcgArg(Method method, unsigned index, const char *types) {',
+                      'static BOOL wcgReturnsObject(Method method) {',
+                      'static Method messageOwnMethod613(Class cls,SEL sel){',
+                      'static UIView *homeTitleHost(UILabel *label){'):
+        helpers += function(src,signature)
+    (dest/'Functions.inc').write_text(helpers)
+    (dest/'Shell.inc').write_text(src[src.index('@interface WCGGlassSurface : UIView'):
+                                      src.index('static WCGGlassSurface *newGlass(')])
+    for name in ('WCDTitleButton305.inc','WCDTitle288.inc','WCDTitlePolicy303.h','WCDTitleRoute303.inc'):
+        shutil.copy(root/name,dest/name)
+    for name in ('Host.m','TitleUI.m'):
+        shutil.copy(here/name,dest/name)
+    shutil.copytree(here/'Titles.xcodeproj',dest/'Titles.xcodeproj')
+
+def run(dest):
+    devices = json.loads(subprocess.check_output(['xcrun','simctl','list','devices','available','-j']))['devices']
+    phones = [(os,dev) for os in sorted(devices,reverse=True) if '.iOS-26-' in os
+              for dev in devices[os] if dev['name'].startswith('iPhone ')]
+    if not phones:
+        raise SystemExit('No available iOS 26 iPhone simulator')
+    os,phone = phones[0]
+    print('TITLE305_UI',os,phone['name'],flush=True)
+    cmd = ['xcodebuild','test','-project','Titles.xcodeproj','-scheme','Titles',
+           '-destination','platform=iOS Simulator,id='+phone['udid'],
+           '-derivedDataPath','Derived','-parallel-testing-enabled','NO']
+    result = subprocess.run(cmd,cwd=dest,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+    output = result.stdout
+    if 'TITLE305_UI drag' not in output:
+        for bundle in (dest/'Derived/Logs/Test').glob('*.xcresult'):
+            extra = subprocess.run(['xcrun','xcresulttool','get','log','--path',str(bundle),'--type','console'],
+                                   stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+            output += '\n'+extra.stdout
+    lines = output.splitlines()
+    for line in lines:
+        if any(token in line for token in ('error:', 'TITLE305_UI', 'Executed ', 'TEST SUCCEEDED', 'Test Case ')):
+            print(line[:900])
+    if result.returncode or 'TEST SUCCEEDED' not in result.stdout or 'testRealTitleTracking' not in output:
+        print('\n'.join(line[:600] for line in lines[-22:]))
+        raise SystemExit('Title simulator check did not complete successfully')
+
+if __name__ == '__main__':
+    if len(sys.argv)==3 and sys.argv[1]=='--prepare':
+        prepare(Path(sys.argv[2]))
+    else:
+        with tempfile.TemporaryDirectory() as folder:
+            prepare(Path(folder))
+            run(Path(folder))

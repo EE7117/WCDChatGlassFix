@@ -85,7 +85,8 @@ static BOOL titleOwnsPoint303(UIView *hit,UIView *bar,WCDTitleSurface289 *v){
 
 static BOOL titleAtPoint303(WCDTitleSurface289 *v,UIView *bar,CGPoint point){
     if(!v.interactiveMaterial||!v.userInteractionEnabled||v.window!=bar.window||
-       !v.material.userInteractionEnabled||!isWithin(v,bar))return NO;
+       !v.receiver305.userInteractionEnabled||!isWithin(v,bar))return NO;
+    if(v.button305&&(!v.button305.enabled||!v.button305.configuration))return NO;
     UIView *source=[titleAnchors288 objectForKey:v];
     UIView *label=v.caption290?:source;
     if(!titleLabel303(label)||label.hidden||!isWithin(label,bar)||!isWithin(source,bar))return NO;
@@ -106,7 +107,7 @@ static BOOL titleAtPoint303(WCDTitleSurface289 *v,UIView *bar,CGPoint point){
     CGPoint local=[v convertPoint:point fromView:bar];
     CGRect b=v.bounds;
     if(!titleInside288(b.size.width,b.size.height,local.x-b.origin.x,local.y-b.origin.y))return NO;
-    if(!titleVisible288(v,bar.window,v.material))return NO;
+    if(!titleVisible288(v,bar.window,v.receiver305))return NO;
     for(UIView *p=v.superview;p&&p!=bar;p=p.superview)
         if(p.clipsToBounds&&!CGRectContainsPoint(p.bounds,[p convertPoint:point fromView:bar]))return NO;
     return YES;
@@ -117,21 +118,21 @@ static UIView *titleResolve303(UIView *bar,CGPoint point,UIEvent *event,UIView *
     if([hit isKindOfClass:UIButton.class])return hit;
     WCDTitleSurface289 *chosen=nil;
     for(WCDTitleSurface289 *surface in titleAnchors288.keyEnumerator){
-        if(isWithin(hit,surface.material))return hit;
+        if(isWithin(hit,surface.receiver305))return hit;
         if(!titleAtPoint303(surface,bar,point))continue;
         if(chosen){titleOverlap303++;return hit;}
         chosen=surface;
     }
     if(!chosen)return hit;
     if(!titleOwnsPoint303(hit,bar,chosen)){titleProtected303++;return hit;}
-    // UIKit's descendant hit test keeps the entire sequence (including
-    // cancellation) on the original interactive UIGlassEffect.
-    UIVisualEffectView *material=chosen.material;
-    CGPoint local=[material convertPoint:point fromView:bar];
-    UIView *native=[material hitTest:local withEvent:event];
-    if(!isWithin(native,material)||native.window!=bar.window){titleMiss304++;return hit;}
+    // A configured button must be the actual touch recipient, not a
+    // decorative descendant. Preserve the local effect's normal result.
+    UIView *receiver=chosen.receiver305;
+    CGPoint local=[receiver convertPoint:point fromView:bar];
+    UIView *native=[receiver hitTest:local withEvent:event];
+    if(!isWithin(native,receiver)||native.window!=bar.window){titleMiss304++;return hit;}
     titleRouted303++;
-    return native;
+    return (UIView *)chosen.button305?:native;
 }
 
 static void titleInstallBar303(Class cls){
