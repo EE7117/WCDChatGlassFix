@@ -14,6 +14,24 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
 
 @interface TitleUI : XCTestCase @end
 @implementation TitleUI
+- (void)testInputIcons315 {
+    XCUIApplication *app=[XCUIApplication new];
+    app.launchArguments=@[@"-Input315"];
+    [app launch];
+    XCTAssertTrue([app.staticTexts[@"inputReady"] waitForExistenceWithTimeout:12]);
+    [XCUIDevice.sharedDevice pressButton:XCUIDeviceButtonHome];
+    XCTAssertTrue([app waitForState:XCUIApplicationStateRunningBackground timeout:12]||
+                  app.state==XCUIApplicationStateRunningBackgroundSuspended);
+    [app activate];
+    XCUIElement *status=app.staticTexts[@"inputStats"];
+    XCTAssertTrue([status waitForExistenceWithTimeout:12]);
+    NSDictionary *v=readStats(status,@"input315");
+    for(NSString *key in @[@"light",@"dark",@"replaced",@"guard",@"restore"])
+        XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
+    XCTAssertEqual([v[@"errors"] intValue],0);
+    XCTAssertEqual([v[@"active"] intValue],2);
+    [app terminate];
+}
 - (void)testHistoryBackground314 {
     for(int dark=0;dark<=1;dark++){
         XCUIApplication *app=[XCUIApplication new];

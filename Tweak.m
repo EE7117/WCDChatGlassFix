@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.314: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.315: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.314. Read preferences once on the main thread.
+// WCDGlass117 0.5.315. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -176,6 +176,7 @@ static inline BOOL sides176(void){return On176(G_global_sides);}
 static BOOL pageOn176(UIViewController *page);
 static BOOL topPage176(UIViewController *page);
 static void multiReport307(NSMutableString *out);
+static void inputIconReport315(NSMutableString *out);
 static void multiForwardReport310(NSMutableString *out);
 static BOOL multiForwardObserve310(UIWindow *window);
 static void multiForwardClosed310(UIWindow *window);
@@ -3598,7 +3599,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.314";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.315";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3606,7 +3607,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.314 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.315 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3641,6 +3642,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     titleReport305(out);
     titleReport306(out);
     multiReport307(out);
+    inputIconReport315(out);
     multiForwardReport310(out);
     [out appendFormat:@"settings176 master=%d top=%d chat=%d palette=%d%d%d%d generation=%lu\n",On176(G_master),On176(G_global_top),On176(G_bubble),!!palette176[0],!!palette176[1],!!palette176[2],!!palette176[3],(unsigned long)revision176];
     [out appendFormat:@"edgeBack657 began=%lu left=%lu right=%lu cancelled=%lu\n",
@@ -8369,6 +8371,8 @@ static UIView *remarkChild538(UIView *view,NSString *className){
     }
     return match;
 }
+#import "WCDInputIcons315.inc"
+
 static BOOL remarkFillsRow538(UIView *view,UIView *cell){
     if(!view||!cell)return NO;
     CGRect frame=[view convertRect:view.bounds toView:cell];
@@ -31750,6 +31754,7 @@ static void chatDidAppear(UIViewController *self,SEL cmd,BOOL animated) {
     originalDidAppear(self,cmd,animated);objc_setAssociatedObject(self,&ChatPushEntry522Key,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(self,&EmptyChatLeavingKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);UINavigationBar *bar=self.navigationController.navigationBar;
     plusRefresh252(self);
     messageRefreshVisible610(self);
+    inputIconResume315(self);
     WCGRightEntry *entry=objc_getAssociatedObject(bar,&RightEntryKey);
     if(entry&&entry.item==self.navigationItem){rightEntryApply(bar);rightEntryEnd(bar,entry);}
     WCGChatVisualHold *hold=objc_getAssociatedObject(bar,&ChatVisualHoldBarKey);
@@ -34473,6 +34478,7 @@ static void wcgCompleteForeground568(UIWindowScene *onlyScene){
     @try{
         wcgForegroundRefresh547(nil);
         historyForeground314(onlyScene);
+        inputIconForeground315(onlyScene,YES);
         UITableView *homeTable=homeState(homeSessionPage561).homeTable;
         if(homeTable.window&&(!onlyScene||homeTable.window.windowScene==onlyScene))
             contentTableRepairFill567(homeTable);
@@ -35796,6 +35802,7 @@ __attribute__((constructor)) static void start(void) {
             categoryForget202(objc_getAssociatedObject(homeSessionPage561,&CardStateKey));
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
+            inputIconPause315(nil);
             feedRefresh205(YES);forwardRefresh212();
             categoryForget202(objc_getAssociatedObject(homeSessionPage561,&CardStateKey));
             WCD184EndBubble();
@@ -35816,6 +35823,7 @@ __attribute__((constructor)) static void start(void) {
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UISceneWillDeactivateNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
             if([n.object isKindOfClass:UIWindowScene.class]){
+                inputIconPause315(n.object);
                 if(titleTracking288.window.windowScene==n.object)titleReset288();
                 settingsSecuritySavePosition595(diagCurrent(((UIWindowScene *)n.object).keyWindow));
                 clearSheetPrepareSnapshot557(n.object);
@@ -35824,6 +35832,7 @@ __attribute__((constructor)) static void start(void) {
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UISceneWillEnterForegroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
             if([n.object isKindOfClass:UIWindowScene.class]){
+                inputIconForeground315(n.object,NO);
                 WCD182RecoverFont(NO);
                 WCD117FSRefreshWindowTypography(((UIWindowScene *)n.object).keyWindow);
                 wcgForegroundRefresh547(n.object);
@@ -35832,6 +35841,7 @@ __attribute__((constructor)) static void start(void) {
             }
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
+            inputIconForeground315(nil,NO);
             for(UIScene *scene in UIApplication.sharedApplication.connectedScenes)
                 if([scene isKindOfClass:UIWindowScene.class]&&scene.activationState!=UISceneActivationStateBackground&&
                    objc_getAssociatedObject(scene,&WCGSceneSnapshotFrames560))
@@ -36104,6 +36114,7 @@ static void flush176(void){
         [UIView performWithoutAnimation:^{
             BOOL all=dirt176[G_master]||dirt176[G_global];
             if(all||dirt176[G_actions]||dirt176[G_chat]||dirt176[G_actions_multi])multiRefresh307();
+            if(all||dirt176[G_chat])inputIconSettings315();
             if(all||dirt176[G_actions]||dirt176[G_actions_plus]||dirt176[G_actions_location])
                 for(UIViewController *chat in chats176.allObjects)plusRefresh252(chat);
             BOOL navigation=all||dirt176[G_global_top];
@@ -36354,7 +36365,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.314";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.315";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

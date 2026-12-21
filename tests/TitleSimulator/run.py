@@ -40,14 +40,16 @@ def prepare(dest):
     for name in ('WCDMultiGeometry307.h','WCDMultiSelect307.inc','WCDMultiForward310.inc'):
         shutil.copy(root/name,dest/name)
     shutil.copy(here/'MultiHost.inc',dest/'MultiHost.inc')
-    for name in ('WCDHistory313.inc','WCDHistoryBase314.inc','WCDSnowScope313.inc','WCDNativeSurface246.inc','WCDPressPolicy246.h'):
+    for name in ('WCDInputIcons315.inc','WCDHistory313.inc','WCDHistoryBase314.inc','WCDSnowScope313.inc','WCDNativeSurface246.inc','WCDPressPolicy246.h'):
         shutil.copy(root/name,dest/name)
+    shutil.copy(here/'InputIconHost315.inc',dest/'InputIconHost315.inc')
     shutil.copy(here/'HistoryHost.inc',dest/'HistoryHost.inc')
     shutil.copy(here/'HistoryBaseHost314.inc',dest/'HistoryBaseHost314.inc')
     history = function(ee7,'static BOOL MWEnableGlass242(UIVisualEffect *effect){')
     history += src[src.index('static void suppress(UIView *view, NSMutableArray<UIView *> *sources) {'):
                    src.index('static NSUInteger foldVisits,')]
     for sig in ('static UIView *remarkChild538(UIView *view,NSString *className){',
+                'static UIView *chatInputBar293(UIViewController *chat){',
                 'static CGRect readerSearchActionFrame620(CGRect field,CGRect bar,BOOL back){',
                 'static BOOL contactHasPlateGlass541(UIView *view,UIView *plate,Class glassClass,NSUInteger depth,NSUInteger *budget){',
                 'static UIVisualEffect *wcgUIKitEffect247(NSInteger style,BOOL interactive){',
@@ -100,7 +102,7 @@ def run(dest):
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
             for line in extra.stdout.splitlines():
                 record(line)
-    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output or 'testHistoryBackground314' not in output:
+    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output or 'testHistoryBackground314' not in output or 'testInputIcons315' not in output:
         print('\n'.join(line[:600] for line in lines[-22:]))
         raise SystemExit('Title simulator check did not complete successfully')
 

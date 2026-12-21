@@ -7,7 +7,7 @@ menu=(root/'WCDPlusScreen253.inc').read_text()
 native=(root/'WCDPlusNative252.inc').read_text()
 inbox=(root/'WCDMomentsInbox253.inc').read_text()
 main=(root/'Tweak.m').read_text()
-assert 'WCDGlass117 0.5.314 diagnostic' in main
+assert 'WCDGlass117 0.5.315 diagnostic' in main
 report=(root/'WCDAttachment249.inc').read_text()
 assert 'attachment258 matched=' in report
 for token in ('plusColumns258(width,maxIcon,maxText,&columns)','plusLeft258(stack)+plusLeft258(label)',

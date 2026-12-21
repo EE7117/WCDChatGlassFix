@@ -18,6 +18,7 @@ static void wsRememberButton292(UIButton *button, CGFloat radius) {}
 #import "MultiHost.inc"
 #import "HistoryHost.inc"
 #import "HistoryBaseHost314.inc"
+#import "InputIconHost315.inc"
 
 @interface WCCustomNavigationBar : UINavigationBar @end
 @implementation WCCustomNavigationBar @end
@@ -161,6 +162,10 @@ static void installTitles(UIView *root){
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     titleInstall303();
     self.window=[[TestWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    if(fixtureInput315()){
+        installInputFixture315(self.window);
+        return YES;
+    }
     if([NSProcessInfo.processInfo.arguments containsObject:@"-History314"]){
         installHistoryBaseFixture314(self.window);
         return YES;
