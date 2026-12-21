@@ -18,18 +18,18 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.316: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.317: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.316. Read preferences once on the main thread.
+// WCDGlass117 0.5.317. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
-    G_global_background, G_global_press, G_global_tabs, G_home, G_home_pinned,
+    G_global_background, G_global_press, G_global_tabs, G_global_banner, G_home, G_home_pinned,
     G_home_sessions, G_home_fold, G_home_device, G_home_search, G_home_plus,
     G_home_slide, G_bubble, G_bubble_incoming, G_bubble_outgoing, G_bubble_voice,
     G_bubble_transcript, G_bubble_translate, G_bubble_quote, G_bubble_record, G_bubble_article,
@@ -49,8 +49,8 @@ typedef NS_ENUM(NSUInteger,WCGOption176){
     G_actions_edge, G_actions_plus, G_actions_location, G_actions_call, G_actions_clear,
     G_actions_more, G_actions_photo, G_actions_publish, G_actions_multi, G_count
 };
-static const unsigned char parent176[G_count]={0,0,1,1,1,1,1,1,0,8,8,8,8,8,8,8,0,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,0,32,32,32,32,32,32,32,32,0,41,41,41,41,41,41,41,41,0,50,50,50,50,50,50,50,50,50,50,0,61,61,61,61,61,61,61,61,61,61,0,72,72,72,72,72,72,72,72,72,0,82,82,82,82,82,82,82,0,90,90,90,90,90,90,90,90,90};
-static const unsigned char groups176[]={1,8,16,32,41,50,61,72,82,90,100};
+static const unsigned char parent176[G_count]={0,0,1,1,1,1,1,1,1,0,9,9,9,9,9,9,9,0,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,0,33,33,33,33,33,33,33,33,0,42,42,42,42,42,42,42,42,0,51,51,51,51,51,51,51,51,51,51,0,62,62,62,62,62,62,62,62,62,62,0,73,73,73,73,73,73,73,73,73,0,83,83,83,83,83,83,83,0,91,91,91,91,91,91,91,91,91};
+static const unsigned char groups176[]={1,9,17,33,42,51,62,73,83,91,101};
 static const uint32_t icons176[]={0x537cf2,0x0bbb75,0x279ffd,0x7860ec,0xf18b2f,0x168ebf,0x10b6a0,0x5673db,0x10b86a,0xe85e88};
 static NSArray<NSArray<NSString *> *> *catalog176(void){
     static NSArray *catalog;
@@ -64,6 +64,7 @@ static NSArray<NSArray<NSString *> *> *catalog176(void){
         @[@"global_background",@"统一页面底色",@"",@""],
         @[@"global_press",@"列表按压反馈",@"保留微信的列表选中反馈，并将其限制在卡片内",@""],
         @[@"global_tabs",@"分栏选中效果",@"淡绿色滑动胶囊",@""],
+        @[@"global_banner",@"App 内消息通知",@"仅美化微信前台的新消息横幅，保留微信的通知和预览设置",@""],
         @[@"home",@"微信首页",@"",@"house.fill"],
         @[@"home_pinned",@"置顶会话",@"",@""],
         @[@"home_sessions",@"普通会话",@"",@""],
@@ -176,6 +177,8 @@ static inline BOOL sides176(void){return On176(G_global_sides);}
 static BOOL pageOn176(UIViewController *page);
 static BOOL topPage176(UIViewController *page);
 static void multiReport307(NSMutableString *out);
+static void bannerReport317(NSMutableString *out);
+static void bannerEvent317(UIWindow *window,UITouch *touch);
 static void inputIconReport315(NSMutableString *out);
 static void multiForwardReport310(NSMutableString *out);
 static BOOL multiForwardObserve310(UIWindow *window);
@@ -3599,7 +3602,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.316";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.317";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3607,7 +3610,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.316 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.317 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3643,6 +3646,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     titleReport306(out);
     multiReport307(out);
     inputIconReport315(out);
+    bannerReport317(out);
     multiForwardReport310(out);
     [out appendFormat:@"settings176 master=%d top=%d chat=%d palette=%d%d%d%d generation=%lu\n",On176(G_master),On176(G_global_top),On176(G_bubble),!!palette176[0],!!palette176[1],!!palette176[2],!!palette176[3],(unsigned long)revision176];
     [out appendFormat:@"edgeBack657 began=%lu left=%lu right=%lu cancelled=%lu\n",
@@ -22418,6 +22422,8 @@ static void messageInstallMediaTouch615(void){
         if(inspect&&hadView&&touch.phase==UITouchPhaseBegan)
             @try{plusTouch252(window,touch);}@catch(__unused NSException *e){}
         ((void(*)(UIWindow *,SEL,UIEvent *))prior)(window,sel,event);
+        if(observe184&&On176(G_global_banner))
+            @try{bannerEvent317(window,touch);}@catch(__unused NSException *e){}
         if(observe184&&(nativeTracking246||(touch&&touch.phase==UITouchPhaseBegan)))
             @try{nativeAfterEvent246(window,touch);}@catch(__unused NSException *e){[nativeTracking246 reset246];}
         if(observe184&&(titleTracking288||(touch&&touch.phase==UITouchPhaseBegan)))
@@ -35562,7 +35568,9 @@ static void flutterInstall669(void){
 #import "WCDTitleRoute303.inc"
 #import "WCDMultiSelect307.inc"
 #import "WCDMultiForward310.inc"
+#import "WCDInApp317.inc"
 static void installSpecialHooks(void) {
+    bannerInstall317();
     multiInstall307();
     titleInstall303();
     leaveInstall302();
@@ -35745,6 +35753,7 @@ __attribute__((constructor)) static void start(void) {
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
             WCD182RecoverFont(NO);
+            bannerRefresh317(nil);
             launched564=YES;
             linkScene218(nil,NO);
             publishScene301(nil,NO);
@@ -35772,6 +35781,7 @@ __attribute__((constructor)) static void start(void) {
             [NSNotificationCenter.defaultCenter addObserverForName:notification object:nil queue:NSOperationQueue.mainQueue
                 usingBlock:^(__unused NSNotification *n){
                     policyGeneration661++;
+                    bannerRefresh317(nil);
                     multiRefresh307();
                     feedRefresh205(NO);forwardRefresh212();linkRefresh217();
                     textDiscard655();
@@ -35803,6 +35813,7 @@ __attribute__((constructor)) static void start(void) {
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
             inputIconPause315(nil);
+            bannerPause317(nil);
             feedRefresh205(YES);forwardRefresh212();
             categoryForget202(objc_getAssociatedObject(homeSessionPage561,&CardStateKey));
             WCD184EndBubble();
@@ -35824,6 +35835,7 @@ __attribute__((constructor)) static void start(void) {
         [NSNotificationCenter.defaultCenter addObserverForName:UISceneWillDeactivateNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
             if([n.object isKindOfClass:UIWindowScene.class]){
                 inputIconPause315(n.object);
+                bannerPause317(n.object);
                 if(titleTracking288.window.windowScene==n.object)titleReset288();
                 settingsSecuritySavePosition595(diagCurrent(((UIWindowScene *)n.object).keyWindow));
                 clearSheetPrepareSnapshot557(n.object);
@@ -35900,6 +35912,7 @@ __attribute__((constructor)) static void start(void) {
             [NSNotificationCenter.defaultCenter addObserverForName:notification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
                 UIWindow *window=[n.object isKindOfClass:UIWindow.class]?n.object:nil;
                 if(!window)return;
+                bannerRefresh317(window);
                 if(window.hidden){multiForwardClosed310(window);callRelease652(window);}
                 else {deviceObserve194(window);menuWindow658(window);callObserve652(window);}
                 WCGClearSheetSession554 *session=objc_getAssociatedObject(window,&ClearSheetSessionKey554);
@@ -36114,6 +36127,7 @@ static void flush176(void){
         [UIView performWithoutAnimation:^{
             BOOL all=dirt176[G_master]||dirt176[G_global];
             if(all||dirt176[G_actions]||dirt176[G_chat]||dirt176[G_actions_multi])multiRefresh307();
+            if(all||dirt176[G_global_banner])bannerRefresh317(nil);
             if(all||dirt176[G_chat])inputIconSettings315();
             if(all||dirt176[G_actions]||dirt176[G_actions_plus]||dirt176[G_actions_location])
                 for(UIViewController *chat in chats176.allObjects)plusRefresh252(chat);
@@ -36365,7 +36379,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.316";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.317";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

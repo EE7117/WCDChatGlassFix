@@ -20,6 +20,7 @@ static void wsRememberButton292(UIButton *button, CGFloat radius);
 #import "HistoryBaseHost314.inc"
 #import "InputIconHost315.inc"
 #import "SnowHost316.inc"
+#import "BannerHost317.inc"
 
 @interface WCCustomNavigationBar : UINavigationBar @end
 @implementation WCCustomNavigationBar @end
@@ -162,6 +163,11 @@ static void installTitles(UIView *root){
 @implementation Delegate
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     titleInstall303();
+    if([NSProcessInfo.processInfo.arguments containsObject:@"-Banner317"]){
+        self.window=[[QuickReplyMsgWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+        installBannerFixture317(self.window);
+        return YES;
+    }
     self.window=[[TestWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     if([NSProcessInfo.processInfo.arguments containsObject:@"-Snow316"]){
         installSnowFixture316(self.window);

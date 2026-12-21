@@ -10,7 +10,7 @@ main=read('Tweak.m')
 s=read('WCDPlusLocation259.inc')
 tap=read('WCDPlusTap275.inc')
 flow=read('.github/workflows/build.yml')
-assert 'WCDGlass117 0.5.316 diagnostic' in main
+assert 'WCDGlass117 0.5.317 diagnostic' in main
 source=main+'\n'+'\n'.join(file.read_text() for file in root.glob('WCD*.inc'))
 for key in ('UIUpdateLink','setRequiresContinuousUpdates:','glyphLink275','beforeCATransactionCommit'):
     assert key not in source and key in flow,key

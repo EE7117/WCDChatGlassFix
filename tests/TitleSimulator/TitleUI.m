@@ -14,6 +14,28 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
 
 @interface TitleUI : XCTestCase @end
 @implementation TitleUI
+- (void)testBanner317 {
+    XCUIApplication *app=[XCUIApplication new];
+    app.launchArguments=@[@"-Banner317"];
+    [app launch];
+    XCUIElement *status=app.staticTexts[@"bannerStats"];
+    XCTAssertTrue([status waitForExistenceWithTimeout:18]);
+    NSDictionary *v=readStats(status,@"banner317");
+    for(NSString *key in @[@"mount",@"pass",@"stable",@"slide",@"stack",@"clean",@"dark",@"off",@"back",@"guard"])
+        XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
+    XCTAssertEqual([v[@"error"] intValue],0);
+    XCUICoordinate *origin=[app coordinateWithNormalizedOffset:CGVectorMake(0,0)];
+    XCUICoordinate *start=[origin coordinateWithOffset:CGVectorMake(154,119)];
+    [start tap];
+    [start pressForDuration:.22 thenDragToCoordinate:[origin coordinateWithOffset:CGVectorMake(45,119)]];
+    v=readStats(status,@"banner317 touch");
+    XCTAssertEqual([v[@"taps"] intValue],1);
+    XCTAssertEqual([v[@"high"] intValue],2);
+    XCTAssertEqual([v[@"release"] intValue],2);
+    XCTAssertEqual([v[@"drag"] intValue],1);
+    XCTAssertEqual([v[@"held"] intValue],0);
+    [app terminate];
+}
 - (void)testSnow316 {
     XCUIApplication *app=[XCUIApplication new];
     app.launchArguments=@[@"-Snow316"];
