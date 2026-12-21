@@ -1,3 +1,4 @@
+#import "WCDTitleLift306.inc"
 #import "WCDTitleButton305.inc"
 static UIView *homeTitleHost(UILabel *label);
 
@@ -8,6 +9,7 @@ static UIView *homeTitleHost(UILabel *label);
 @property(nonatomic,strong) UIButton *control303; // passive, WeChat owns the original action
 @property(nonatomic,strong) UIButton *button305;  // direct, UIKit owns the complete sequence
 @property(nonatomic,readonly) UIView *receiver305;
+@property(nonatomic,strong) WCDTitleLift306 *lift306;
 @property(nonatomic,weak) UIView *ink;
 @property(nonatomic,weak) UIView *caption290;
 @property(nonatomic) CGFloat bias290;
@@ -58,6 +60,8 @@ static CGRect titlePressedFrame290(CGRect b,BOOL pressed,BOOL reduced,CGFloat bi
 static void titleRelease289(BOOL animated){
     WCDTitleSurface289 *v=titleTracking288;
     titleTracking288=nil;
+    if(animated)[v.lift306 lower306:v.inside&&v.tracking.phase==UITouchPhaseEnded];
+    else [v.lift306 reset306];
     v.tracking=nil;
     v.inside=NO;
     v.direct=NO;
@@ -111,6 +115,7 @@ static void titleReset288(void){titleRelease289(NO);}
 }
 - (void)setHidden:(BOOL)hidden {
     if(hidden&&self==titleTracking288)titleReset288();
+    else if(hidden)[_lift306 reset306];
     [super setHidden:hidden];
 }
 @end
@@ -165,11 +170,16 @@ static WCDTitleSurface289 *titleBuild303(CGRect frame,CGFloat radius,UIView *anc
     surface.material=live;
     surface.control303=renderer;
     surface.button305=button;
-    if(button){
-        [surface addSubview:button];
-    }else if(renderer){
-        renderer.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-        [surface addSubview:renderer];
+    if(button||renderer){
+        WCDTitleLift306 *lift=[[WCDTitleLift306 alloc] initWithFrame:bounds];
+        lift.userInteractionEnabled=button!=nil;
+        lift.accessibilityElementsHidden=YES;
+        lift.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        UIButton *glass=button?:renderer;
+        glass.autoresizingMask=lift.autoresizingMask;
+        [lift addSubview:glass];
+        [surface addSubview:lift];
+        surface.lift306=lift;
     }else{
         live.accessibilityElementsHidden=YES;
         [surface addSubview:live];
@@ -347,6 +357,7 @@ static void titleAfterEvent288(UIWindow *window,UITouch *touch){
                 if(candidate.caption290&&candidate.superview.bounds.size.width+1<b.size.width)titleNarrow290++;
                 CGPoint p=[touch locationInView:candidate];
                 candidate.bias290=(p.x-CGRectGetMidX(b))/MAX(1,b.size.width*.5);
+                if(candidate.control303)[candidate.lift306 raise306:p];
                 [candidate press289:YES animated:YES];
             }
             titleDown288++;
@@ -357,9 +368,14 @@ static void titleAfterEvent288(UIWindow *window,UITouch *touch){
     if(!v.window){titleReset288();return;}
     if(v.window!=window)return;
     if(v.tracking!=touch||!titleVisible288(v,window,touch.view)){titleReset288();return;}
+    // UIButton allows extra drag slop. Follow the fixed, visible capsule
+    // for early exits and re-entry, never its enlarged presentation frame.
+    if(v.button305&&!v.button305.tracking){titleRelease289(YES);return;}
     BOOL inside=titleContains288(v,touch);
     if(inside!=v.inside){
         v.inside=inside;
+        if(inside&&v.lift306)[v.lift306 raise306:[touch locationInView:v]];
+        else if(!inside)[v.lift306 lower306:NO];
         if(!v.direct)[v press289:inside animated:YES];
         else if(inside)titleDirectBack304++;else titleDirectOut304++;
         if(inside)titleBack288++;else titleOut288++;

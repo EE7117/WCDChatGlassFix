@@ -26,6 +26,18 @@ static int pixelsDuring=-1,pixelsRestored=-1;
 - (NSString *)accessibilityLabel {
     NSMutableString *s=[NSMutableString string];
     titleReport305(s);
+    titleReport306(s);
+    CGFloat residual=0;
+    NSUInteger measured=0;
+    for(WCDTitleSurface289 *v in titleAnchors288.keyEnumerator){
+        CALayer *visible=v.lift306.layer.presentationLayer;
+        if(!visible)continue;
+        measured++;
+        CGRect a=visible.frame,b=v.bounds;
+        residual=MAX(residual,fabs(a.origin.x-b.origin.x)+fabs(a.origin.y-b.origin.y)
+            +fabs(a.size.width-b.size.width)+fabs(a.size.height-b.size.height));
+    }
+    [s appendFormat:@"measured=%lu residual=%.3f ",(unsigned long)measured,residual];
     [s appendFormat:@"bar=%lu caption=%lu narrow=%lu routed=%lu held=%lu",
         (unsigned long)titleBar290,(unsigned long)titlePanel290,
         (unsigned long)titleNarrowDirect303,(unsigned long)titleRouted303,
@@ -48,7 +60,7 @@ static NSData *crop(UIWindow *window){
     __block BOOL drawn=NO;
     UIImage *image=[renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx){
         CGRect r=window.bounds;
-        r.origin=CGPointMake(width*.5-r.size.width*.5,height*.5-r.size.height*.2);
+        r.origin=CGPointMake(width*.5-r.size.width*.5,height*.5-r.size.height*.14);
         drawn=[window drawViewHierarchyInRect:r afterScreenUpdates:YES];
     }];
     if(!drawn||!image.CGImage)return nil;
@@ -101,11 +113,13 @@ static UILabel *caption(CGRect bounds,NSString *text){
 }
 
 static void installTitles(UIView *root){
-    CGSize sizes[]={{124,38},{125,38},{94,44},{132,36}};
-    NSArray *names=@[@"发现",@"通讯录",@"聊天\n副标题",@"聊天信息"];
+    // Retain the 304 two-line and wide independent caption in addition
+    // to all four geometries in the 305 reports.
+    CGSize sizes[]={{124,38},{125,38},{51,38},{94,44},{93,36},{132,36}};
+    NSArray *names=@[@"发现",@"通讯录",@"聊",@"聊天\n副标题",@"群成员",@"聊天信息"];
     CGFloat w=root.bounds.size.width,h=root.bounds.size.height;
-    for(NSUInteger i=0;i<4;i++){
-        CGRect frame=CGRectMake(0,h*(.20+i*.15)-27,w,54);
+    for(NSUInteger i=0;i<names.count;i++){
+        CGRect frame=CGRectMake(0,h*(.14+i*.125)-27,w,54);
         WCCustomNavigationBar *bar=[[WCCustomNavigationBar alloc] initWithFrame:frame];
         [root addSubview:bar];
         CGFloat width=sizes[i].width,height=sizes[i].height;
@@ -115,7 +129,7 @@ static void installTitles(UIView *root){
         CGRect local=CGRectOffset(box,-slot.frame.origin.x,-slot.frame.origin.y);
         UILabel *label=caption(local,names[i]);
         [slot addSubview:label];
-        if(i==3){
+        if(i>=4){
             WCDTitleSurface289 *surface=titleBacking288(local,height/2,slot);
             if(!surface)continue;
             [slot insertSubview:surface belowSubview:label];
@@ -130,7 +144,7 @@ static void installTitles(UIView *root){
             label.alpha=0;
         }
     }
-    Stats *stats=[[Stats alloc] initWithFrame:CGRectMake(12,h*.83,w-24,40)];
+    Stats *stats=[[Stats alloc] initWithFrame:CGRectMake(12,h*.855,w-24,40)];
     stats.text=@"Title diagnostics";
     stats.isAccessibilityElement=YES;
     stats.accessibilityIdentifier=@"stats";

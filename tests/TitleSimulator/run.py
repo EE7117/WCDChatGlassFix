@@ -25,7 +25,7 @@ def prepare(dest):
     (dest/'Functions.inc').write_text(helpers)
     (dest/'Shell.inc').write_text(src[src.index('@interface WCGGlassSurface : UIView'):
                                       src.index('static WCGGlassSurface *newGlass(')])
-    for name in ('WCDTitleButton305.inc','WCDTitle288.inc','WCDTitlePolicy303.h','WCDTitleRoute303.inc'):
+    for name in ('WCDTitleLift306.inc','WCDTitleButton305.inc','WCDTitle288.inc','WCDTitlePolicy303.h','WCDTitleRoute303.inc'):
         shutil.copy(root/name,dest/name)
     for name in ('Host.m','TitleUI.m'):
         shutil.copy(here/name,dest/name)
@@ -38,20 +38,20 @@ def run(dest):
     if not phones:
         raise SystemExit('No available iOS 26 iPhone simulator')
     os,phone = phones[0]
-    print('TITLE305_UI',os,phone['name'],flush=True)
+    print('TITLE306_UI',os,phone['name'],flush=True)
     cmd = ['xcodebuild','test','-project','Titles.xcodeproj','-scheme','Titles',
            '-destination','platform=iOS Simulator,id='+phone['udid'],
            '-derivedDataPath','Derived','-parallel-testing-enabled','NO']
     result = subprocess.run(cmd,cwd=dest,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
     output = result.stdout
-    if 'TITLE305_UI drag' not in output:
+    if 'TITLE306_UI drag' not in output:
         for bundle in (dest/'Derived/Logs/Test').glob('*.xcresult'):
             extra = subprocess.run(['xcrun','xcresulttool','get','log','--path',str(bundle),'--type','console'],
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
             output += '\n'+extra.stdout
     lines = output.splitlines()
     for line in lines:
-        if any(token in line for token in ('error:', 'TITLE305_UI', 'Executed ', 'TEST SUCCEEDED', 'Test Case ')):
+        if any(token in line for token in ('error:', 'TITLE306_UI', 'Executed ', 'TEST SUCCEEDED', 'Test Case ')):
             print(line[:900])
     if result.returncode or 'TEST SUCCEEDED' not in result.stdout or 'testRealTitleTracking' not in output:
         print('\n'.join(line[:600] for line in lines[-22:]))
