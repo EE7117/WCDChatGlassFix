@@ -14,6 +14,23 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
 
 @interface TitleUI : XCTestCase @end
 @implementation TitleUI
+- (void)testSnack319 {
+    XCUIApplication *app=[XCUIApplication new];
+    app.launchArguments=@[@"-Snack319"];
+    [app launch];
+    XCUIElement *status=app.staticTexts[@"snackStats"];
+    XCTAssertTrue([status waitForExistenceWithTimeout:18]);
+    NSDictionary *v=readStats(status,@"snack319");
+    for(NSString *key in @[@"save",@"loading",@"custom",@"fallback",@"ready",@"material",@"pass",
+                            @"stable",@"follow",@"clean",@"guard",@"off",@"back",@"hide"])
+        XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
+    XCTAssertEqual([v[@"errors"] intValue],0);
+    XCUIElement *tag=app.buttons[@"addTag319"];
+    XCTAssertTrue([tag waitForExistenceWithTimeout:5]);
+    [tag tap];
+    XCTAssertEqual([readStats(status,@"snack319 action")[@"hits"] intValue],1);
+    [app terminate];
+}
 - (void)testToast318 {
     XCUIApplication *app=[XCUIApplication new];
     app.launchArguments=@[@"-Toast318"];

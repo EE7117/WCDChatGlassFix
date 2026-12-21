@@ -22,6 +22,7 @@ static void wsRememberButton292(UIButton *button, CGFloat radius);
 #import "SnowHost316.inc"
 #import "BannerHost317.inc"
 #import "ToastHost318.inc"
+#import "SnackHost319.inc"
 
 @interface WCCustomNavigationBar : UINavigationBar @end
 @implementation WCCustomNavigationBar @end
@@ -170,6 +171,10 @@ static void installTitles(UIView *root){
         return YES;
     }
     self.window=[[TestWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    if([NSProcessInfo.processInfo.arguments containsObject:@"-Snack319"]){
+        installSnackFixture319(self.window);
+        return YES;
+    }
     if([NSProcessInfo.processInfo.arguments containsObject:@"-Toast318"]){
         installToastFixture318(self.window);
         return YES;

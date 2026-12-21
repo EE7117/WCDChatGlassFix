@@ -12,7 +12,9 @@ static UIView *wcgSearchStyleSurface573(CGRect frame,CGFloat radius,BOOL *factor
 @interface MMToastView : UIView
 @property(nonatomic,strong) UIView *backgroundView,*customView,*activityIndicatorView;
 @property(nonatomic,strong) UILabel *textLabel;
+@property(nonatomic,copy) NSString *text;
 @property(nonatomic) int updates;
+- (void)updateFrame;
 - (void)updateLayout;
 @end
 @implementation MMToastView
@@ -32,6 +34,7 @@ static UIView *wcgSearchStyleSurface573(CGRect frame,CGFloat radius,BOOL *factor
     return self;
 }
 - (void)updateLayout {self.updates++;}
+- (void)updateFrame {}
 @end
 
 static BOOL toastCenter318(WCDToast318 *pill,UIView *host){

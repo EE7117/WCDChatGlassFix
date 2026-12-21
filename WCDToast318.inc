@@ -32,10 +32,15 @@
 @property(nonatomic,strong) WCDToast318 *pill;
 @property(nonatomic,strong) NSMapTable<UIView *,CALayer *> *covers;
 @property(nonatomic,strong) UIColor *fill;
-@property(nonatomic) BOOL busy,retired,originalOpaque,openedClip;
+@property(nonatomic) BOOL busy,retired,originalOpaque,openedClip,queued319;
 @end
 @implementation WCDToastState318 @end
 
+static void snackInstall319(void);
+static void snackRefresh319(UIWindow *window);
+static unsigned long toastBox319,toastText319,toastBusy319,toastForeign319,toastContent319,
+    toastFit319,toastFallback319,toastNoGlass319,toastRetry319,toastRecovered319;
+static int toastWidth319,toastHeight319;
 static IMP toastLayoutIMP318,toastUpdateIMP318,toastMoveIMP318,toastHiddenIMP318,toastAlphaIMP318;
 static NSHashTable<UIView *> *toastViews318;
 static char toastKey318;
@@ -91,45 +96,127 @@ static UIView *toastPart318(UIView *v,NSString *name){
     id part=((id(*)(id,SEL))objc_msgSend)(v,sel);
     return [part isKindOfClass:UIView.class]&&part!=v&&[part isDescendantOfView:v]?part:nil;
 }
-static BOOL toastPlain318(UIView *node,UIView *pill,UILabel *label,int depth,int *budget){
+// Result and loading share a host. Some builds keep a stopped indicator
+// and a multi-line caption attached while the completion glyph animates.
+static BOOL toastActive319(UIView *indicator){
+    if(!toastVisible318(indicator)||CGRectIsEmpty(indicator.bounds))return NO;
+    SEL sel=@selector(isAnimating);
+    Method m=class_getInstanceMethod(indicator.class,sel);
+    if(!m||method_getNumberOfArguments(m)!=2)return YES;
+    char ret[8]={0};method_getReturnType(m,ret,sizeof(ret));
+    if(strcmp(ret,"B")&&strcmp(ret,"c"))return YES;
+    return ((BOOL(*)(id,SEL))objc_msgSend)(indicator,sel);
+}
+static NSString *toastString319(id value){
+    if([value isKindOfClass:NSAttributedString.class])value=[value string];
+    if(![value isKindOfClass:NSString.class]||![value length]||[value length]>64)return nil;
+    return [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+}
+static NSString *toastProperty319(UIView *host,NSString *name){
+    SEL sel=NSSelectorFromString(name);
+    Method m=class_getInstanceMethod(host.class,sel);
+    if(!wcgReturnsObject(m)||method_getNumberOfArguments(m)!=2)return nil;
+    return toastString319(((id(*)(id,SEL))objc_msgSend)(host,sel));
+}
+static NSString *toastCaption319(UIView *view){
+    if(![view isKindOfClass:UILabel.class])return nil;
+    UILabel *l=(UILabel *)view;
+    return toastString319(l.attributedText)?:toastString319(l.text);
+}
+// MultiLineTextView can wrap a single UILabel. Read only this verified
+// presentation subtree and reject multiple, conflicting visible texts.
+static NSString *toastSingle319(UIView *node,NSUInteger depth,int *budget){
+    if(!toastVisible318(node)||depth>4||--*budget<0)return nil;
+    if([node isKindOfClass:UILabel.class])return toastCaption319(node);
+    if([node isKindOfClass:UIControl.class]||[node isKindOfClass:UIScrollView.class])return nil;
+    NSString *found=nil;
+    for(UIView *child in node.subviews){
+        if(*budget<=0)return nil;
+        NSString *line=toastSingle319(child,depth+1,budget);
+        if(!line.length)continue;
+        if(found&&![line isEqual:found])return nil;
+        found=line;
+    }
+    return found;
+}
+static BOOL toastLinks319(UILabel *label){
+    NSAttributedString *a=label.attributedText;
+    if(!a.length)return NO;
+    __block BOOL linked=NO;
+    [a enumerateAttribute:NSLinkAttributeName inRange:NSMakeRange(0,a.length) options:0
+        usingBlock:^(id value,NSRange range,BOOL *stop){if(value){linked=YES;*stop=YES;}}];
+    return linked;
+}
+static NSInteger toastKind318(NSString *text);
+static BOOL toastPlain318(UIView *node,UIView *pill,NSString *text,BOOL result,int depth,int *budget){
     if(node==pill||!toastVisible318(node))return YES;
-    if(--*budget<0||depth>5||[node isKindOfClass:UIControl.class]||
-       [node isKindOfClass:UIScrollView.class]||[node isKindOfClass:UIProgressView.class]||
-       [node isKindOfClass:UIActivityIndicatorView.class])return NO;
-    if([node isKindOfClass:UILabel.class])return node==label;
-    if([node isKindOfClass:UIImageView.class])return ![(UIImageView *)node isAnimating];
+    if(--*budget<0||depth>6||[node isKindOfClass:UIControl.class]||
+       [node isKindOfClass:UIScrollView.class]||[node isKindOfClass:UIProgressView.class])return NO;
+    if([node isKindOfClass:UIActivityIndicatorView.class])return result&&!toastActive319(node);
+    if([node isKindOfClass:UILabel.class]){
+        NSString *other=toastCaption319(node);
+        return (!other.length||[other isEqualToString:text])&&!toastLinks319((UILabel *)node);
+    }
+    if([node isKindOfClass:UIImageView.class])return result||![(UIImageView *)node isAnimating];
     if([node isKindOfClass:UIVisualEffectView.class])node=((UIVisualEffectView *)node).contentView;
-    for(UIView *child in node.subviews)if(!toastPlain318(child,pill,label,depth+1,budget))return NO;
+    for(UIView *child in node.subviews)if(!toastPlain318(child,pill,text,result,depth+1,budget))return NO;
     return YES;
 }
-static UILabel *toastResult318(UIView *v,WCDToastState318 *s){
-    if(!goodRect(v.bounds)||v.bounds.size.width<32||v.bounds.size.height<20||
-       v.subviews.count>12||v.layer.mask)return nil;
-    UILabel *label=(id)toastPart318(v,@"textLabel");
-    if(![label isKindOfClass:UILabel.class]||!toastVisible318(label))return nil;
-    for(UIView *a=label.superview;a&&a!=v;a=a.superview)
-        if(!toastVisible318(a))return nil;
-    NSString *text=label.text;
-    if(!text.length||text.length>56||[text hasPrefix:@"正在"]||[text hasSuffix:@"中…"]||
-       [text hasSuffix:@"中..."]||[text hasSuffix:@"%"]||[text hasPrefix:@"Loading"])return nil;
-    if([label.attributedText length]){
-        __block BOOL linked=NO;
-        [label.attributedText enumerateAttribute:NSLinkAttributeName inRange:NSMakeRange(0,label.attributedText.length)
-            options:0 usingBlock:^(id value,NSRange range,BOOL *stop){if(value){linked=YES;*stop=YES;}}];
-        if(linked)return nil;
+static NSString *toastResult318(UIView *v,WCDToastState318 *s){
+    if(v.subviews.count>20){toastContent319++;return nil;}
+    UIView *base=toastPart318(v,@"backgroundView");
+    CGRect bounds=goodRect(base.bounds)?base.bounds:v.bounds;
+    if(!goodRect(bounds)||bounds.size.width<32||bounds.size.height<20){toastBox319++;return nil;}
+    toastWidth319=(int)MIN(9999,round(bounds.size.width));
+    toastHeight319=(int)MIN(9999,round(bounds.size.height));
+    UIView *label=toastPart318(v,@"textLabel");
+    UIView *custom=toastPart318(v,@"customView");
+    int lookup=18;
+    NSString *text=toastSingle319(label,0,&lookup);
+    NSString *other=toastSingle319(custom,0,&lookup);
+    if(!text.length)text=other;
+    if(!text.length){
+        NSString *value=toastProperty319(v,@"text")?:toastProperty319(v,@"attributedString");
+        if(value.length&&toastKind318(value)){
+            text=value;toastFallback319++;
+        }
     }
-    if(toastVisible318(toastPart318(v,@"customView")))return nil;
+    if(!text.length){
+        int scan=22;
+        for(UIView *child in v.subviews){
+            if(child==s.pill||scan<=0)continue;
+            NSString *line=toastSingle319(child,0,&scan);
+            if(line.length&&toastKind318(line)){text=line;toastFallback319++;break;}
+        }
+    }
+    if(!text.length||text.length>56){toastText319++;return nil;}
+    BOOL result=toastKind318(text)!=0;
+    if([text hasPrefix:@"正在"]||[text hasSuffix:@"中…"]||[text hasSuffix:@"中..."]||
+       [text hasSuffix:@"%"]||[text hasPrefix:@"Loading"]){toastBusy319++;return nil;}
     UIView *spinner=toastPart318(v,@"activityIndicatorView");
     UIView *progress=toastPart318(v,@"sightIconView");
-    if((toastVisible318(spinner)&&!CGRectIsEmpty(spinner.bounds))||
-       (toastVisible318(progress)&&!CGRectIsEmpty(progress.bounds)))return nil;
-    int budget=28;
+    if(toastActive319(spinner)||(toastVisible318(progress)&&!CGRectIsEmpty(progress.bounds)&&
+        (!result||[progress isKindOfClass:UIProgressView.class]))){toastBusy319++;return nil;}
+    // A display-only custom caption is permitted only for an explicit result.
+    if(toastVisible318(custom)&&!CGRectIsEmpty(custom.bounds)&&(!result||(![other isEqual:text]&&
+       ![toastProperty319(custom,@"text") isEqual:text]&&
+       ![toastProperty319(custom,@"attributedText") isEqual:text]))){
+        toastContent319++;return nil;
+    }
+    if(!result){
+        if(!toastVisible318(label)||v.layer.mask){toastForeign319++;return nil;}
+        for(UIView *a=label.superview;a&&a!=v;a=a.superview)
+            if(!toastVisible318(a)){toastContent319++;return nil;}
+    }
+    int budget=48;
     for(UIView *child in v.subviews){
         if(child==s.pill)continue;
-        if(child.layer.mask&&child.layer.mask!=[s.covers objectForKey:child])return nil;
-        if(!toastPlain318(child,s.pill,label,0,&budget))return nil;
+        if(child.layer.mask&&child.layer.mask!=[s.covers objectForKey:child]){
+            toastForeign319++;return nil;
+        }
+        if(!toastPlain318(child,s.pill,text,result,0,&budget)){toastContent319++;return nil;}
     }
-    return label;
+    return text;
 }
 // Only assign a success/failure glyph when the result is unambiguous.
 // For other wording use the original icon, or just the native text.
@@ -161,10 +248,13 @@ static void toastScale318(WCDToast318 *pill,BOOL exit,CFTimeInterval duration){
     if(exit){a.fillMode=kCAFillModeForwards;a.removedOnCompletion=NO;toastExits318++;}
     [pill.layer addAnimation:a forKey:@"wcgToastScale318"];
 }
-static BOOL toastArrange318(UIView *v,UILabel *source,WCDToast318 *pill,BOOL changed){
+static BOOL toastArrange318(UIView *v,NSString *text,WCDToast318 *pill,BOOL changed){
     UIWindow *w=v.window;
     CGRect safe=UIEdgeInsetsInsetRect(w.bounds,w.safeAreaInsets);
     CGRect room=[v convertRect:CGRectInset(safe,14,0) fromView:w];
+    // Keep pre-existing rounded host masks. Fit within them rather than
+    // rejecting every masked result or changing the native clipping path.
+    if(v.layer.mask)room=CGRectIntersection(room,v.bounds);
     if(!goodRect(room))return NO;
     for(UIView *p=v.superview;p&&p!=w;p=p.superview)if(p.clipsToBounds)
         room=CGRectIntersection(room,[v convertRect:p.bounds fromView:p]);
@@ -175,7 +265,6 @@ static BOOL toastArrange318(UIView *v,UILabel *source,WCDToast318 *pill,BOOL cha
     CGFloat x=CGRectGetMidX(center),y=CGRectGetMidY(center);
     CGFloat limit=MIN(360,2*MIN(x-CGRectGetMinX(room),CGRectGetMaxX(room)-x));
     UILabel *label=pill.caption;
-    NSString *text=source.text;
     UIImageView *icon=(id)toastPart318(v,@"iconView");
     UIImage *original=[icon isKindOfClass:UIImageView.class]&&toastVisible318(icon)?icon.image:nil;
     UIContentSizeCategory size=v.traitCollection.preferredContentSizeCategory;
@@ -191,7 +280,12 @@ static BOOL toastArrange318(UIView *v,UILabel *source,WCDToast318 *pill,BOOL cha
         compatibleWithTraitCollection:v.traitCollection];
     if(font.pointSize>26)return NO;
     CGFloat side=image?ceil(MAX(20,font.pointSize*1.28)):0,gap=image?8:0;
-    CGFloat padding=limit<152?12:18,available=floor(limit-2*padding-side-gap);
+    CGFloat padding=limit<152?10:18,available=floor(limit-2*padding-side-gap);
+    if(limit<190&&font.pointSize<=16&&text.length<=10&&available>0){
+        CGFloat fit=[text sizeWithAttributes:@{NSFontAttributeName:font}].width;
+        CGFloat smaller=floor(font.pointSize*(available-2)/MAX(1,fit)*2)*.5;
+        if(smaller>=13&&smaller<font.pointSize)font=[font fontWithSize:smaller];
+    }
     if(available<24)return NO;
     CGRect need=[text boundingRectWithSize:CGSizeMake(available,CGFLOAT_MAX)
         options:NSStringDrawingUsesLineFragmentOrigin|NSStringDrawingUsesFontLeading
@@ -199,7 +293,8 @@ static BOOL toastArrange318(UIView *v,UILabel *source,WCDToast318 *pill,BOOL cha
     if(ceil(need.size.height)>2*ceil(font.lineHeight)+1||need.size.width>available+.5)return NO;
     CGFloat line=ceil(need.size.height)+1,ink=MIN(available,ceil(need.size.width)+2);
     CGFloat width=MIN(limit,MAX(108,2*padding+ink+side+gap));
-    CGFloat height=MAX(46,MAX(line,side)+22);
+    CGFloat height=MIN(MAX(46,MAX(line,side)+22),floor(room.size.height));
+    if(height<MAX(line,side)+10)return NO;
     if(height>room.size.height||width<height+12)return NO;
     CGRect box=CGRectMake(round(x-width*.5),round(y-height*.5),width,height);
     if(!CGRectContainsRect(CGRectInset(room,-.6,-.6),box))return NO;
@@ -207,7 +302,7 @@ static BOOL toastArrange318(UIView *v,UILabel *source,WCDToast318 *pill,BOOL cha
     if(pill.material.superview!=pill||fabs(pill.radius-r)>.25){
         BOOL factory=NO;
         UIView *glass=wcgSearchStyleSurface573((CGRect){CGPointZero,box.size},r,&factory);
-        if(!glass)return NO;
+        if(!glass){toastNoGlass319++;return NO;}
         if(factory)toastNative318++;else toastUIKit318++;
         [pill.material removeFromSuperview];pill.material=glass;pill.radius=r;
         [pill insertSubview:glass atIndex:0];
@@ -229,17 +324,17 @@ static BOOL toastArrange318(UIView *v,UILabel *source,WCDToast318 *pill,BOOL cha
 static void toastApply318(UIView *v,WCDToastState318 *s,BOOL animate){
     BOOL allowed=On176(G_global_toast)&&supportsGlassOS661()&&v.window&&!v.window.hidden&&!v.hidden&&
         !UIAccessibilityIsReduceTransparencyEnabled()&&NSProcessInfo.processInfo.thermalState<NSProcessInfoThermalStateCritical;
-    UILabel *label=allowed?toastResult318(v,s):nil;
-    if(!label){if(allowed)toastSkip318++;toastRestore318(v,s);return;}
-    BOOL fresh=!s.pill,changed=![label.text isEqualToString:s.pill.caption.text];
+    NSString *text=allowed?toastResult318(v,s):nil;
+    if(!text){if(allowed)toastSkip318++;toastRestore318(v,s);return;}
+    BOOL fresh=!s.pill,changed=![text isEqualToString:s.pill.caption.text];
     if(!changed&&s.retired)return;
     if(s.pill&&s.pill.superview!=v){
         toastRestore318(v,s);
         fresh=YES;changed=YES;
     }
     WCDToast318 *pill=s.pill?:[[WCDToast318 alloc] initWithFrame:CGRectZero];
-    if(!toastArrange318(v,label,pill,changed)){
-        toastSkip318++;toastRestore318(v,s);return;
+    if(!toastArrange318(v,text,pill,changed)){
+        toastFit319++;toastSkip318++;toastRestore318(v,s);return;
     }
     if(fresh){
         s.pill=pill;s.covers=[NSMapTable weakToStrongObjectsMapTable];
@@ -313,14 +408,37 @@ static void toastSync318(UIView *v,BOOL animate){
         @try{toastRestore318(v,s);}@catch(__unused NSException *ignored){}
     }@finally{[CATransaction commit];s.busy=NO;}
 }
+// Some result hosts attach with zero bounds, then finish their label and
+// frame in updateFrame. Recheck once for the same attachment, never poll.
+static IMP toastFrameIMP319;
+static void toastReady319(UIView *v){
+    toastSync318(v,YES);
+    if(!NSThread.isMainThread)return;
+    WCDToastState318 *s=toastState318(v);
+    if(!s||s.busy||s.pill||s.queued319||!v.window||v.hidden||!On176(G_global_toast))return;
+    s.queued319=YES;
+    __weak UIView *weak=v;
+    __weak WCDToastState318 *key=s;
+    dispatch_async(dispatch_get_main_queue(),^{
+        UIView *host=weak;
+        WCDToastState318 *current=key;
+        if(!current||!host||toastState318(host)!=current)return;
+        if(current.pill||!host.window||host.hidden||!On176(G_global_toast))return;
+        toastRetry319++;toastSync318(host,YES);
+        if(current.pill)toastRecovered319++;
+    });
+}
+static void toastFrame319(UIView *v,SEL cmd){
+    ((void(*)(id,SEL))toastFrameIMP319)(v,cmd);toastReady319(v);
+}
 static void toastLayout318(UIView *v,SEL cmd){
     ((void(*)(id,SEL))toastLayoutIMP318)(v,cmd);toastSync318(v,YES);
 }
 static void toastUpdate318(UIView *v,SEL cmd){
-    ((void(*)(id,SEL))toastUpdateIMP318)(v,cmd);toastSync318(v,YES);
+    ((void(*)(id,SEL))toastUpdateIMP318)(v,cmd);toastReady319(v);
 }
 static void toastMove318(UIView *v,SEL cmd){
-    ((void(*)(id,SEL))toastMoveIMP318)(v,cmd);toastSync318(v,YES);
+    ((void(*)(id,SEL))toastMoveIMP318)(v,cmd);toastReady319(v);
 }
 static void toastHidden318(UIView *v,SEL cmd,BOOL hidden){
     ((void(*)(id,SEL,BOOL))toastHiddenIMP318)(v,cmd,hidden);toastSync318(v,YES);
@@ -342,6 +460,7 @@ static void toastAlpha318(UIView *v,SEL cmd,CGFloat alpha){
     }@catch(__unused NSException *error){toastErrors318++;}
 }
 static void toastInstall318(void){
+    snackInstall319();
     if(toastLayoutIMP318&&toastMoveIMP318)return;
     Class cls=NSClassFromString(@"MMToastView");
     if(![cls isSubclassOfClass:UIView.class]||cls==UIView.class)return;
@@ -349,6 +468,7 @@ static void toastInstall318(void){
     if(!wcgReturnsObject(label)||method_getNumberOfArguments(label)!=2)return;
     install(cls,@selector(layoutSubviews),(IMP)toastLayout318,&toastLayoutIMP318);
     install(cls,@selector(didMoveToWindow),(IMP)toastMove318,&toastMoveIMP318);
+    install(cls,NSSelectorFromString(@"updateFrame"),(IMP)toastFrame319,&toastFrameIMP319);
     install(cls,NSSelectorFromString(@"updateLayout"),(IMP)toastUpdate318,&toastUpdateIMP318);
     badgeInstallLife(cls,@selector(setHidden:),(IMP)toastHidden318,&toastHiddenIMP318);
     SEL a=@selector(setAlpha:);
@@ -363,9 +483,11 @@ static void toastInstall318(void){
 }
 static void toastRefresh318(UIWindow *window){
     if(!toastLayoutIMP318)toastInstall318();
+    snackRefresh319(window);
     for(UIView *v in toastViews318.allObjects)
         if(!window||v.window==window)toastSync318(v,NO);
 }
+#import "WCDSnack319.inc"
 static void toastReport318(NSMutableString *out){
     NSUInteger live=0;
     for(UIView *v in toastViews318)if(toastState318(v).pill.window&&!toastState318(v).retired)live++;
@@ -373,4 +495,5 @@ static void toastReport318(NSMutableString *out){
         !!toastLayoutIMP318+!!toastUpdateIMP318+!!toastMoveIMP318+!!toastHiddenIMP318+!!toastAlphaIMP318,
         On176(G_global_toast),(unsigned long)live,toastMade318,toastNative318,toastUIKit318,toastReused318,
         toastChanged318,toastExits318,toastSwap318,toastOff318,toastSkip318,toastErrors318];
+    snackReport319(out);
 }

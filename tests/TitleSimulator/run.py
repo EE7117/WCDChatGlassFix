@@ -47,6 +47,8 @@ def prepare(dest):
         shutil.copy(root/name,dest/name)
     shutil.copy(root/'WCDInApp317.inc',dest/'WCDInApp317.inc')
     shutil.copy(root/'WCDToast318.inc',dest/'WCDToast318.inc')
+    shutil.copy(root/'WCDSnack319.inc',dest/'WCDSnack319.inc')
+    shutil.copy(here/'SnackHost319.inc',dest/'SnackHost319.inc')
     shutil.copy(here/'ToastHost318.inc',dest/'ToastHost318.inc')
     shutil.copy(here/'BannerHost317.inc',dest/'BannerHost317.inc')
     shutil.copy(here/'SnowHost316.inc',dest/'SnowHost316.inc')
@@ -112,7 +114,7 @@ def run(dest):
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
             for line in extra.stdout.splitlines():
                 record(line)
-    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output or 'testHistoryBackground314' not in output or 'testInputIcons315' not in output or 'testSnow316' not in output or 'testBanner317' not in output or 'testToast318' not in output:
+    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output or 'testHistoryBackground314' not in output or 'testInputIcons315' not in output or 'testSnow316' not in output or 'testBanner317' not in output or 'testToast318' not in output or 'testSnack319' not in output:
         print('\n'.join(line[:600] for line in lines[-22:]))
         raise SystemExit('Title simulator check did not complete successfully')
 
