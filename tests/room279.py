@@ -6,7 +6,7 @@ import re, subprocess, sys
 root=Path(__file__).resolve().parents[1]
 def read(name):return (root/name).read_text()
 main=read('Tweak.m')
-assert 'WCDGlass117 0.5.303 diagnostic' in main
+assert 'WCDGlass117 0.5.304 diagnostic' in main
 assert 'room279 mounted=' in main and 'room279 mounted=' in read('.github/workflows/build.yml')
 
 def function(text,start):

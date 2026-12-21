@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.303: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.304: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.303. Read preferences once on the main thread.
+// WCDGlass117 0.5.304. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -3587,7 +3587,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.303";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.304";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3595,7 +3595,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.303 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.304 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3621,6 +3621,12 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"title303 routed=%lu protected=%lu overlap=%lu narrowDirect=%lu control=%lu\n",
         (unsigned long)titleRouted303,(unsigned long)titleProtected303,(unsigned long)titleOverlap303,
         (unsigned long)titleNarrowDirect303,(unsigned long)titleControlDown303];
+    [out appendFormat:@"title304 empty=%lu layout=%lu slot=%lu menu=%lu control=%lu gesture=%lu scroll=%lu miss=%lu error=%lu directOut=%lu directBack=%lu directEnd=%lu directCancel=%lu\n",
+        (unsigned long)titleEmpty304,(unsigned long)titleLayout304,(unsigned long)titleSlot304,
+        (unsigned long)titleMenuHeld304,(unsigned long)titleActionHeld304,(unsigned long)titleGestureHeld304,
+        (unsigned long)titleScrollHeld304,(unsigned long)titleMiss304,(unsigned long)titleFailed304,
+        (unsigned long)titleDirectOut304,(unsigned long)titleDirectBack304,
+        (unsigned long)titleDirectEnd304,(unsigned long)titleDirectCancel304];
     [out appendFormat:@"settings176 master=%d top=%d chat=%d palette=%d%d%d%d generation=%lu\n",On176(G_master),On176(G_global_top),On176(G_bubble),!!palette176[0],!!palette176[1],!!palette176[2],!!palette176[3],(unsigned long)revision176];
     [out appendFormat:@"edgeBack657 began=%lu left=%lu right=%lu cancelled=%lu\n",
         (unsigned long)edgeStarts657,(unsigned long)edgeLeft657,(unsigned long)edgeRight657,(unsigned long)edgeCancels657];
@@ -36297,7 +36303,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.303";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.304";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

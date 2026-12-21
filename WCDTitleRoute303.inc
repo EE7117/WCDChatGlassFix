@@ -1,20 +1,85 @@
 // Let WeChat resolve the original target before considering a title.
 // No UIWindow, UIKit base-class or per-controller hooks. No event replay.
-static BOOL titleOwnsPoint303(UIView *hit,UIView *bar,WCDTitleSurface289 *v){
-    if(!isWithin(hit,bar)||!isWithin(v.material,v))return NO;
-    if(titleMenu303((UINavigationBar *)bar))return NO;
-    for(UIView *p=hit;p&&p!=bar;p=p.superview){
-        BOOL control=[p isKindOfClass:UIControl.class];
-        if(control&&[NSStringFromClass(p.class) isEqualToString:@"_UINavigationBarTitleControl"]){
-            UIControl *c=(UIControl *)p;
-            control=c.allControlEvents||c.allTargets.count;
-        }
-        BOOL gesture=NO,menu=NO;
-        for(UIGestureRecognizer *g in p.gestureRecognizers)if(g.enabled){gesture=YES;break;}
-        for(id<UIInteraction> interaction in p.interactions)
-            if([interaction isKindOfClass:UIContextMenuInteraction.class]){menu=YES;break;}
-        if(wcdTitleKeep303(control,isWithin(v,p),gesture,[p isKindOfClass:UIScrollView.class],menu))return NO;
+// Restrict the layout exception to system navigation scaffolding.
+// Never use full width by itself as proof that a view is inert.
+static BOOL titleSystem304(Class cls){
+    const char *path=cls?class_getImageName(cls):NULL;
+    // Swift generic specializations can have no image of their own.
+    if(!path&&cls){
+        NSString *name=NSStringFromClass(cls);
+        return [name hasPrefix:@"UIKit."]||[name hasPrefix:@"SwiftUI."]||
+               [name hasPrefix:@"_TtGC5UIKit"]||[name hasPrefix:@"_TtGC7SwiftUI"];
     }
+    const char *leaf=path?strrchr(path,'/'):NULL;
+    return leaf&&(!strcmp(leaf,"/UIKitCore")||!strcmp(leaf,"/UIKit")||
+                  !strcmp(leaf,"/SwiftUI")||!strcmp(leaf,"/SwiftUICore"));
+}
+
+static BOOL titleLayoutNode304(UIView *p,UIView *bar){
+    if(!titleSystem304(p.class)||p.isAccessibilityElement)return NO;
+    CGRect r=[p convertRect:p.bounds toView:bar],b=bar.bounds;
+    if(!wcdTitleFull304(r.origin.x-b.origin.x,r.origin.y-b.origin.y,
+                        r.size.width,r.size.height,b.size.width,b.size.height))return NO;
+    if(p.class==UIView.class)
+        return [NSStringFromClass(p.superview.class) isEqualToString:@"UIKit.NavigationBarTransitionContainer"];
+    NSString *name=NSStringFromClass(p.class);
+    return [name hasPrefix:@"UIKit.NavigationBar"]||[name hasPrefix:@"_UINavigationBar"]||
+           [name hasPrefix:@"SwiftUI."]||[name hasPrefix:@"_TtGC5UIKit"]||
+           [name hasPrefix:@"_UIHosting"]||[name hasPrefix:@"_TtGC7SwiftUI"];
+}
+
+// Check the path UIKit actually selected, never all siblings under the
+// same pixel. A nil result means even the original bar found no target.
+static BOOL titleOwnsPoint303(UIView *hit,UIView *bar,WCDTitleSurface289 *v){
+    if(titleMenu303((UINavigationBar *)bar)){titleMenuHeld304++;return NO;}
+    if(!hit){titleEmpty304++;return YES;}
+    UIView *label=v.caption290?:[titleAnchors288 objectForKey:v];
+    BOOL layout=NO,slot=NO;
+    for(UIView *p=hit;p&&p!=bar;p=p.superview){
+        WCDTitleNode304 node={0};
+        node.control=[p isKindOfClass:UIControl.class];
+        node.scroll=[p isKindOfClass:UIScrollView.class];
+        node.shared=isWithin(v,p);
+        if(node.control&&[NSStringFromClass(p.class) isEqualToString:@"_UINavigationBarTitleControl"]){
+            UIControl *c=(UIControl *)p;
+            // Only an actionless alignment wrapper can be skipped. Targets
+            // and configured menus win even when UIKit uses a tiny frame.
+            node.control=c.allControlEvents||c.allTargets.count;
+        }
+        for(UIGestureRecognizer *g in p.gestureRecognizers){
+            if(!g.enabled)continue;
+            node.gesture=YES;
+            id delegate=g.delegate;
+            // Explicit application gestures, including ordinary tap and
+            // long-press recognizers without a delegate, keep the touch.
+            if(!titleSystem304(g.class)||(delegate&&!titleSystem304(object_getClass(delegate)))||
+               (!delegate&&(g.class==UITapGestureRecognizer.class||
+                            g.class==UILongPressGestureRecognizer.class)))
+                node.appInteraction=true;
+        }
+        for(id<UIInteraction> interaction in p.interactions){
+            if(![interaction isKindOfClass:UIContextMenuInteraction.class])continue;
+            node.menu=YES;
+            id delegate=((UIContextMenuInteraction *)interaction).delegate;
+            if(!delegate||!titleSystem304(object_getClass(delegate)))node.appInteraction=true;
+        }
+        if((node.menu||(node.gesture&&!node.shared))&&!node.appInteraction&&!node.control&&!node.scroll){
+            node.systemLayout=titleLayoutNode304(p,bar);
+            node.alignment=p.bounds.size.width<=2&&isWithin(label,p)&&titleSystem304(p.class)&&
+                !p.isAccessibilityElement;
+            layout|=node.systemLayout;
+            slot|=node.alignment;
+        }
+        switch(wcdTitleDecision304(node)){
+            case WCDTitleMenu304:titleMenuHeld304++;return NO;
+            case WCDTitleControl304:titleActionHeld304++;return NO;
+            case WCDTitleGesture304:titleGestureHeld304++;return NO;
+            case WCDTitleScroll304:titleScrollHeld304++;return NO;
+            case WCDTitleAllow304:break;
+        }
+    }
+    if(layout)titleLayout304++;
+    if(slot)titleSlot304++;
     return YES;
 }
 
@@ -28,8 +93,11 @@ static BOOL titleAtPoint303(WCDTitleSurface289 *v,UIView *bar,CGPoint point){
         if(label.superview!=v.superview||label.alpha<.02||label.layer.opacity<.02)return NO;
     }else{
         WCDTextGlass289 *shell=(WCDTextGlass289 *)v.superview;
-        if(!v.ink||![shell isKindOfClass:WCDTextGlass289.class]||shell.superview!=bar||
+        if(!v.ink||![shell isKindOfClass:WCDTextGlass289.class]||
            shell.backend!=v||shell.titleAnchor288!=label)return NO;
+        // Preserve the successful direct home route. Only its overhanging
+        // capsule edges need the bar to resolve a hit outside its parent.
+        if(shell.superview!=bar&&!titleDirectHost289(shell.superview,label,shell))return NO;
         // The copied label is the visible ink. The source itself was faded
         // by reconcileSources, so check only its ancestors for stale pages.
         for(UIView *p=label.superview;p&&p!=bar;p=p.superview)
@@ -55,20 +123,13 @@ static UIView *titleResolve303(UIView *bar,CGPoint point,UIEvent *event,UIView *
         chosen=surface;
     }
     if(!chosen)return hit;
-    // Some translucent bars deliberately return nil for bare background.
-    // Only accept that case when the visible, unoccupied title was found.
-    if(!hit){
-        NSUInteger budget=64;
-        UIView *shell=chosen.ink?chosen.superview:chosen;
-        if(titleOccupied290(bar,shell,point,&budget)){titleProtected303++;return nil;}
-    }
-    if(!titleOwnsPoint303(hit?:bar,bar,chosen)){titleProtected303++;return hit;}
+    if(!titleOwnsPoint303(hit,bar,chosen)){titleProtected303++;return hit;}
     // UIKit's descendant hit test keeps the entire sequence (including
     // cancellation) on the original interactive UIGlassEffect.
     UIVisualEffectView *material=chosen.material;
     CGPoint local=[material convertPoint:point fromView:bar];
     UIView *native=[material hitTest:local withEvent:event];
-    if(!isWithin(native,material)||native.window!=bar.window)return hit;
+    if(!isWithin(native,material)||native.window!=bar.window){titleMiss304++;return hit;}
     titleRouted303++;
     return native;
 }
@@ -102,7 +163,7 @@ static void titleInstallBar303(Class cls){
             }
             if(!eligible)return hit;
             @try{return titleResolve303(bar,point,event,hit);}
-            @catch(__unused NSException *e){return hit;}
+            @catch(__unused NSException *e){titleFailed304++;return hit;}
         }@finally{if(eligible)titleQueryBar303=NULL;}
     });
     if(!hook)return;

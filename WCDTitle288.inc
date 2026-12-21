@@ -21,6 +21,9 @@ static NSUInteger titleDirect289,titleBridge289,titleMiss289,titleUnavailable289
 static NSUInteger titleBar290,titleLocal290,titlePanel290,titleNarrow290;
 static NSUInteger titleRouted303,titleProtected303,titleOverlap303,titleNarrowDirect303,titleControlDown303;
 static __thread const void *titleQueryBar303;
+static NSUInteger titleEmpty304,titleLayout304,titleSlot304,titleMenuHeld304,titleActionHeld304;
+static NSUInteger titleGestureHeld304,titleScrollHeld304,titleMiss304,titleFailed304;
+static NSUInteger titleDirectOut304,titleDirectBack304,titleDirectEnd304,titleDirectCancel304;
 static BOOL titleCaptionPoint290(WCDTitleSurface289 *surface,CGPoint point);
 static BOOL titleLabel303(UIView *v){
     return [v isKindOfClass:UILabel.class]||[NSStringFromClass(v.class) isEqualToString:@"RichTextView"];
@@ -265,6 +268,22 @@ static BOOL titleContains288(WCDTitleSurface289 *v,UITouch *touch){
     return titleInside288(b.size.width,b.size.height,pt.x-b.origin.x,pt.y-b.origin.y);
 }
 
+// A transition may briefly leave more than one registered title under
+// the point. Prefer the actual UIKit recipient over weak-map iteration
+// order, and never start a second animation for an ambiguous fallback.
+static WCDTitleSurface289 *titleRecipient304(UIWindow *window,UITouch *touch){
+    WCDTitleSurface289 *only=nil;
+    BOOL ambiguous=NO;
+    for(WCDTitleSurface289 *candidate in titleAnchors288.keyEnumerator){
+        if(candidate.window!=window||!titleContains288(candidate,touch))continue;
+        if(!titleVisible288(candidate,window,touch.view)){titleMiss289++;continue;}
+        if(candidate.interactiveMaterial&&isWithin(touch.view,candidate.material))return candidate;
+        if(only)ambiguous=YES;
+        only=candidate;
+    }
+    return ambiguous?nil:only;
+}
+
 // The event has already been delivered to the original owner. A direct
 // material hit uses UIKit's interaction alone. Where another control must
 // own the hit, animate the material bounds, without replaying the event.
@@ -275,6 +294,10 @@ static void titleAfterEvent288(UIWindow *window,UITouch *touch){
         if(v&&(!v.window||v.window==window)){
             BOOL ending=touch&&v.tracking==touch&&touch.phase==UITouchPhaseEnded;
             if(ending)titleEnd288++;
+            if(v.direct&&v.tracking==touch){
+                if(ending)titleDirectEnd304++;
+                else if(touch.phase==UITouchPhaseCancelled)titleDirectCancel304++;
+            }
             titleRelease289(ending||touch.phase==UITouchPhaseCancelled);
         }
         return;
@@ -282,9 +305,8 @@ static void titleAfterEvent288(UIWindow *window,UITouch *touch){
     if(touch.phase==UITouchPhaseBegan){
         if(v)titleReset288();
         if(!touch.view||nativeTracking246)return;
-        for(WCDTitleSurface289 *candidate in titleAnchors288.keyEnumerator){
-            if(candidate.window!=window||!titleContains288(candidate,touch))continue;
-            if(!titleVisible288(candidate,window,touch.view)){titleMiss289++;continue;}
+        WCDTitleSurface289 *candidate=titleRecipient304(window,touch);
+        if(candidate){
             titleTracking288=candidate;
             candidate.tracking=touch;
             candidate.inside=YES;
@@ -307,7 +329,6 @@ static void titleAfterEvent288(UIWindow *window,UITouch *touch){
                 [candidate press289:YES animated:YES];
             }
             titleDown288++;
-            break;
         }
         return;
     }
@@ -319,6 +340,7 @@ static void titleAfterEvent288(UIWindow *window,UITouch *touch){
     if(inside!=v.inside){
         v.inside=inside;
         if(!v.direct)[v press289:inside animated:YES];
+        else if(inside)titleDirectBack304++;else titleDirectOut304++;
         if(inside)titleBack288++;else titleOut288++;
     }
 }
