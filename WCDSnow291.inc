@@ -250,11 +250,13 @@ static WCDSnowManager291 *wsManager291;
         // Never enlist in or change a coordinator or its gestures.
         UINavigationController *nav=[wsNavigation292 objectForKey:view.window];
         UIViewController *root=view.window.rootViewController;
+        UIViewController *front=wsFront313(view.window,root,nav);
         id<UIViewControllerTransitionCoordinator> context=nav.transitionCoordinator;
+        if(!context.isAnimated&&front!=nav.topViewController)context=front.transitionCoordinator;
         if(!context.isAnimated)context=root.transitionCoordinator;
         if(!context.isAnimated)context=nil;
         if(context){_navTicks++;navigating=YES;}
-        [view transition:context page:nav.topViewController?:root];
+        [view transition:context page:front];
         if(context)view->_nextVideo=0;
         BOOL movie=!context&&wsVideo295(view,root,nav.topViewController,now);
         if(movie!=view->_movie)[view videoCover:movie];
@@ -363,5 +365,6 @@ static void wsReport291(NSMutableString *out){
         emoji,land[WS296_EMOJI-1],boards,boardRadius,boardHits];
     [out appendFormat:@"weather297 mode=%d rain=%lu snow=%lu beads=%lu rainHits=%lu drips=%lu\n",
         wsOptions291.weather,rain,flakes,beads,rainHits,drips];
+    [out appendFormat:@"snow313 pages=%lu excluded=%lu\n",wsPages313,wsCovered313];
     [out appendFormat:@"rain298 bursts=%lu active=%lu limited=%lu\n",splashes,active,limited];
 }

@@ -40,6 +40,28 @@ def prepare(dest):
     for name in ('WCDMultiGeometry307.h','WCDMultiSelect307.inc','WCDMultiForward310.inc'):
         shutil.copy(root/name,dest/name)
     shutil.copy(here/'MultiHost.inc',dest/'MultiHost.inc')
+    for name in ('WCDHistory313.inc','WCDSnowScope313.inc','WCDNativeSurface246.inc','WCDPressPolicy246.h'):
+        shutil.copy(root/name,dest/name)
+    shutil.copy(here/'HistoryHost.inc',dest/'HistoryHost.inc')
+    history = function(ee7,'static BOOL MWEnableGlass242(UIVisualEffect *effect){')
+    history += src[src.index('static void suppress(UIView *view, NSMutableArray<UIView *> *sources) {'):
+                   src.index('static NSUInteger foldVisits,')]
+    for sig in ('static UIView *remarkChild538(UIView *view,NSString *className){',
+                'static CGRect readerSearchActionFrame620(CGRect field,CGRect bar,BOOL back){',
+                'static BOOL contactHasPlateGlass541(UIView *view,UIView *plate,Class glassClass,NSUInteger depth,NSUInteger *budget){',
+                'static UIVisualEffect *wcgUIKitEffect247(NSInteger style,BOOL interactive){',
+                'static BOOL wcgTintEffect635(UIVisualEffect *effect,UIColor *tint){',
+                'static UIView *wcgUIKitMaterial247(CGRect b,CGFloat radius,NSInteger style,UIColor *tint,BOOL interactive){',
+                'static BOOL settingsHasFill530(UIView *view){',
+                'static void roomSearchImageRestore621(WCGSettingsCards530 *state){',
+                'static void roomSearchFieldSync545(WCGSettingsCards530 *state,UISearchBar *bar,UITextField *field){',
+                'static UIColor *sharedPageBase586(UITraitCollection *traits){',
+                'static void paintPageBase586(UIView *view){',
+                'static void paintListBase586(UITableView *table){',
+                'static UITableView *pageMainTable586(UIView *root){',
+                'static void paintSearchShell598(UISearchBar *bar){'):
+        history += function(src,sig)
+    (dest/'HistoryFunctions.inc').write_text(history)
     (dest/'Shell.inc').write_text(src[src.index('@interface WCGGlassSurface : UIView'):
                                       src.index('static WCGGlassSurface *newGlass(')])
     for name in ('WCDTitleLift306.inc','WCDTitleButton305.inc','WCDTitle288.inc','WCDTitlePolicy303.h','WCDTitleRoute303.inc'):
@@ -77,7 +99,7 @@ def run(dest):
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
             for line in extra.stdout.splitlines():
                 record(line)
-    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output:
+    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output:
         print('\n'.join(line[:600] for line in lines[-22:]))
         raise SystemExit('Title simulator check did not complete successfully')
 

@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.312: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.313: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.312. Read preferences once on the main thread.
+// WCDGlass117 0.5.313. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -93,7 +93,7 @@ static NSArray<NSArray<NSString *> *> *catalog176(void){
         @[@"chat_pin",@"聊天内置顶消息",@"",@""],
         @[@"chat_detail",@"私聊与群聊信息页",@"",@""],
         @[@"chat_members",@"展开与收起群成员",@"",@""],
-        @[@"chat_search",@"群成员搜索",@"保留首字母分区，每 7 人一组",@""],
+        @[@"chat_search",@"聊天内容与群成员搜索",@"分类搜索框、媒体与表情圆角，群成员每 7 人一组",@""],
         @[@"chat_manage",@"群管理与群公告",@"",@""],
         @[@"chat_nick",@"群昵称与备注",@"",@""],
         @[@"chat_background",@"聊天背景设置",@"选择背景图页仅处理顶部",@""],
@@ -3598,7 +3598,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.312";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.313";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3606,7 +3606,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.312 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.313 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -27309,9 +27309,11 @@ static BOOL historyCell193(CGSize size){
     [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
 @end
+#import "WCDHistory313.inc"
 static void groupRoomSearchClear545(UISearchController *search){
     WCGSettingsCards530 *state=objc_getAssociatedObject(search,&GroupRoomSearchKey545);
     if(state){
+        historyCancelClear313(state.roomSearchBar);
         [state.history193 stop];state.history193=nil;
         commonRoomSearchClear542(state);
         groupRoomClearChrome545(state);
@@ -27343,6 +27345,7 @@ static void groupRoomSearchSync545(UISearchController *search){
     BOOL history=chatDetailsKind550(groupRoomKind545(owner));
     WCDHistoryGuide193 *work=state.history193;
     if(!history&&work){
+        historyCancelClear313(state.roomSearchBar);
         [work stop];state.history193=nil;work=nil;
         groupRoomKeepChrome545(state,nil);
     }
@@ -27357,8 +27360,15 @@ static void groupRoomSearchSync545(UISearchController *search){
         UISearchBar *bar=search.searchBar;
         BOOL verifiedBar=roomSearchBarMatches542(bar)||(groupRoomKind545(owner)==WCGFriendRecommendation549&&[bar isKindOfClass:UISearchBar.class]);
         UITextField *field=verifiedBar&&!bar.hidden?bar.searchTextField:nil;
+        if(history&&state.roomSearchBar!=bar){
+            historyCancelClear313(state.roomSearchBar);
+            state.roomSearchBar=bar;
+        }
         roomSearchFieldSync545(state,bar,field);
-        if(history)[work sync:remarkChild538(search.viewIfLoaded,@"MsgSearchGuideBackgroundButton")];
+        if(history){
+            historyCancelSync313(bar,field,search);
+            [work sync:remarkChild538(search.viewIfLoaded,@"MsgSearchGuideBackgroundButton")];
+        }
     }@finally{
         if(work){
             work.updating=NO;work.layouts++;
@@ -27367,6 +27377,7 @@ static void groupRoomSearchSync545(UISearchController *search){
     }
 }
 static void groupRoomReport545(UIViewController *page,NSMutableString *out){
+    historyReport313(out);
     WCGSettingsCards530 *member=objc_getAssociatedObject(page,&GroupMemberSearchState557);
     [out appendFormat:@"groupMemberSearch557 mounts=%lu field=%d\n",(unsigned long)groupMemberSearchMounts557,
         member.roomSearchGlass.window!=nil];
@@ -28211,6 +28222,7 @@ static void commonRoomSearchWillAppear543(UISearchController *search,SEL cmd,BOO
 }
 static void commonRoomSearchLayout543(UISearchController *search,SEL cmd){
     originalRoomSearchLayout543(search,cmd);
+    wsNoteSearch313(search,YES);
     WCGSettingsCards530 *overlay=objc_getAssociatedObject(search,&ReaderSearchState604);
     // A verified history search cannot also be a directory, reader or
     // contacts overlay. Do not run those ownership probes on keyboard layouts.
@@ -28238,6 +28250,7 @@ static void commonRoomSearchLayout543(UISearchController *search,SEL cmd){
 }
 static void commonRoomSearchDidAppear543(UISearchController *search,SEL cmd,BOOL animated){
     originalRoomSearchDidAppear543(search,cmd,animated);
+    wsNoteSearch313(search,YES);
     directoryResume638(search);
     commonRoomSearchAppearing543(search);
     groupRoomSearchSync545(search);
@@ -28299,6 +28312,7 @@ static void commonRoomSearchDidDisappear543(UISearchController *search,SEL cmd,B
     WCGSettingsCards530 *picker=payeePicker621(readerOwner)?objc_getAssociatedObject(readerOwner,&SettingsPageState592):nil;
     UIView *sharedGlass=picker.roomActiveSearch==search?picker.roomSearchGlass:nil;
     originalRoomSearchDidDisappear543(search,cmd,animated);
+    wsNoteSearch313(search,NO);
     if(directoryKind633(addressBookKind558(readerOwner))){
         directoryMark639(readerOwner,search,@"did-hide");
         [reader.directoryMotion640 finish];
@@ -33589,6 +33603,7 @@ static void readerSearchBarInstall605(void){
                 WCGSettingsCards530 *friend=search?friendSearchState634(search):nil;
                 if(window&&friend)friendSearchField634(search,friend,bar);
                 else if(window&&search)listOverlaySearchSync604(search);
+                if(!window&&bar.class==cls)historyFieldClear313(bar);
                 ((void(*)(UISearchBar *,SEL,UIWindow *))prior)(bar,selector,window);
                 if(window&&search)listOverlaySearchSync604(search);
                 else if(friend)friendSearchRetire634(search,friend);
@@ -33596,6 +33611,7 @@ static void readerSearchBarInstall605(void){
         }else{
             hook=imp_implementationWithBlock(^(UISearchBar *bar){
                 ((void(*)(UISearchBar *,SEL))prior)(bar,selector);
+                if(bar.class==cls&&historyField313(bar))return;
                 UISearchController *search=bar.class==cls?[readerSearchBars605 objectForKey:bar]:nil;
                 WCGSettingsCards530 *friend=search?friendSearchState634(search):nil;
                 if(friend)friendSearchField634(search,friend,bar);
@@ -33755,6 +33771,7 @@ static void settingsGlassInstall592(void){
     noticeSearchPresentationInstall606();
     noticeSearchReturnInstall619();
     readerSearchBarInstall605();
+    historyInstall313();
     readerInstall599();
     messageInstallMediaTouch615();
     messageGlassInstall608();
@@ -36088,6 +36105,10 @@ static void flush176(void){
             if(all||dirt176[G_actions]||dirt176[G_actions_plus]||dirt176[G_actions_location])
                 for(UIViewController *chat in chats176.allObjects)plusRefresh252(chat);
             BOOL navigation=all||dirt176[G_global_top];
+            if(navigation||dirt176[G_chat]||dirt176[G_chat_search]||dirt176[G_global_background]){
+                historyRefresh313();
+                if(groupRoomVisibleSearch545.viewIfLoaded.window)groupRoomSearchSync545(groupRoomVisibleSearch545);
+            }
             if(!On176(G_global_background))restorePageBases176();
             if(navigation||dirt176[G_home])for(UIView *title in titles176.allObjects)homeScrollUpdate(title);
             if(!On176(G_home_slide)&&visibleSwipeMenu605)swipeMenuRestore605(visibleSwipeMenu605);
@@ -36331,7 +36352,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.312";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.313";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

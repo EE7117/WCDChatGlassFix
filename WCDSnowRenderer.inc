@@ -89,6 +89,7 @@ static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
     CGFloat _alpha[WSN_SURFACES];
     CGSize _lastSize;
     __weak UIViewController *_page;
+    __weak UIView *_body313;
     BOOL _manual,_hasPage,_crossed;
     WSSpan294 _lastSpan;
     unsigned _batch;
@@ -256,15 +257,18 @@ static BOOL wsBoundaries291;
         _items=nil; _manual=custom!=nil; _nextBase=0;
     }
     if(custom){
-        for(int k=0;k<WSN_SURFACES;k++)[self bind:k<custom.count?custom[k]:nil slot:k];
+        for(int k=0;k<WSN_SURFACES;k++){
+            WCDSnowSurface291 *face=k<custom.count?custom[k]:nil;
+            [self bind:wsOwns313(face.anchor,_page,root)?face:nil slot:k];
+        }
         _nextDiscovery=now+.65;return;
     }
     if(now>=_nextBase||(_items.count&&!_items.firstObject.anchor.window)){
-        _items=wsDiscover291(root);
+        _items=wsDiscover291(root,_page);
         _nextBase=now+(_items.count?1.5:.8);
     }
     for(int k=0;k<2;k++)[self bind:k<_items.count?_items[k]:nil slot:k];
-    NSArray<WCDSnowSurface291 *> *visible=wsGlass292(root,_items);
+    NSArray<WCDSnowSurface291 *> *visible=wsGlass292(root,_items,_page);
     BOOL used[WSN_SURFACES]={0};
     // Registry order is not stable. Preserve each live view's own height
     // field even if a different card or button appears ahead of it.
@@ -377,7 +381,7 @@ static BOOL wsBoundaries291;
         }
         return;
     }
-    BOOL changed=_hasPage&&(_crossed||page!=_page);
+    BOOL changed=_hasPage&&(_crossed||page!=_page||_body313!=page.viewIfLoaded);
     if(changed){
         // Also handles an unanimated switch or two pushes between ticks.
         // A shared navigation item can have exactly the same view identity.
@@ -390,7 +394,7 @@ static BOOL wsBoundaries291;
         _items=nil;
     }else if(_transit&&_hasPage)_resumed++;
     if(changed||_transit)_nextDiscovery=_nextBase=_nextPaint=0;
-    if(!_hasPage||changed)_page=page;
+    if(!_hasPage||changed){_page=page;_body313=page.viewIfLoaded;wsPages313++;}
     _hasPage=YES;
     _transit=_crossed=NO;
 }

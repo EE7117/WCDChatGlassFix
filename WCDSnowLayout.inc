@@ -29,6 +29,8 @@ static void wsRememberNav292(UINavigationController *nav,UINavigationBar *bar){
     if([wsNavigation292 objectForKey:window]!=nav)[wsNavigation292 setObject:nav forKey:window];
 }
 
+#import "WCDSnowScope313.inc"
+
 @implementation WCDSnowSurface291
 + (instancetype)on:(UIView *)view rect:(CGRect)rect shape:(WCDSnowShape291)shape radius:(CGFloat)radius {
     WCDSnowSurface291 *a=[self new];
@@ -91,7 +93,7 @@ static void wsFind291(UIView *node,UIView *root,NSMutableArray<UIView *> *bars,
         wsFind291(v,root,bars,circles,depth+1,budget);
     }
 }
-static NSArray<WCDSnowSurface291 *> *wsDiscover291(UIView *root){
+static NSArray<WCDSnowSurface291 *> *wsDiscover291(UIView *root,UIViewController *page){
     NSArray *custom=[wsCustom291 objectForKey:root];
     if(custom)return custom;
     NSMutableArray *bars=[NSMutableArray array],*circles=[NSMutableArray array];
@@ -99,6 +101,7 @@ static NSArray<WCDSnowSurface291 *> *wsDiscover291(UIView *root){
     wsFind291(root,root,bars,circles,0,&budget);
     UIView *main=nil;
     for(UIView *v in bars){
+        if(!wsOwns313(v,page,root))continue;
         if(!main||([main isKindOfClass:UITabBar.class]&&[v isDescendantOfView:main]))main=v;
     }
     if(!main)return @[];
@@ -109,6 +112,7 @@ static NSArray<WCDSnowSurface291 *> *wsDiscover291(UIView *root){
         [WCDSnowSurface291 on:main rect:CGRectNull shape:shape radius:radius]];
     CGRect bar=[main convertRect:main.bounds toView:root];
     for(UIView *v in circles){
+        if(!wsOwns313(v,page,root))continue;
         CGRect r=[v convertRect:v.bounds toView:root];
         if(fabs(CGRectGetMidY(bar)-CGRectGetMidY(r))>.36*bar.size.height||
            r.size.height<.62*bar.size.height||r.size.height>1.5*bar.size.height||
@@ -393,7 +397,7 @@ static void wsOtherGlass292(UIView *v,UIView *root,NSMutableArray *items,int dep
         wsOtherGlass292(child,root,items,depth+1,remaining,cells);
     }
 }
-static NSArray<WCDSnowSurface291 *> *wsGlass292(UIView *root,NSArray<WCDSnowSurface291 *> *base){
+static NSArray<WCDSnowSurface291 *> *wsGlass292(UIView *root,NSArray<WCDSnowSurface291 *> *base,UIViewController *page){
     NSMutableArray *items=[NSMutableArray array];
     for(WCDSnowSurface291 *item in base){
         UIView *v=item.anchor;
@@ -402,15 +406,16 @@ static NSArray<WCDSnowSurface291 *> *wsGlass292(UIView *root,NSArray<WCDSnowSurf
         [items addObject:item];
     }
     NSUInteger bottom=items.count;
-    UINavigationController *nav=[wsNavigation292 objectForKey:root.window];
-    wsChat293(nav.topViewController,root,items);
-    UINavigationBar *bar=nav.isViewLoaded?nav.navigationBar:nil;
+    UINavigationController *nav=page.navigationController;
+    if(nav.topViewController==page)wsChat293(nav.topViewController,root,items);
+    UINavigationBar *bar=nav.isViewLoaded&&nav.topViewController==page&&
+        ![page isKindOfClass:UISearchController.class]?nav.navigationBar:nil;
     if(bar.window==root.window&&!bar.hidden&&sides176()){
         wsBarSide292(bar.topItem.leftBarButtonItems,root,bar,items);
         wsBarSide292(bar.topItem.rightBarButtonItems,root,bar,items);
     }
     for(WCDTitleSurface289 *title in titleAnchors288.keyEnumerator){
-        if(title.window==root.window&&title.material.effect)wsInclude292(items,title.material,root,0);
+        if(title.window==root.window&&title.material.effect&&wsOwns313(title,page,root))wsInclude292(items,title.material,root,0);
     }
     // Registered glass only. The full-screen container that samples grouped
     // cards is not itself a snow surface. No class-name matching or table walk.
@@ -418,19 +423,21 @@ static NSArray<WCDSnowSurface291 *> *wsGlass292(UIView *root,NSArray<WCDSnowSurf
     int budget=160;
     for(UIVisualEffectView *glass in effects.keyEnumerator){
         if(--budget<0||items.count>=WSN_SURFACES-2)break;
-        if(glass.window!=root.window||!glass.effect)continue;
+        if(glass.window!=root.window||!glass.effect||!wsOwns313(glass,page,root))continue;
         NSNumber *r=objc_getAssociatedObject(glass,&WCGSnapshotRadiusKey551);
         wsInclude292(items,glass,root,r.doubleValue);
     }
     budget=96;
     for(UIView *button in wsButtons292.keyEnumerator){
         if(--budget<0||items.count>=WSN_SURFACES-2)break;
-        if(button.window==root.window)
+        if(wsOwns313(button,page,root))
             wsInclude292(items,button,root,[wsButtons292 objectForKey:button].doubleValue);
     }
     budget=96;
     int cells=84;
-    wsOtherGlass292(root,root,items,0,&budget,&cells);
+    UIView *body=page.viewIfLoaded;
+    if(body&&body.window==root.window)wsOtherGlass292(body,root,items,0,&budget,&cells);
+    if(bar.window==root.window&&bar!=body&&budget>0)wsOtherGlass292(bar,root,items,0,&budget,NULL);
     if(bottom)[items removeObjectsInRange:NSMakeRange(0,bottom)];
     return items;
 }

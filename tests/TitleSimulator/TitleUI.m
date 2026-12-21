@@ -14,6 +14,18 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
 
 @interface TitleUI : XCTestCase @end
 @implementation TitleUI
+- (void)testHistory313 {
+    XCUIApplication *app=[XCUIApplication new];
+    app.launchArguments=@[@"-History313"];
+    [app launch];
+    XCUIElement *status=app.staticTexts[@"historyStats"];
+    XCTAssertTrue([status waitForExistenceWithTimeout:12]);
+    NSDictionary *v=readStats(status,@"history313");
+    for(NSString *key in @[@"field",@"base",@"cancel",@"restore",@"resize",@"emoji",@"guard",@"snow",@"resume"])
+        XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
+    XCTAssertEqual([v[@"hooks"] intValue],63);
+    XCTAssertEqual([v[@"errors"] intValue],0);
+}
 - (void)testMultiSelection {
     XCUIApplication *app=[XCUIApplication new];
     app.launchArguments=@[@"-Multi307"];
