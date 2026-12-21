@@ -193,6 +193,9 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     XCTAssertGreaterThanOrEqual([resume[@"recoveredSheet"] intValue],2);
     XCTAssertEqualObjects(resume[@"fallback"],@0);
     XCTAssertEqualObjects(resume[@"stale"],@0);
+    XCTAssertEqualObjects(resume[@"expired"],@0);
+    XCTAssertEqualObjects(resume[@"refused"],@0);
+    XCTAssertEqualObjects(resume[@"showing"],@0);
     [forward tap];
     XCUIElement *cancel=app.buttons[@"original2"];
     XCTAssertTrue([cancel waitForExistenceWithTimeout:4]);

@@ -24,6 +24,9 @@ assert 'if(hidden)multiForwardWillHide312(window);' in (base/'Tweak.m').read_tex
 assert 'mfFind312(current,index+1)' in source and 'current.epoch311!=epoch' in source
 assert 'if(pass==7)w.silent312=YES' in fixture
 assert 'if(weak.cancelOnly311)[weak finish:MFCancel310];' in source
+finish=source.split('- (void)finish:(WCDForwardMode310)mode {',1)[1].split('\n}',1)[0]
+assert finish.index('[self.anchor.contextMenuInteraction dismissMenu]') < finish.index('[self control311:mode]')
+assert 'sheet.hidden||sheet.rootViewController.presentedViewController' in source
 assert 'performWithoutAnimation:deliver' in source and 'else deliver();' in source
 assert 'multiForward312 down=' in source and 'releaseMs=' in source
 assert 'geometry312 pass=' in ui and 'mf312-hidden' in ui and 'masked312' in ui

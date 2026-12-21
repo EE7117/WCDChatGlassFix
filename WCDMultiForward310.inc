@@ -8,7 +8,7 @@ static NSUInteger mfCenters311,mfParked311,mfWoke311,mfWaits311,mfRebound311,mfL
     mfLost311,mfExpired311,mfClose311,mfRefused311;
 static CGPoint mfPoint311;
 static NSUInteger mfDown312,mfUp312,mfAbort312,mfEarly312,mfRepeat312,mfTransient312,
-    mfRecovered312,mfRemask312,mfFast312,mfNoSheet312,mfLookup312,mfHiddenBind312;
+    mfRecovered312,mfRemask312,mfFast312,mfNoSheet312,mfLookup312,mfHiddenBind312,mfDismiss312,mfModal312;
 static CGFloat mfBarY312;
 static NSInteger mfLatency312;
 static void multiForwardReport310(NSMutableString *out){
@@ -20,10 +20,11 @@ static void multiForwardReport310(NSMutableString *out){
         (unsigned long)mfCenters311,mfPoint311.x,mfPoint311.y,(unsigned long)mfParked311,(unsigned long)mfWoke311,
         (unsigned long)mfWaits311,(unsigned long)mfRebound311,(unsigned long)mfLate311,(unsigned long)mfLost311,
         (unsigned long)mfExpired311,(unsigned long)mfClose311,(unsigned long)mfRefused311];
-    [out appendFormat:@"multiForward312 down=%lu up=%lu abort=%lu early=%lu repeat=%lu transient=%lu recoveredSheet=%lu remask=%lu fastCancel=%lu missing=%lu lookup=%lu hiding=%lu barY=%.1f releaseMs=%ld\n",
+    [out appendFormat:@"multiForward312 down=%lu up=%lu abort=%lu early=%lu repeat=%lu transient=%lu recoveredSheet=%lu remask=%lu fastCancel=%lu missing=%lu lookup=%lu hiding=%lu dismissFirst=%lu modalWait=%lu barY=%.1f releaseMs=%ld\n",
         (unsigned long)mfDown312,(unsigned long)mfUp312,(unsigned long)mfAbort312,(unsigned long)mfEarly312,
         (unsigned long)mfRepeat312,(unsigned long)mfTransient312,(unsigned long)mfRecovered312,
-        (unsigned long)mfRemask312,(unsigned long)mfFast312,(unsigned long)mfNoSheet312,(unsigned long)mfLookup312,(unsigned long)mfHiddenBind312,mfBarY312,(long)mfLatency312];
+        (unsigned long)mfRemask312,(unsigned long)mfFast312,(unsigned long)mfNoSheet312,(unsigned long)mfLookup312,(unsigned long)mfHiddenBind312,
+        (unsigned long)mfDismiss312,(unsigned long)mfModal312,mfBarY312,(long)mfLatency312];
 }
 
 typedef NS_ENUM(NSUInteger, WCDForwardMode310) {
@@ -101,7 +102,7 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
 @property(nonatomic,weak) UIView *bar,*panel,*root311,*shade;
 @property(nonatomic,weak) WCDMultiState307 *state;
 @property(nonatomic) CFTimeInterval deadline,release312;
-@property(nonatomic) BOOL armed312,interrupted312,presenting312;
+@property(nonatomic) BOOL armed312,interrupted312,presenting312,dismissRequested312;
 @property(nonatomic,copy) NSArray<UIButton *> *buttons;
 @property(nonatomic,strong) UIControl *shield;
 @property(nonatomic,strong) WCDForwardAnchor310 *anchor;
@@ -317,6 +318,12 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
         @try{[menu finish:mode];}@catch(__unused NSException *e){mfFailed310++;[menu restore];}
     });
 }
+- (void)resumeVisible312 {
+    self.interrupted312=NO;
+    // A retry queued while hidden cannot spend the visible close budget.
+    self.epoch311++;self.queued311=NO;self.attempt311=0;
+    mfRecovered312++;
+}
 - (void)finish:(WCDForwardMode310)mode {
     if(![self owned]||self.sent||self.parked311)return;
     if(![self active311]){[self park311];return;}
@@ -324,10 +331,19 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     if(self.cancelOnly311)mode=MFCancel310;
     if(self.sheet.hidden&&self.cancelOnly311){[self retry311:MFCancel310];return;}
     if(self.interrupted312&&self.sheet&&!self.sheet.hidden){
-        self.interrupted312=NO;mfRecovered312++;
+        [self resumeVisible312];
     }
     if(![self sameHost311]){mfLost311++;mfStage310=@"lost-host";[self restore];return;}
     [self conceal];
+    // Hiding a key window does not guarantee a UIKit menu dismissal.
+    // control311 must not run through a presented controller. Ask our own
+    // interaction to dismiss FIRST and let willEnd complete cancellation.
+    if(mode==MFCancel310&&self.opened&&!self.ending&&!self.dismissRequested312){
+        self.dismissRequested312=YES;mfDismiss312++;
+        [self.anchor.contextMenuInteraction dismissMenu];
+        if(![self owned]||self.parked311||self.sent)return;
+    }
+    if(self.sheet.rootViewController.presentedViewController)mfModal312++;
     UIButton *control=[self control311:mode];
     UIControlEvents event=callEvent652(control);
     if(!control||!event){[self retry311:mode];return;}
@@ -337,7 +353,6 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     if(mode==MFCancel310){mfCancel310++;mfStage310=@"cancel";}
     else if(mode==MFSingle310){mfSingle310++;mfStage310=@"single";}
     else {mfMerged310++;mfStage310=@"merged";}
-    if(self.opened&&!self.ending)[self.anchor.contextMenuInteraction dismissMenu];
     [self checkClose311];
     // UIKit already completed the visible animation. Do not start a second
     // invisible bottom-sheet slide that would eat the next Forward tap.
@@ -452,7 +467,7 @@ static BOOL mfInspect310(WCDForwardChoice310 *menu,UIWindow *window){
             [menu.root311 addSubview:menu.shield];
         [menu conceal];
         if(menu.interrupted312&&[menu active311]&&!menu.parked311){
-            menu.interrupted312=NO;mfRecovered312++;
+            [menu resumeVisible312];
             __weak WCDForwardChoice310 *weak=menu;
             dispatch_async(dispatch_get_main_queue(),^{
                 @try{
