@@ -28,8 +28,16 @@ def prepare(dest):
                 'static BOOL install(Class cls, SEL sel, IMP replacement, IMP *original) {',
                 'static void badgeInstallLife(Class cls,SEL sel,IMP replacement,IMP *previous) {'):
         multi += function(src,sig)
+    multi += 'static char CallMenuKey652,PublishSheet299,ClearSheetSessionKey554;\n'
+    multi += 'static BOOL cardOwned(UIView *view){return NO;}\n'
+    multi += next(line for line in src.splitlines() if line.startswith('static NSString *labelText(UILabel *l) {'))+'\n'
+    multi += function(src,'static UIControlEvents callEvent652(UIButton *button){')
+    multi += function(src,'static UIScrollView *callPanel652(UIView *node,NSUInteger depth,NSUInteger *budget){')
+    publish = (root/'WCDPublish299.inc').read_text()
+    multi += function(publish,'static BOOL publishParts300(UIView *v,')
+    multi += function(publish,'static BOOL publishShade301(UIView *panel,')
     (dest/'MultiFunctions.inc').write_text(multi)
-    for name in ('WCDMultiGeometry307.h','WCDMultiSelect307.inc'):
+    for name in ('WCDMultiGeometry307.h','WCDMultiSelect307.inc','WCDMultiForward310.inc'):
         shutil.copy(root/name,dest/name)
     shutil.copy(here/'MultiHost.inc',dest/'MultiHost.inc')
     (dest/'Shell.inc').write_text(src[src.index('@interface WCGGlassSurface : UIView'):
@@ -69,7 +77,7 @@ def run(dest):
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
             for line in extra.stdout.splitlines():
                 record(line)
-    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output:
+    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output:
         print('\n'.join(line[:600] for line in lines[-22:]))
         raise SystemExit('Title simulator check did not complete successfully')
 

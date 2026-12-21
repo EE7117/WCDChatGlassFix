@@ -1,5 +1,15 @@
 # WCDGlass117 技术交接
 
+## 0.5.310 · 从多选转发按钮展开系统菜单
+
+接续 289880c。309 的 50728314341-1 发行编译和独立 UIKit 测试通过。真机日志的 count=5、roles=62、labelled=3、skip=0 和两棵可见树确认工具栏已经适配。转发区在本次样本为 85 × 58 pt。截图含逐条转发、合并转发和取消，导出时只有基础窗口与键盘窗口，未记录打开期间的面板层级。WCActionSheet 依据项目已有微信菜单实现做条件识别，不能据此认定所有微信版本都使用该类。
+
+- 复用「菜单与手势 → 消息多选工具栏」。WCDMultiSelect307.inc 仅在唯一可识别的原转发键上旁听 TouchUpInside，卸载时解除。既不替换该键的目标，也不读取选择内容、自动选人或发送消息。没有二选一弹窗的路径照旧。
+- WCDMultiForward310.inc 在同一窗口场景内等待至多 850 毫秒。同步弹窗在释放回调中检查，异步弹窗走现有窗口显示和布局回调。同一窗口延后填充时限次复查。复用 callPanel652、publishParts300、publishShade301，要求三个有效且含义唯一的原按钮。按标题、子标签、同排标签或无障碍名称识别，拒绝冲突、额外动作、其他场景及已有处理者。缺少可靠依据时保留原弹窗。
+- 使用原转发按钮投影在弹窗窗口的位置，在该处用独立 UIButton 的公开 performPrimaryAction 展示 UIMenu。UIKit 负责菜单材质、入场、滑选、空白处取消和退场。首页加号的 MMAnchoredMenuContentViewController 由微信自己管理，此处只参考交互方式，不改首页或聊天输入栏加号。插件不新建 UIWindow，不依赖菜单私有视图，不增加常驻轮询。
+- 命中后仅遮蔽原面板和已确认的暗层，保存原遮罩和辅助功能状态。按 UIKit 菜单收起完成回调再次匹配窗口、原控件和语义，最多向原按钮转交一次。空白处、转入后台和工具栏退出只允许取消，前台不重放。原窗口隐藏或展示失败时归还遮罩及点击。multiForward310 记录 taps、windows、matched、opened、single、merged、cancel、retired、fallback、stale 和 phase，不记录聊天内容。
+- tests/multi310.py 可选传入本地 309 诊断，仅核对来源。tests/TitleSimulator 以独立窗口模拟原面板，覆盖同步和异步出现、交换行顺序、原按钮回调、点空白、前后台、原图层归还与不匹配菜单。仍需真机确认不同微信版本的面板结构、转发选择页往返、快速连点与深色外观。
+
 ## 0.5.309 · 微信五键消息多选工具栏
 
 接续 fix/profile-272-continuity 的 2977441，308 的 50726596075-1 发行编译与四键独立模拟器测试通过。新收到的 308 真机诊断显示 multi307 hooks=3、count=5、skip=1、split=0、shared=0、roles=0、errors=0。两个可见视图树都显示 BaseMsgContentViewController 中 440 × 96.67 pt 的 MMMultiSelectToolView，直接包含一层全宽 UIBlurEffect 背景和五枚 36 × 36 pt UIButton。旧版 multiPlan307 在数量超过 4 时就返回，未执行身份匹配，roles=0 不能用于判断操作名是否可见。原始报告不入库。

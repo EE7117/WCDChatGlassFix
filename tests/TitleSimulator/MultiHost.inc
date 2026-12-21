@@ -5,6 +5,22 @@ static BOOL fixtureEnabled307=YES;
 #define On176(key) fixtureEnabled307
 #import "MultiFunctions.inc"
 #import "WCDMultiSelect307.inc"
+static BOOL multiForwardObserve310(UIWindow *window);
+#import "WCDMultiForward310.inc"
+
+// A separate window with live original targets. No message content or WeChat binary.
+@interface WCActionSheet : UIWindow @end
+@implementation WCActionSheet
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if(!self.hidden)multiForwardObserve310(self);
+}
+- (void)setHidden:(BOOL)hidden {
+    [super setHidden:hidden];
+    if(hidden)multiForwardClosed310(self);
+    else multiForwardObserve310(self);
+}
+@end
 
 @interface BaseMsgContentViewController : UIViewController @end
 @implementation BaseMsgContentViewController @end
@@ -16,6 +32,9 @@ static BOOL fixtureEnabled307=YES;
 @property(nonatomic,strong) UIView *background;
 @property(nonatomic,strong) UIButton *duplicate;
 @property(nonatomic) unsigned copied;
+@property(nonatomic,strong) WCActionSheet *sheet310;
+@property(nonatomic) unsigned singles,merges,cancels;
+@property(nonatomic) BOOL recovered;
 @property(nonatomic) unsigned initialConfigs;
 @property(nonatomic,strong) NSArray<UIImage *> *initialIcons;
 @property(nonatomic) unsigned forwarded,saved,removed,more;
@@ -58,8 +77,65 @@ static BOOL fixtureEnabled307=YES;
     }
     return self;
 }
+- (void)original310:(UIButton *)b {
+    if(b.tag==1)self.singles++;
+    else if(b.tag==2)self.merges++;
+    else self.cancels++;
+    WCActionSheet *w=self.sheet310;
+    UIView *panel=w.rootViewController.view.subviews[1];
+    UIView *shade=w.rootViewController.view.subviews.firstObject;
+    w.hidden=YES;
+    self.recovered=!panel.layer.mask&&!shade.layer.mask&&!panel.accessibilityElementsHidden&&
+        w.rootViewController.view.subviews.count==2;
+    [self.window makeKeyWindow];
+    self.sheet310=nil;
+}
+- (void)present310 {
+    if(self.sheet310||!self.window.windowScene)return;
+    WCActionSheet *w=[[WCActionSheet alloc] initWithWindowScene:self.window.windowScene];
+    self.sheet310=w;
+    w.frame=self.window.frame;
+    w.windowLevel=UIWindowLevelNormal+1;
+    w.rootViewController=[UIViewController new];
+    UIView *root=w.rootViewController.view;
+    root.frame=w.bounds;
+    root.backgroundColor=UIColor.clearColor;
+    UIView *shade=[[UIView alloc] initWithFrame:root.bounds];
+    shade.backgroundColor=[UIColor colorWithWhite:0 alpha:.4];
+    [root addSubview:shade];
+    UIScrollView *panel=[[UIScrollView alloc] initWithFrame:CGRectMake(0,root.bounds.size.height-213,root.bounds.size.width,213)];
+    panel.backgroundColor=UIColor.systemBackgroundColor;
+    [root addSubview:panel];
+    // Switch the row order on alternate presentations. Use both sibling
+    // UILabels and attributed titles. Last presentation is not a forward.
+    BOOL unrelated=self.forwarded==5;
+    NSArray *names=@[@"逐条转发",unrelated?@"其他操作":@"合并转发",@"取消"];
+    for(unsigned i=0;i<3;i++){
+        unsigned slot=(i<2&&self.forwarded%2==0)?(1-i):i;
+        UIButton *b=[UIButton buttonWithType:UIButtonTypeCustom];
+        b.frame=CGRectMake(0,slot*58,panel.bounds.size.width,54);
+        b.tag=i+1;
+        b.accessibilityIdentifier=[NSString stringWithFormat:@"original%u",i];
+        [b addTarget:self action:@selector(original310:) forControlEvents:UIControlEventTouchUpInside];
+        [panel addSubview:b];
+        if(i==1){
+            UILabel *label=[[UILabel alloc] initWithFrame:b.frame];
+            label.text=names[i];label.textAlignment=NSTextAlignmentCenter;
+            [panel addSubview:label];
+        }else{
+            [b setAttributedTitle:[[NSAttributedString alloc] initWithString:names[i]] forState:UIControlStateNormal];
+        }
+    }
+    [w makeKeyAndVisible];
+}
 - (void)hit307:(UIButton *)b {
-    if(b==m_btnForward){self.forwarded++;m_btnFavAdd.enabled=YES;}
+    if(b==m_btnForward){
+        self.forwarded++;m_btnFavAdd.enabled=YES;
+        if([NSProcessInfo.processInfo.arguments containsObject:@"-Forward310"]){
+            if(self.forwarded==2)dispatch_async(dispatch_get_main_queue(),^{[self present310];});
+            else [self present310];
+        }
+    }
     if(b==self.duplicate)self.copied++;
     if(b==m_btnFavAdd)self.saved++;
     if(b==m_btnMore)self.more++;
@@ -101,6 +177,9 @@ static BOOL fixtureEnabled307=YES;
     MMMultiSelectToolView *v=self.bar;
     NSMutableString *line=[NSMutableString string];
     multiReport307(line);
+    multiForwardReport310(line);
+    [line appendFormat:@"singles=%u merges=%u cancels=%u recovered=%d scene=%d showing=%d ",
+        v.singles,v.merges,v.cancels,v.recovered,v.window.windowScene!=nil,v.sheet310!=nil];
     WCDMultiState307 *state=objc_getAssociatedObject(v,&multiStateKey307);
     unsigned configs=0,originals=0,labels=0;
     for(unsigned i=0;i<v.keys.count;i++){
@@ -127,6 +206,12 @@ static void installMultiFixture307(UIWindow *w){
     MMMultiSelectToolView *bar=[[MMMultiSelectToolView alloc] initWithFrame:
         CGRectMake(0,box.size.height-97,box.size.width,97)];
     [root addSubview:bar];
+    if([NSProcessInfo.processInfo.arguments containsObject:@"-Forward310"]){
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification
+            object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
+                multiForwardPause310(w.windowScene,NO);
+            }];
+    }
     MultiStats307 *stats=[[MultiStats307 alloc] initWithFrame:CGRectMake(10,120,box.size.width-20,50)];
     stats.bar=bar;
     stats.text=@"Toolbar diagnostics";

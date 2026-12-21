@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.309: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.310: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.309. Read preferences once on the main thread.
+// WCDGlass117 0.5.310. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -155,7 +155,7 @@ static NSArray<NSArray<NSString *> *> *catalog176(void){
         @[@"actions_more",@"我的朋友圈更多菜单",@"",@""],
         @[@"actions_photo",@"好友资料添加照片",@"",@""],
         @[@"actions_publish",@"朋友圈发表菜单",@"发表和私密发表",@""],
-        @[@"actions_multi",@"消息多选工具栏",@"保留微信原有按钮，识别到删除时单独显示。需同时开启聊天界面与群聊。",@""]
+        @[@"actions_multi",@"消息多选工具栏",@"多选转发从按钮展开系统菜单，删除独立显示。需同时开启聊天界面与群聊。",@""]
     ];});
     return catalog;
 }
@@ -176,6 +176,10 @@ static inline BOOL sides176(void){return On176(G_global_sides);}
 static BOOL pageOn176(UIViewController *page);
 static BOOL topPage176(UIViewController *page);
 static void multiReport307(NSMutableString *out);
+static void multiForwardReport310(NSMutableString *out);
+static BOOL multiForwardObserve310(UIWindow *window);
+static void multiForwardClosed310(UIWindow *window);
+static void multiForwardPause310(UIWindowScene *scene,BOOL disconnected);
 static void forwardReport212(NSMutableString *out);
 static void linkReport217(NSMutableString *out);
 static void showControls176(UIViewController *owner);
@@ -3592,7 +3596,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.309";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.310";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3600,7 +3604,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.309 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.310 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3635,6 +3639,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     titleReport305(out);
     titleReport306(out);
     multiReport307(out);
+    multiForwardReport310(out);
     [out appendFormat:@"settings176 master=%d top=%d chat=%d palette=%d%d%d%d generation=%lu\n",On176(G_master),On176(G_global_top),On176(G_bubble),!!palette176[0],!!palette176[1],!!palette176[2],!!palette176[3],(unsigned long)revision176];
     [out appendFormat:@"edgeBack657 began=%lu left=%lu right=%lu cancelled=%lu\n",
         (unsigned long)edgeStarts657,(unsigned long)edgeLeft657,(unsigned long)edgeRight657,(unsigned long)edgeCancels657];
@@ -12186,6 +12191,7 @@ static void linkRefresh217(void){
 }
 
 static void callObserve652(UIWindow *sheet){
+    if(multiForwardObserve310(sheet))return;
     @try{if(publishObserve299(sheet))return;}@catch(__unused NSException *e){publishRelease299(sheet);return;}
     WCGCallMenu652 *active=objc_getAssociatedObject(sheet,&CallMenuKey652);
     if(active.tap.kind==WCGLink217){
@@ -12357,6 +12363,7 @@ static void clearSheetHidden557(UIWindow *window,SEL selector,BOOL hidden){
 }
 
 static void clearSheetPrepareSnapshot557(UIWindowScene *scene){
+    multiForwardPause310(scene,NO);
     objc_setAssociatedObject(scene,&PublishHint299,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(scene,&LinkTapKey217,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(scene,&CallTapKey652,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -35526,6 +35533,7 @@ static void flutterInstall669(void){
 #import "WCDLeave302.inc"
 #import "WCDTitleRoute303.inc"
 #import "WCDMultiSelect307.inc"
+#import "WCDMultiForward310.inc"
 static void installSpecialHooks(void) {
     multiInstall307();
     titleInstall303();
@@ -35815,6 +35823,7 @@ __attribute__((constructor)) static void start(void) {
                 UIWindowScene *scene=n.object;
                 linkScene218(scene,YES);
                 publishScene301(scene,YES);
+                multiForwardPause310(scene,YES);
                 wcgRestoreSwitcherPlates551(scene);
                 for(UIWindow *window in scene.windows)clearSheetEnd555(window,objc_getAssociatedObject(window,&ClearSheetSessionKey554));
             }
@@ -35855,7 +35864,7 @@ __attribute__((constructor)) static void start(void) {
             [NSNotificationCenter.defaultCenter addObserverForName:notification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
                 UIWindow *window=[n.object isKindOfClass:UIWindow.class]?n.object:nil;
                 if(!window)return;
-                if(window.hidden)callRelease652(window);
+                if(window.hidden){multiForwardClosed310(window);callRelease652(window);}
                 else {deviceObserve194(window);menuWindow658(window);callObserve652(window);}
                 WCGClearSheetSession554 *session=objc_getAssociatedObject(window,&ClearSheetSessionKey554);
                 if(session){
@@ -36315,7 +36324,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.309";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.310";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

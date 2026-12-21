@@ -103,7 +103,13 @@ static const UIControlEvents multiDownEvents307=UIControlEventTouchDown|UIContro
 static const UIControlEvents multiEndEvents307=UIControlEventTouchUpInside|UIControlEventTouchUpOutside|
     UIControlEventTouchDragExit|UIControlEventTouchCancel;
 
+static void multiForwardTap310(WCDMultiState307 *state,UIButton *button);
+static void multiForwardDetach310(WCDMultiState307 *state);
+
 @implementation WCDMultiState307
+- (void)forward310:(UIButton *)button {
+    @try{multiForwardTap310(self,button);}@catch(__unused NSException *e){multiErrors307++;}
+}
 - (void)down307:(UIButton *)sender {
     if(!sender.enabled||!sender.tracking)return;
     self.press=sender;
@@ -116,9 +122,11 @@ static const UIControlEvents multiEndEvents307=UIControlEventTouchUpInside|UICon
     self.glass.highlighted=NO;
 }
 - (void)restore {
+    multiForwardDetach310(self);
     for(WCDMultiItem307 *item in self.items){
         UIButton *b=item.button;
         if(!b)continue;
+        [b removeTarget:self action:@selector(forward310:) forControlEvents:UIControlEventTouchUpInside];
         [b removeTarget:self action:@selector(down307:) forControlEvents:multiDownEvents307];
         [b removeTarget:self action:@selector(end307:) forControlEvents:multiEndEvents307];
         if(self.split&&CGRectEqualToRect(b.frame,item.placed)&&b.superview==self.host)b.frame=item.base;
@@ -325,6 +333,12 @@ static void multiSync307(UIView *bar){
         state.glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
         [state.backing addSubview:state.glass];
         [host insertSubview:state.backing atIndex:0];
+        UIButton *forward=nil;
+        for(WCDMultiItem307 *item in items)if(item.role==MultiForward307){
+            if(forward){forward=nil;break;}
+            forward=item.button;
+        }
+        [forward addTarget:state action:@selector(forward310:) forControlEvents:UIControlEventTouchUpInside];
         if(five){
             multiFive309++;
             if(!split)multiCombined309++;
