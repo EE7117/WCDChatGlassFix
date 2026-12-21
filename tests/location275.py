@@ -11,7 +11,7 @@ loc=read('WCDPlusLocation259.inc')
 screen=read('WCDPlusScreen253.inc')
 tap=read('WCDPlusTap275.inc')
 bind=read('WCDPlusNative252.inc')
-assert 'WCDGlass117 0.5.308 diagnostic' in main
+assert 'WCDGlass117 0.5.309 diagnostic' in main
 assert 'location275 taps=' in read('WCDAttachment249.inc')
 
 # Read-only observation within the existing sendEvent boundary. UIKit retains

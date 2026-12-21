@@ -69,7 +69,7 @@ def run(dest):
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
             for line in extra.stdout.splitlines():
                 record(line)
-    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output:
+    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output:
         print('\n'.join(line[:600] for line in lines[-22:]))
         raise SystemExit('Title simulator check did not complete successfully')
 

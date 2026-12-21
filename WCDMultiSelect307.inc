@@ -2,10 +2,11 @@
 // replace the button, infer deletion from position, or invoke a WeChat action.
 #import "WCDMultiGeometry307.h"
 typedef NS_ENUM(NSUInteger, WCDMultiRole307) {
-    MultiUnknown307, MultiForward307, MultiFavorite307, MultiMore307, MultiDelete307
+    MultiUnknown307, MultiForward307, MultiFavorite307, MultiMore307, MultiDelete307, MultiCopy309
 };
 static char multiStateKey307,multiBusyKey307;
 static NSHashTable<UIView *> *multiBars307;
+static NSUInteger multiFive309,multiLabelled309,multiIcons309,multiCombined309;
 static NSUInteger multiReverted308,multiReplaced308;
 static NSUInteger multiHooks307,multiMounts307,multiReuses307,multiRestores307,multiPlain307;
 static NSUInteger multiCount307,multiMask307,multiSkip307,multiErrors307,multiPress307;
@@ -16,12 +17,16 @@ static void multiReport307(NSMutableString *out){
         (unsigned long)multiRestores307,(unsigned long)multiPlain307,(unsigned long)multiCount307,
         (unsigned long)multiMask307,(unsigned long)multiSkip307,(unsigned long)multiErrors307,
         (unsigned long)multiPress307];
+    [out appendFormat:@"multi309 five=%lu labelled=%lu icons=%lu combined=%lu\n",
+        (unsigned long)multiFive309,(unsigned long)multiLabelled309,
+        (unsigned long)multiIcons309,(unsigned long)multiCombined309];
     [out appendFormat:@"multi308 reverted=%lu replaced=%lu\n",(unsigned long)multiReverted308,(unsigned long)multiReplaced308];
 }
 
 static WCDMultiRole307 multiName307(NSString *text){
     if(!text.length||text.length>72)return MultiUnknown307;
     NSString *s=text.lowercaseString;
+    if([@[@"复制",@"拷贝",@"複製",@"拷貝",@"copy",@"复制消息",@"copy messages"] containsObject:s])return MultiCopy309;
     if([@[@"删除",@"刪除",@"delete",@"trash",@"删除消息",@"刪除訊息"] containsObject:s])return MultiDelete307;
     if([@[@"收藏",@"favorite",@"favourite",@"favorites",@"add to favorites",@"添加到收藏"] containsObject:s])return MultiFavorite307;
     if([@[@"转发",@"轉發",@"forward",@"转发消息"] containsObject:s])return MultiForward307;
@@ -34,6 +39,7 @@ static WCDMultiRole307 multiName307(NSString *text){
 // Never read a message, delegate, raw offset or infer semantics from a tag.
 static WCDMultiRole307 multiIdentity307(UIView *bar,UIButton *button){
     static const struct { const char *field; WCDMultiRole307 role; } fields[]={
+        {"m_btnCopy",MultiCopy309},{"_copyButton",MultiCopy309},{"m_btnCopyMsg",MultiCopy309},
         {"m_btnForward",MultiForward307},{"m_btnFavAdd",MultiFavorite307},
         {"m_btnDelete",MultiDelete307},{"m_btnMore",MultiMore307},
         {"_forwardButton",MultiForward307},{"_favoriteButton",MultiFavorite307},
@@ -55,6 +61,7 @@ static WCDMultiRole307 multiIdentity307(UIView *bar,UIButton *button){
     for(id target in button.allTargets){
         for(NSString *action in [button actionsForTarget:target forControlEvent:UIControlEventTouchUpInside]){
             WCDMultiRole307 value=MultiUnknown307;
+            if([@[@"onCopy:",@"onCopyBtn:",@"onCopyButtonClicked:"] containsObject:action])value=MultiCopy309;
             if([@[@"onForward:",@"onForwardBtn:",@"onForwardButtonClicked:"] containsObject:action])value=MultiForward307;
             if([@[@"onFavAdd:",@"onFavorite:",@"onFavBtn:"] containsObject:action])value=MultiFavorite307;
             if([@[@"onMore:",@"onMoreBtn:",@"onMoreButtonClicked:"] containsObject:action])value=MultiMore307;
@@ -111,10 +118,11 @@ static const UIControlEvents multiEndEvents307=UIControlEventTouchUpInside|UICon
 - (void)restore {
     for(WCDMultiItem307 *item in self.items){
         UIButton *b=item.button;
-        if(!b||!item.style)continue;
+        if(!b)continue;
         [b removeTarget:self action:@selector(down307:) forControlEvents:multiDownEvents307];
         [b removeTarget:self action:@selector(end307:) forControlEvents:multiEndEvents307];
-        if(CGRectEqualToRect(b.frame,item.placed)&&b.superview==self.host)b.frame=item.base;
+        if(self.split&&CGRectEqualToRect(b.frame,item.placed)&&b.superview==self.host)b.frame=item.base;
+        if(!item.style)continue;
         // Leave a replacement supplied by the host alone.
         if(item.addedLabel&&[b.accessibilityLabel isEqual:item.addedLabel])b.accessibilityLabel=nil;
         // A configured image can be resolved again by UIKit on every state
@@ -146,7 +154,7 @@ static UIButtonConfiguration *multiStyle307(WCDMultiRole307 role){
     BOOL trash=role==MultiDelete307;
     UIButtonConfiguration *style=trash?nativeStyle246():UIButtonConfiguration.plainButtonConfiguration;
     if(!style||!role)return nil;
-    NSString *symbol=@[@"",@"arrowshape.turn.up.right",@"star",@"ellipsis",@"trash"][role];
+    NSString *symbol=@[@"",@"arrowshape.turn.up.right",@"star",@"ellipsis",@"trash",@"doc.on.doc"][role];
     style.image=[UIImage systemImageNamed:symbol withConfiguration:
         [UIImageSymbolConfiguration configurationWithPointSize:trash?21:18 weight:UIImageSymbolWeightRegular]];
     if(!style.image)return nil;
@@ -158,13 +166,28 @@ static UIButtonConfiguration *multiStyle307(WCDMultiRole307 role){
     style.contentInsets=NSDirectionalEdgeInsetsZero;
     if(!trash){
         BOOL english=[NSLocale.preferredLanguages.firstObject hasPrefix:@"en"];
-        NSArray *titles=english?@[@"",@"Forward",@"Favorite",@"More"]:@[@"",@"转发",@"收藏",@"更多"];
+        NSArray *titles=english?@[@"",@"Forward",@"Favorite",@"More",@"",@"Copy"]:
+            @[@"",@"转发",@"收藏",@"更多",@"",@"复制"];
         style.attributedTitle=[[NSAttributedString alloc] initWithString:titles[role] attributes:@{
             NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightMedium]}];
+        style.titleLineBreakMode=NSLineBreakByTruncatingTail;
         style.imagePlacement=NSDirectionalRectEdgeTop;
         style.imagePadding=3;
     }
     return style;
+}
+
+// Keep the original diagnostic bits unchanged. The visual order is independent
+// from the role values, and never used to identify a destructive action.
+static unsigned multiOrder309(WCDMultiRole307 role){
+    switch(role){
+        case MultiForward307:return 0;
+        case MultiCopy309:return 1;
+        case MultiFavorite307:return 2;
+        case MultiMore307:return 3;
+        case MultiDelete307:return 4;
+        default:return 5;
+    }
 }
 
 static BOOL multiChat307(UIView *bar){
@@ -249,24 +272,39 @@ static void multiSync307(UIView *bar){
         state.muted=[NSMapTable weakToStrongObjectsMapTable];
         NSMutableArray<WCDMultiItem307 *> *items=[NSMutableArray array];
         NSUInteger mask=0;
-        BOOL split=YES;
+        BOOL canMove=YES,labelled=YES;
+        NSUInteger trashCount=0;
         for(UIButton *b in buttons){
             WCDMultiItem307 *item=[WCDMultiItem307 new];
             item.button=b;item.base=b.frame;item.original=b.configuration;
             if(!item.original)item.legacyImage=[b imageForState:UIControlStateNormal];
             item.role=multiIdentity307(bar,b);
             NSUInteger bit=1u<<item.role;
-            if(!item.role||(mask&bit)||!b.translatesAutoresizingMaskIntoConstraints||b.configurationUpdateHandler)split=NO;
+            if(!item.role||(mask&bit))labelled=NO;
+            if(item.role==MultiDelete307)trashCount++;
+            if(!b.translatesAutoresizingMaskIntoConstraints||b.configurationUpdateHandler)canMove=NO;
             mask|=bit;
             [items addObject:item];
         }
         multiMask307=mask;
-        split=split&&(mask&(1u<<MultiDelete307))&&(mask&(1u<<MultiForward307));
+        // Some releases expose one generic action and omit names on secondary
+        // tools. A verified delete can still stand alone. Keep all other
+        // original icons and relative order when any one of them is unknown.
+        BOOL five=buttons.count==5;
+        BOOL split=canMove&&trashCount==1&&(five||(labelled&&(mask&(1u<<MultiForward307))));
         if(split){
             [items sortUsingComparator:^NSComparisonResult(WCDMultiItem307 *a,WCDMultiItem307 *b){
-                return a.role<b.role?NSOrderedAscending:NSOrderedDescending;
+                if(!labelled){
+                    if(a.role==MultiDelete307)return NSOrderedDescending;
+                    if(b.role==MultiDelete307)return NSOrderedAscending;
+                    CGFloat dx=CGRectGetMidX(a.base)-CGRectGetMidX(b.base);
+                    return dx<0?NSOrderedAscending:dx>0?NSOrderedDescending:NSOrderedSame;
+                }
+                unsigned x=multiOrder309(a.role),y=multiOrder309(b.role);
+                return x<y?NSOrderedAscending:x>y?NSOrderedDescending:NSOrderedSame;
             }];
             for(WCDMultiItem307 *item in items){
+                if(!labelled&&item.role!=MultiDelete307)continue;
                 item.style=multiStyle307(item.role);
                 if(!item.style)return;
             }
@@ -287,6 +325,12 @@ static void multiSync307(UIView *bar){
         state.glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
         [state.backing addSubview:state.glass];
         [host insertSubview:state.backing atIndex:0];
+        if(five){
+            multiFive309++;
+            if(!split)multiCombined309++;
+            else if(labelled)multiLabelled309++;
+            else multiIcons309++;
+        }
         if(split){
             NSMutableArray *lines=[NSMutableArray array];
             for(WCDMultiItem307 *item in items){
@@ -295,7 +339,7 @@ static void multiSync307(UIView *bar){
                     item.addedLabel=[NSLocale.preferredLanguages.firstObject hasPrefix:@"en"]?@"Delete":@"删除";
                     b.accessibilityLabel=item.addedLabel;
                 }
-                b.configuration=item.style;
+                if(item.style)b.configuration=item.style;
                 if(item.role==MultiDelete307)continue;
                 [b addTarget:state action:@selector(down307:) forControlEvents:multiDownEvents307];
                 [b addTarget:state action:@selector(end307:) forControlEvents:multiEndEvents307];
@@ -307,7 +351,15 @@ static void multiSync307(UIView *bar){
             }
             state.lines=lines;
             multiMounts307++;
-        }else multiPlain307++;
+        }else{
+            // Shared glass still follows the original buttons' press/cancel.
+            // No changes to button positions, configurations or target actions.
+            for(WCDMultiItem307 *item in items){
+                [item.button addTarget:state action:@selector(down307:) forControlEvents:multiDownEvents307];
+                [item.button addTarget:state action:@selector(end307:) forControlEvents:multiEndEvents307];
+            }
+            multiPlain307++;
+        }
     }else multiReuses307++;
     CGRect group=multiRect307(plan.group);
     if(!state.split){
@@ -318,8 +370,8 @@ static void multiSync307(UIView *bar){
     }
     if(!CGRectEqualToRect(group,state.backing.frame))state.backing.frame=group;
     multiMute307(state,bar);
-    if(!state.split)return;
     if(state.press&&!state.press.tracking)[state end307:state.press];
+    if(!state.split)return;
     CGFloat pixel=1/MAX(1,bar.traitCollection.displayScale);
     for(NSUInteger i=0;i<state.items.count;++i){
         WCDMultiItem307 *item=state.items[i];

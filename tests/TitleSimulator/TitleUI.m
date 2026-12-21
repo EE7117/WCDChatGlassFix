@@ -59,6 +59,57 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     XCTAssertEqualObjects(back[@"remove"],@1);
     XCTAssertEqualObjects(back[@"errors"],@0);
 }
+- (void)testFiveButtonSelection {
+    XCUIApplication *app=[XCUIApplication new];
+    app.launchArguments=@[@"-Multi307",@"-Five309"];
+    [app launch];
+    XCUIElement *status=app.staticTexts[@"multiStats"];
+    XCTAssertTrue([status waitForExistenceWithTimeout:12]);
+    NSDictionary *first=readStats(status,@"multi309-start");
+    XCTAssertEqualObjects(first[@"count"],@5);
+    XCTAssertEqualObjects(first[@"roles"],@62);
+    XCTAssertEqualObjects(first[@"labels"],@4);
+    XCTAssertEqualObjects(first[@"glass"],@1);
+    XCTAssertEqualObjects(first[@"bg"],@0);
+    XCTAssertEqualObjects(first[@"active"],@1);
+    XCUIElement *copyButton=app.buttons[@"duplicate"],*remove=app.buttons[@"remove"];
+    XCUIElement *more=app.buttons[@"options"];
+    XCTAssertGreaterThan(CGRectGetMinX(remove.frame),CGRectGetMaxX(more.frame)+5);
+    XCTAssertGreaterThanOrEqual(copyButton.frame.size.width,44.);
+    [[copyButton coordinateWithNormalizedOffset:CGVectorMake(.5,.5)] pressForDuration:.35
+        thenDragToCoordinate:[app coordinateWithNormalizedOffset:CGVectorMake(.5,.55)]];
+    NSDictionary *cancelled=readStats(status,@"multi309-cancel");
+    XCTAssertEqualObjects(cancelled[@"copied"],@0);
+    XCTAssertEqualObjects(cancelled[@"held"],@0);
+    [app.buttons[@"forward"] tap];[copyButton tap];[app.buttons[@"save"] tap];[more tap];[remove tap];
+    NSDictionary *actions=readStats(status,@"multi309-actions");
+    for(NSString *key in @[@"forward",@"copied",@"save",@"more",@"remove"])XCTAssertEqualObjects(actions[key],@1);
+    [app.buttons[@"toggle"] tap];
+    NSDictionary *rest=readStats(status,@"multi309-off");
+    XCTAssertEqualObjects(rest[@"glass"],@0);
+    XCTAssertEqualObjects(rest[@"bg"],@1);
+    XCTAssertEqualObjects(rest[@"originals"],@5);
+    XCTAssertEqualObjects(rest[@"configs"],rest[@"initial"]);
+    XCTAssertEqualWithAccuracy(copyButton.frame.size.width,36.,1.);
+    XCTAssertLessThan(CGRectGetMidX(remove.frame),CGRectGetMidX(more.frame));
+    [app.buttons[@"toggle"] tap];
+    [app.buttons[@"uncertain"] tap];
+    NSDictionary *icons=readStats(status,@"multi309-unknown");
+    XCTAssertEqualObjects(icons[@"active"],@1);
+    XCTAssertEqualObjects(icons[@"configs"],@1);
+    XCTAssertGreaterThan([icons[@"icons"] intValue],0);
+    [copyButton tap];
+    [app.buttons[@"uncertain"] tap];
+    NSDictionary *conflict=readStats(status,@"multi309-conflict");
+    XCTAssertEqualObjects(conflict[@"active"],@0);
+    XCTAssertEqualObjects(conflict[@"glass"],@1);
+    XCTAssertEqualObjects(conflict[@"bg"],@0);
+    XCTAssertEqualObjects(conflict[@"copied"],@2);
+    XCTAssertEqualObjects(conflict[@"configs"],@0);
+    XCTAssertEqualObjects(conflict[@"remove"],@1);
+    XCTAssertEqualObjects(conflict[@"errors"],@0);
+    XCTAssertLessThan(CGRectGetMidX(remove.frame),CGRectGetMidX(more.frame));
+}
 - (void)testRealTitleTracking {
     XCUIApplication *app=[XCUIApplication new];
     [app launch];
