@@ -9,6 +9,8 @@
 - 仅在 IntelligentMsgBrowseView 下的 IntelligenGridImageView 网格处理 WCC2CMsgImageSquareThumbView，在 EmojiBrowseView 下只处理 EmojiCell 内两个图片宿主。按短边和屏幕倍率更新连续圆角，恢复时保留原始值，外层不裁切。history313 记录挂载、尺寸变化和恢复，hooks=3f 表示三个类的两组布局事件均安装。
 - WCDSnowScope313.inc 结合导航栈、当前标签、全屏弹层和窗口内的搜索状态判断前台页面，弱引用搜索来源。WCDSnowLayout.inc、WCDSnowRenderer.inc 和 WCDSnow291.inc 在页面或根视图切换时清旧积雪，并对注册玻璃、手动表面、底栏、标题与补充扫描限定范围。保留交互返回取消策略和空中雪花，无新增定时器。snow313 的 pages 与 excluded 为累计值。
 - tests/history313.py 可选接收本地诊断 ZIP，只检查技术结构，仓库不含用户原始资料。独立 UIKit 测试用合成视图和实际布局代码，未替代微信业务。真机关注取消、输入及清空、深浅色与空列表、视频时长、缩略图变列、表情角标、快速进入退出与取消侧滑、后台恢复和旧雪重新落回。
+- 471ecff 的 GitHub Actions 50764038974（job 156650228893）在 iOS 26.2、iPhone 17 Pro 模拟器通过 5 项界面测试，0 失败。history313 的 field、base、cancel、restore、resize、emoji、guard、snow、resume 均为 1，hooks 十进制 63，errors=0。验证了原生玻璃绘制、按真实尺寸布局、原取消按钮命中、搜索层与原页并存时的筛选及关闭后恢复。宿主使用自建按钮和测试容器，未覆盖微信内部分类切换、真实代理按钮的事件路径、实际微信工厂和真机取色。未在 iOS 27.0.1 真机运行。
+- 本地 17 份 312 归档检查、79 项 Python 检查、17 项 C 测试、iOS 15 目标 ARC 语法检查及 arm64 交叉链接通过。雪堆页面测试通过 100 次进出并验证空中粒子不重置。预检发现多余的拖出监听，已移除，沿用原生按压通道。正式编译校验 313 版本及两个新增标记，历史 312 仍可按 353e2ef 回退。
 
 ## 0.5.312 · 多选转发响应、遮蔽和工具栏上方定位
 
