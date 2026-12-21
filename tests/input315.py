@@ -21,7 +21,7 @@ assert src.count('inputIconResume315(self);')==1
 assert 'if(all||dirt176[G_chat])inputIconSettings315();' in src
 assert 'inputIconReport315(out);' in src
 for token in ['weakToStrongObjectsMapTable','weakObjectsHashTable','performAsCurrentTraitCollection',
-              'performWithoutAnimation','[glyph setImage:pair]','wcgArg(method,2,"Bc")',
+              'performWithoutAnimation','traitCollectionByModifyingTraits','[glyph setImage:pair]','wcgArg(method,2,"Bc")',
               'method_getNumberOfArguments','method_getReturnType','wcgReturnsObject(getter)',
               'wcfix_reselectGlassIcons','isDynamicImage','isWithin(candidate,bar)',
               'owner.tracking||owner.highlighted','[iconReturns315 objectForKey:page]!=token',
@@ -29,7 +29,7 @@ for token in ['weakToStrongObjectsMapTable','weakObjectsHashTable','performAsCur
     assert token in repair, token
 for forbidden in ['setupSplitGlassContainer','addObserver','dispatch_after','CADisplayLink',
                   'method_setImplementation','class_addMethod','setTintColor','sendActions',
-                  'setImage:nil','setMenu:', 'userInteractionEnabled','setNeedsLayout','layoutIfNeeded']:
+                  'setImage:nil','setMenu:', '.overrideUserInterfaceStyle=', 'userInteractionEnabled','setNeedsLayout','layoutIfNeeded']:
     assert forbidden not in repair, forbidden
 assert repair.count('dispatch_async(')==1
 assert 'testInputIcons315' in (base/'tests/TitleSimulator/run.py').read_text()

@@ -8,7 +8,7 @@
 static NSMapTable<UIViewController *,WCDIconReturn315 *> *iconReturns315;
 static NSHashTable<UIImageView *> *iconFlags315;
 static unsigned iconEarly315,iconActive315,iconSlots315,iconPairs315,iconWrites315,
-                iconForced315,iconRestored315,iconExternal315,iconErrors315;
+                iconForced315,iconRestored315,iconExternal315,iconErrors315,iconResolved315;
 
 static BOOL iconBool315(id target,SEL key,BOOL *result){
     Method method=class_getInstanceMethod(object_getClass(target),key);
@@ -41,6 +41,27 @@ static void iconFlag315(UIImageView *v,BOOL enabled){
     }else iconRestored315++;
 }
 
+// A window override can already be set while its existing image views still
+// report the previous style. Respect any nearer explicit chat/slot appearance.
+// Derive a temporary trait collection only. Never set a view or window style.
+static UITraitCollection *iconTraits315(UIImageView *glyph){
+    UITraitCollection *traits=glyph.traitCollection;
+    if(@available(iOS 17.0,*)){
+        for(UIView *v=glyph;v;v=v.superview){
+            UIUserInterfaceStyle style=v.overrideUserInterfaceStyle;
+            if(style==UIUserInterfaceStyleUnspecified&&[v.nextResponder isKindOfClass:UIViewController.class])
+                style=((UIViewController *)v.nextResponder).overrideUserInterfaceStyle;
+            if(style==UIUserInterfaceStyleUnspecified)continue;
+            if(style==traits.userInterfaceStyle)break;
+            iconResolved315++;
+            return [traits traitCollectionByModifyingTraits:^(id<UIMutableTraits> changes){
+                changes.userInterfaceStyle=style;
+            }];
+        }
+    }
+    return traits;
+}
+
 static void iconVisit315(UIView *v,UIControl *owner,unsigned depth,unsigned *budget){
     if(!*budget||depth>18)return;
     --*budget;
@@ -59,7 +80,7 @@ static void iconVisit315(UIView *v,UIControl *owner,unsigned depth,unsigned *bud
             BOOL dynamic=NO;
             if(!pair||!iconBool315(pair,NSSelectorFromString(@"isDynamicImage"),&dynamic)||!dynamic)return;
             iconPairs315++;
-            [glyph.traitCollection performAsCurrentTraitCollection:^{
+            [iconTraits315(glyph) performAsCurrentTraitCollection:^{
                 iconFlag315(glyph,YES);
                 // Never substitute a cached bitmap or send a button event.
                 if(glyph.window&&isWithin(glyph,owner)){
@@ -165,7 +186,7 @@ static void inputIconSettings315(void){
 }
 
 static void inputIconReport315(NSMutableString *out){
-    [out appendFormat:@"inputIcon315 early=%u active=%u slots=%u pairs=%u writes=%u forced=%u restored=%u external=%u errors=%u\n",
+    [out appendFormat:@"inputIcon315 early=%u active=%u slots=%u pairs=%u writes=%u forced=%u restored=%u external=%u errors=%u resolved=%u\n",
         iconEarly315,iconActive315,iconSlots315,iconPairs315,iconWrites315,
-        iconForced315,iconRestored315,iconExternal315,iconErrors315];
+        iconForced315,iconRestored315,iconExternal315,iconErrors315,iconResolved315];
 }

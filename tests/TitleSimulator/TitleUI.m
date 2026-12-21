@@ -26,7 +26,7 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     XCUIElement *status=app.staticTexts[@"inputStats"];
     XCTAssertTrue([status waitForExistenceWithTimeout:12]);
     NSDictionary *v=readStats(status,@"input315");
-    for(NSString *key in @[@"light",@"dark",@"replaced",@"guard",@"restore"])
+    for(NSString *key in @[@"light",@"dark",@"replaced",@"guard",@"restore",@"local"])
         XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
     XCTAssertEqual([v[@"errors"] intValue],0);
     XCTAssertEqual([v[@"active"] intValue],2);

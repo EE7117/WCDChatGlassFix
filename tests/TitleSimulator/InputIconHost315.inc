@@ -109,14 +109,21 @@ static void installInputFixture315(UIWindow *w){
             BOOL light=iconActive315==1&&voice.selected315==UIUserInterfaceStyleLight&&
                 emoji.selected315==voice.selected315&&plus.selected315==voice.selected315&&
                 voice.assignments315==1+iconEarly315&&voice.forceUpdateOnTraitChange&&iconForced315==2;
+            emoji.superview.overrideUserInterfaceStyle=UIUserInterfaceStyleLight;
             w.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
             [root layoutIfNeeded];
             voice.selected315=UIUserInterfaceStyleLight;
+            int observed=(int)voice.traitCollection.userInterfaceStyle;
+            int requested=(int)w.overrideUserInterfaceStyle;
+            int derived=(int)iconTraits315(voice).userInterfaceStyle;
             unsigned early=iconEarly315;
             inputIconPause315(nil);
             inputIconForeground315(nil,NO);
             inputIconForeground315(w.windowScene,NO);
             BOOL dark=voice.selected315==UIUserInterfaceStyleDark&&iconEarly315==early+1;
+            int selected=(int)voice.selected315;
+            BOOL local=emoji.selected315==UIUserInterfaceStyleLight&&
+                voice.overrideUserInterfaceStyle==UIUserInterfaceStyleUnspecified;
             inputIconForeground315(nil,YES);
             // Obsolete the queued operation, replace the host and activate twice.
             inputIconPause315(nil);
@@ -140,8 +147,8 @@ static void installInputFixture315(UIWindow *w){
                     BOOL restore=!fresh.forceUpdateOnTraitChange&&!voice.forceUpdateOnTraitChange&&
                         !plus.forceUpdateOnTraitChange&&emoji.forceUpdateOnTraitChange&&
                         fresh.assignments315==1&&iconRestored315==3;
-                    NSMutableString *report=[NSMutableString stringWithFormat:@"light=%d dark=%d replaced=%d guard=%d restore=%d ",
-                        light,dark,replaced,guard,restore];
+                    NSMutableString *report=[NSMutableString stringWithFormat:@"light=%d dark=%d replaced=%d guard=%d restore=%d local=%d observed=%d requested=%d derived=%d selected=%d ",
+                        light,dark,replaced,guard,restore,local,observed,requested,derived,selected];
                     inputIconReport315(report);
                     status.text=report;status.accessibilityIdentifier=@"inputStats";
                 });
