@@ -11,7 +11,9 @@ assert 'initWithFrame:CGRectZero' not in source
 assert 'convertRect:' not in source.split('- (CGRect)sourceRect {',1)[1].split('\n}',1)[0]
 assert 'self.base.safeAreaInsets' in source and 'CGRectGetMidX(safe)' in source
 assert 'CGRectGetMidY(safe)-h*.5' in source and 'CGRectGetMidX(safe)-w*.5' in source
-assert 'root.layer.mask==self.mask311' in source and 'root.layer.mask=self.originalMask311' in source
+assert 'view.layer.mask==saved[1]' in source and 'view.layer.mask=saved[0]' in source
+assert '[root addSubview:self.shield]' in source and '[self.sheet addSubview:self.shield]' not in source
+assert 'root.layer.mask=' not in source and 'panel.layer.mask=self.prior311' in fixture
 assert 'multiForwardWake311((UIWindowScene *)scene);' in main and 'multiForwardWake311(n.object);' in main
 assert 'menu.epoch311' in source and 'self.epoch311++' in source
 assert 'self.cancelOnly311=YES;self.choice=MFUnknown310' in source

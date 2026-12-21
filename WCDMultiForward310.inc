@@ -90,16 +90,16 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
 @property(nonatomic,weak) UIWindowScene *scene;
 @property(nonatomic,weak) UIWindow *base,*sheet;
 @property(nonatomic,weak) UIButton *source;
-@property(nonatomic,weak) UIView *bar,*panel,*root311;
+@property(nonatomic,weak) UIView *bar,*panel,*root311,*shade;
 @property(nonatomic,weak) WCDMultiState307 *state;
 @property(nonatomic) CFTimeInterval deadline;
 @property(nonatomic,copy) NSArray<UIButton *> *buttons;
 @property(nonatomic,strong) UIControl *shield;
 @property(nonatomic,strong) WCDForwardAnchor310 *anchor;
-@property(nonatomic,strong) CALayer *originalMask311,*mask311;
+@property(nonatomic,strong) NSMapTable<UIView *,NSArray *> *masks;
 @property(nonatomic) BOOL parked311,cancelOnly311,queued311;
 @property(nonatomic) unsigned epoch311,attempt311;
-@property(nonatomic) BOOL oldAX,opened,ending,sent,retired;
+@property(nonatomic) BOOL opened,ending,sent,retired;
 @property(nonatomic) WCDForwardMode310 choice;
 - (BOOL)owned;
 - (void)restore;
@@ -110,12 +110,6 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
 @end
 
 @implementation WCDForwardAnchor310
-// The temporary anchor has no second touch action of its own. Let the
-// shield receive any tap that slips past UIKit during a menu dismissal.
-- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
-    if(self.owner.opened||self.owner.ending||self.owner.parked311)return NO;
-    return [super pointInside:point withEvent:event];
-}
 - (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction
  willDisplayMenuForConfiguration:(UIContextMenuConfiguration *)configuration
                       animator:(id<UIContextMenuInteractionAnimating>)animator {
@@ -159,20 +153,37 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     return self.scene.activationState==UISceneActivationStateForegroundActive&&
         UIApplication.sharedApplication.applicationState==UIApplicationStateActive;
 }
-// Mask the verified sheet's own root, not individual rows. An in-place
-// replacement of the scroll panel or dimmer is covered in the same frame.
-// The clear menu source lives in the sheet window outside that moving root.
+// UIButton.menu needs a view-controller host. Keep that host visible and
+// suppress only the verified panel and its backdrop, not the menu source.
 - (void)conceal {
     UIView *root=self.root311;
-    if(!root||root.window!=self.sheet||self.sheet.rootViewController.viewIfLoaded!=root)return;
-    if(!root.accessibilityElementsHidden)root.accessibilityElementsHidden=YES;
-    if(self.mask311&&root.layer.mask==self.mask311)return;
+    UIWindow *sheet=self.sheet;
+    if(!sheet||!root||root.window!=sheet||sheet.rootViewController.viewIfLoaded!=root)return;
+    if(!self.panel||self.panel.window!=sheet||self.panel.hidden){
+        NSUInteger budget=72;
+        UIView *panel=callPanel652(root,0,&budget);
+        UIView *shade=nil;
+        if(panel&&[mfCommands310(panel,nil,YES) count]==3&&publishShade301(panel,sheet,&shade)){
+            self.panel=panel;self.shade=shade;
+        }
+    }else if(self.shade&&self.shade.window!=sheet){
+        UIView *shade=nil;
+        if(publishShade301(self.panel,sheet,&shade))self.shade=shade;
+    }
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{
-        self.originalMask311=root.layer.mask;
-        self.mask311=[CALayer layer];
-        self.mask311.frame=root.bounds;
-        root.layer.mask=self.mask311;
+        for(unsigned i=0;i<2;i++){
+            UIView *v=i?self.shade:self.panel;
+            if(!v||v.window!=sheet||![v isDescendantOfView:root])continue;
+            NSArray *saved=[self.masks objectForKey:v];
+            NSNumber *ax=saved?saved[2]:@(v.accessibilityElementsHidden);
+            if(!v.accessibilityElementsHidden)v.accessibilityElementsHidden=YES;
+            if(saved&&v.layer.mask==saved[1])continue;
+            CALayer *empty=[CALayer layer];
+            empty.frame=v.bounds;
+            [self.masks setObject:@[v.layer.mask?:NSNull.null,empty,ax] forKey:v];
+            v.layer.mask=empty;
+        }
     }@finally{[CATransaction commit];}
 }
 - (void)restore {
@@ -184,12 +195,14 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     if(self.opened&&!self.ending)[self.anchor.contextMenuInteraction dismissMenu];
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{
-        UIView *root=self.root311;
-        if(self.mask311&&root.layer.mask==self.mask311)root.layer.mask=self.originalMask311;
-        if(self.buttons&&root.accessibilityElementsHidden)root.accessibilityElementsHidden=self.oldAX;
+        for(UIView *view in self.masks.keyEnumerator){
+            NSArray *saved=[self.masks objectForKey:view];
+            if(saved&&view.layer.mask==saved[1])view.layer.mask=saved[0]==NSNull.null?nil:saved[0];
+            if(saved&&view.accessibilityElementsHidden)view.accessibilityElementsHidden=[saved[2] boolValue];
+        }
         [self.shield removeFromSuperview];
         if(self.buttons)mfRetired310++;
-        self.buttons=nil;self.anchor=nil;self.shield=nil;self.originalMask311=nil;self.mask311=nil;
+        self.buttons=nil;self.anchor=nil;self.shield=nil;self.masks=nil;
     }@finally{[CATransaction commit];}
 }
 - (BOOL)sameHost311 {
@@ -349,14 +362,14 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     });
 }
 - (void)mount:(NSArray<UIButton *> *)buttons titles:(NSArray<NSString *> *)titles
-        panel:(UIView *)panel root:(UIView *)root {
+        panel:(UIView *)panel shade:(UIView *)shade root:(UIView *)root {
     self.panel=panel;self.root311=root;self.buttons=buttons;
-    self.oldAX=root.accessibilityElementsHidden;
-    self.shield=[[UIControl alloc] initWithFrame:self.sheet.bounds];
+    self.shade=shade;self.masks=[NSMapTable weakToStrongObjectsMapTable];
+    self.shield=[[UIControl alloc] initWithFrame:root.bounds];
     self.shield.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
     self.shield.isAccessibilityElement=NO;
     [self.shield addTarget:self action:@selector(outside) forControlEvents:UIControlEventTouchUpInside];
-    [self.sheet addSubview:self.shield];
+    [root addSubview:self.shield];
     CGRect r=[self sourceRect];
     if(CGRectIsNull(r)){mfLost311++;[self restore];return;}
     WCDForwardAnchor310 *anchor=[[WCDForwardAnchor310 alloc] initWithFrame:r];
@@ -396,6 +409,8 @@ static BOOL mfInspect310(WCDForwardChoice310 *menu,UIWindow *window){
             if(menu.parked311||![menu active311])return YES;
             mfLost311++;[menu restore];return NO;
         }
+        if(menu.shield&&!menu.shield.superview&&menu.root311.window==window)
+            [menu.root311 addSubview:menu.shield];
         [menu conceal];
         return YES;
     }
@@ -424,7 +439,7 @@ static BOOL mfInspect310(WCDForwardChoice310 *menu,UIWindow *window){
     if(!buttons){mfStage310=@"signature";return NO;}
     UIView *shade=nil;
     if(!publishShade301(panel,window,&shade)){mfStage310=@"backdrop";return NO;}
-    [UIView performWithoutAnimation:^{[menu mount:buttons titles:titles panel:panel root:root];}];
+    [UIView performWithoutAnimation:^{[menu mount:buttons titles:titles panel:panel shade:shade root:root];}];
     return YES;
 }
 

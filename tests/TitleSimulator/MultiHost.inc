@@ -86,11 +86,11 @@ static BOOL multiForwardObserve310(UIWindow *window);
     WCActionSheet *w=self.sheet310;
     UIView *panel=w.rootViewController.view.subviews[1];
     UIView *shade=w.rootViewController.view.subviews.firstObject;
-    if(self.forwarded<=7&&w.rootViewController.view.layer.mask!=self.prior311&&
-       w.rootViewController.view.accessibilityElementsHidden)self.masks311++;
+    if(self.forwarded<=7&&panel.layer.mask!=self.prior311&&panel.layer.mask&&
+       shade.layer.mask&&panel.accessibilityElementsHidden)self.masks311++;
     w.hidden=YES;
-    self.recovered=w.rootViewController.view.layer.mask==self.prior311&&
-        !w.rootViewController.view.accessibilityElementsHidden&&!panel.layer.mask&&!shade.layer.mask&&!panel.accessibilityElementsHidden&&
+    self.recovered=panel.layer.mask==self.prior311&&
+        !w.rootViewController.view.accessibilityElementsHidden&&!shade.layer.mask&&!panel.accessibilityElementsHidden&&
         w.rootViewController.view.subviews.count==2;
     [self.window makeKeyWindow];
     self.sheet310=nil;
@@ -115,9 +115,9 @@ static BOOL multiForwardObserve310(UIWindow *window);
     // UILabels and attributed titles. Last presentation is not a forward.
     BOOL unrelated=self.forwarded==8;
     self.prior311=[CALayer layer];
-    self.prior311.frame=root.bounds;
+    self.prior311.frame=panel.bounds;
     self.prior311.backgroundColor=UIColor.whiteColor.CGColor;
-    root.layer.mask=self.prior311;
+    panel.layer.mask=self.prior311;
     NSArray *names=@[@"逐条转发",unrelated?@"其他操作":@"合并转发",@"取消"];
     for(unsigned i=0;i<3;i++){
         unsigned slot=(i<2&&self.forwarded%2==0)?(1-i):i;
@@ -159,7 +159,7 @@ static BOOL multiForwardObserve310(UIWindow *window);
                 WCDMultiState307 *state=objc_getAssociatedObject(self,&multiStateKey307);
                 for(int i=0;i<6;i++)multiForwardTap310(state,self->m_btnForward);
             }
-            self.covered311=root.layer.mask!=self.prior311&&root.accessibilityElementsHidden;
+            self.covered311=panel.layer.mask!=self.prior311&&panel.accessibilityElementsHidden;
         });
     }
 }
@@ -257,7 +257,7 @@ static void installMultiFixture307(UIWindow *w){
                     UIButton *cancel=(UIButton *)[sheet.rootViewController.view viewWithTag:3];
                     cancel.enabled=NO;
                     [sheet makeKeyAndVisible];
-                    bar.covered311=sheet.rootViewController.view.layer.mask!=bar.prior311;
+                    bar.covered311=sheet.rootViewController.view.subviews[1].layer.mask!=bar.prior311;
                     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,100*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
                         cancel.enabled=YES;
                     });
