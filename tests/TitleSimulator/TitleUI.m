@@ -25,6 +25,7 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     NSDictionary *first=readStats(status,@"multi307-start");
     XCTAssertEqualObjects(first[@"active"],@1);
     XCTAssertEqualObjects(first[@"configs"],@4);
+    XCTAssertEqualObjects(first[@"labels"],@3);
     XCTAssertEqualObjects(first[@"bg"],@0);
     XCTAssertFalse(save.enabled);
     XCTAssertGreaterThan(CGRectGetMinX(remove.frame),CGRectGetMaxX(more.frame)+5);
@@ -42,7 +43,11 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     [app.buttons[@"toggle"] tap];
     NSDictionary *rest=readStats(status,@"multi307-off");
     XCTAssertEqualObjects(rest[@"active"],@0);
-    XCTAssertEqualObjects(rest[@"configs"],@0);
+    XCTAssertEqualObjects(rest[@"configs"],first[@"initial"]);
+    XCTAssertEqualObjects(rest[@"reverted"],@4);
+    XCTAssertEqualObjects(rest[@"replaced"],@0);
+    XCTAssertEqualObjects(rest[@"originals"],@4);
+    XCTAssertEqualObjects(rest[@"labels"],@0);
     XCTAssertEqualObjects(rest[@"bg"],@1);
     XCTAssertLessThan(CGRectGetMidX(remove.frame),CGRectGetMidX(more.frame));
     [app.buttons[@"toggle"] tap];

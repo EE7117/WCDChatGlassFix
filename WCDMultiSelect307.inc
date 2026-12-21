@@ -6,6 +6,7 @@ typedef NS_ENUM(NSUInteger, WCDMultiRole307) {
 };
 static char multiStateKey307,multiBusyKey307;
 static NSHashTable<UIView *> *multiBars307;
+static NSUInteger multiReverted308,multiReplaced308;
 static NSUInteger multiHooks307,multiMounts307,multiReuses307,multiRestores307,multiPlain307;
 static NSUInteger multiCount307,multiMask307,multiSkip307,multiErrors307,multiPress307;
 
@@ -15,6 +16,7 @@ static void multiReport307(NSMutableString *out){
         (unsigned long)multiRestores307,(unsigned long)multiPlain307,(unsigned long)multiCount307,
         (unsigned long)multiMask307,(unsigned long)multiSkip307,(unsigned long)multiErrors307,
         (unsigned long)multiPress307];
+    [out appendFormat:@"multi308 reverted=%lu replaced=%lu\n",(unsigned long)multiReverted308,(unsigned long)multiReplaced308];
 }
 
 static WCDMultiRole307 multiName307(NSString *text){
@@ -72,6 +74,7 @@ static CGRect multiRect307(WCDMultiRect307 r){return CGRectMake(r.x,r.y,r.width,
 @property(nonatomic) CGRect base,placed;
 @property(nonatomic,strong) UIButtonConfiguration *original,*style;
 @property(nonatomic,copy) NSString *addedLabel;
+@property(nonatomic,strong) UIImage *legacyImage;
 @end
 @implementation WCDMultiItem307
 @end
@@ -114,7 +117,15 @@ static const UIControlEvents multiEndEvents307=UIControlEventTouchUpInside|UICon
         if(CGRectEqualToRect(b.frame,item.placed)&&b.superview==self.host)b.frame=item.base;
         // Leave a replacement supplied by the host alone.
         if(item.addedLabel&&[b.accessibilityLabel isEqual:item.addedLabel])b.accessibilityLabel=nil;
-        if(b.configuration.image==item.style.image)b.configuration=item.original;
+        // A configured image can be resolved again by UIKit on every state
+        // change. The subtitle transformer survives those value copies. We
+        // never supply a subtitle, and the transformer retains no UI object.
+        if(b.configuration.subtitleTextAttributesTransformer==item.style.subtitleTextAttributesTransformer){
+            b.configuration=item.original;
+            if(!item.original&&item.legacyImage&&![item.legacyImage isEqual:[b imageForState:UIControlStateNormal]])
+                [b setImage:item.legacyImage forState:UIControlStateNormal];
+            multiReverted308++;
+        }else multiReplaced308++;
     }
     for(UIView *view in self.muted.keyEnumerator)
         if(view.alpha==0)view.alpha=[self.muted objectForKey:view].doubleValue;
@@ -139,6 +150,9 @@ static UIButtonConfiguration *multiStyle307(WCDMultiRole307 role){
     style.image=[UIImage systemImageNamed:symbol withConfiguration:
         [UIImageSymbolConfiguration configurationWithPointSize:trash?21:18 weight:UIImageSymbolWeightRegular]];
     if(!style.image)return nil;
+    style.subtitleTextAttributesTransformer=^NSDictionary *(NSDictionary *attributes){
+        return attributes;
+    };
     style.baseForegroundColor=trash?UIColor.systemRedColor:UIColor.labelColor;
     style.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
     style.contentInsets=NSDirectionalEdgeInsetsZero;
@@ -239,6 +253,7 @@ static void multiSync307(UIView *bar){
         for(UIButton *b in buttons){
             WCDMultiItem307 *item=[WCDMultiItem307 new];
             item.button=b;item.base=b.frame;item.original=b.configuration;
+            if(!item.original)item.legacyImage=[b imageForState:UIControlStateNormal];
             item.role=multiIdentity307(bar,b);
             NSUInteger bit=1u<<item.role;
             if(!item.role||(mask&bit)||!b.translatesAutoresizingMaskIntoConstraints||b.configurationUpdateHandler)split=NO;

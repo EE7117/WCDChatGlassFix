@@ -14,7 +14,8 @@ static BOOL fixtureEnabled307=YES;
 }
 @property(nonatomic,strong) NSArray<UIButton *> *keys;
 @property(nonatomic,strong) UIImageView *background;
-@property(nonatomic,weak) UILabel *stats;
+@property(nonatomic) unsigned initialConfigs;
+@property(nonatomic,strong) NSArray<UIImage *> *initialIcons;
 @property(nonatomic) unsigned forwarded,saved,removed,more;
 @end
 @implementation MMMultiSelectToolView
@@ -35,6 +36,12 @@ static BOOL fixtureEnabled307=YES;
         _keys=list;
         m_btnForward=list[0];m_btnFavAdd=list[1];m_btnDelete=list[2];m_btnMore=list[3];
         m_btnFavAdd.enabled=NO;
+        NSMutableArray *icons=[NSMutableArray array];
+        for(UIButton *b in _keys){
+            _initialConfigs+=b.configuration!=nil;
+            [icons addObject:[b imageForState:UIControlStateNormal]];
+        }
+        _initialIcons=icons;
     }
     return self;
 }
@@ -68,8 +75,14 @@ static BOOL fixtureEnabled307=YES;
     NSMutableString *line=[NSMutableString string];
     multiReport307(line);
     WCDMultiState307 *state=objc_getAssociatedObject(v,&multiStateKey307);
-    unsigned configs=0;
-    for(UIButton *b in v.keys)configs+=b.configuration!=nil;
+    unsigned configs=0,originals=0,labels=0;
+    for(unsigned i=0;i<v.keys.count;i++){
+        UIButton *b=v.keys[i];
+        configs+=b.configuration!=nil;
+        originals+=[[b imageForState:UIControlStateNormal] isEqual:v.initialIcons[i]];
+        labels+=b.configuration.attributedTitle.length>0;
+    }
+    [line appendFormat:@"initial=%u originals=%u labels=%u ",v.initialConfigs,originals,labels];
     [line appendFormat:@"configs=%u bg=%d active=%d held=%d forward=%u save=%u remove=%u more=%u",
         configs,v.background.alpha>.9,state.split,state.glass.highlighted,v.forwarded,v.saved,v.removed,v.more];
     return [line stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
