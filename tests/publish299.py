@@ -20,10 +20,25 @@ assert 'hint.touch==touch' in tiles and 'hint.base.windowScene!=scene' in tiles
 assert 'publishRelease299(sheet);' in main and 'presentationControllerDidDismiss:' in tiles
 assert tiles.count('sendActionsForControlEvents:') == 1
 send = tiles.split('- (void)send:',1)[1].split('- (void)finish:',1)[0]
-for guard in ('_retired||_sent', '_sent=YES', 'publishLive299', 'isWithin(b,_panel)', 'publishLabel299(b)', 'b.window!=_window'):
+matches = tiles.split('- (BOOL)matches300 {',1)[1].split('- (void)send:',1)[0]
+for guard in ('publishLive299','publishScan300','now.buttons[i]!=','now.route!=WCDSystem300',
+              'now.header!=_header','_window.windowScene!=_hint.base.windowScene'):
+    assert guard in matches
+for guard in ('_retired||_sent', '_sent=YES', '[self matches300]', 'isWithin(b,_panel)', 'b.window!=_window'):
     assert send.index(guard)<send.index('sendActionsForControlEvents:')
 assert 'UIControlEventTouchUpInside' not in tiles
-assert 'wcdPublishMenu299(' in tiles and 'view.layer.mask==old.lastObject' in tiles
+assert 'wcdPublishRoute300(' in tiles and 'view.layer.mask==old.lastObject' in tiles
+assert 'hint.secret=tile.secret' in tiles and 'end.secret!=hint.secret' in tiles
+assert 'label isDescendantOfView:buttons[j]' in tiles and 'CGRectContainsPoint(rects[j],mid)' in tiles
+assert 'objc_getAssociatedObject(w,&PublishWindow300)!=hint' in tiles
+assert 'publishRetry300(sheet,hint)' in tiles and 'active.updating' in tiles
+assert 'nativeBind246(face,b)' in tiles and 'nativeBind246(face,nil)' in tiles
+assert 'scan.route==WCDInPlace300' in tiles and 'WCDPrivate300' in tiles
+assert 'publishStage300' in tiles and 'publish300 windows=' in tiles
+with tempfile.TemporaryDirectory() as temp:
+    exe = Path(temp) / 'publish'
+    subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror',str(base/'tests/publish300.c'),'-lm','-o',str(exe)], check=True)
+    subprocess.run([exe], check=True)
 assert 'v.layer.mask==saved.lastObject' in tiles
 assert 'WCGMessageContact299+1' in main and 'surface.kind>WCGMessageContact299' in main
 assert 'contactFooter299(v)' in card and 'wcdContact299(' in card

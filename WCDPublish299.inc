@@ -1,4 +1,5 @@
 #import "WCDGeometry299.h"
+#import "WCDPublishRules300.h"
 // Two independent renderers below the original WCListPhotoCellView controls.
 // Only the enclosing page owns these records. No actions are added to WeChat.
 static NSUInteger publishPairs299,publishTaps299,publishPrivate299,publishSheets299,publishSends299,publishRestores299;
@@ -111,21 +112,47 @@ static BOOL publishPair299(UIViewController *page,WCGSettingsCards530 *state,UIV
     return YES;
 }
 
+// An intent survives an album-cell relayout. Never hold a view, touch or
+// controller alive while waiting for the native action-sheet window.
+static char PublishWindow300;
+static NSUInteger publishWindows300,publishRetries300,publishInPlace300,publishPrivateSheets300;
+static unsigned publishCount300,publishWords300,publishEvents300;
+static NSString *publishStage300;
 @interface WCDPublishHint299 : NSObject
 @property(nonatomic,weak) WCDPublishTile299 *tile;
 @property(nonatomic,weak) UITouch *touch;
 @property(nonatomic,weak) UIWindow *base;
+@property(nonatomic,weak) UIViewController *page;
+@property(nonatomic) CGRect anchor;
 @property(nonatomic) CFTimeInterval deadline;
+@property(nonatomic) BOOL tapped,secret;
+@property(nonatomic) unsigned attempt;
 @end
 @implementation WCDPublishHint299
 @end
 static BOOL publishLive299(WCDPublishHint299 *hint){
-    WCDPublishTile299 *t=hint.tile;
     UIWindow *w=hint.base;
-    return t&&w&&!w.hidden&&t.button.window==w&&t.glass.window==w&&t.button.enabled&&!t.button.hidden&&
-        t.page.viewIfLoaded.window==w&&!t.page.presentedViewController&&!t.page.isBeingDismissed&&
-        (!t.page.navigationController||t.page.navigationController.topViewController==t.page)&&
+    UIViewController *page=hint.page;
+    return w&&!w.hidden&&w.windowScene.activationState==UISceneActivationStateForegroundActive&&
+        page.class==NSClassFromString(@"WCListViewController")&&page.viewIfLoaded.window==w&&
+        !page.presentedViewController&&!page.isBeingDismissed&&!page.isMovingFromParentViewController&&
+        (!page.navigationController||page.navigationController.topViewController==page)&&
         On176(G_actions_publish)&&On176(G_moments_people)&&globalGlassEnabled544();
+}
+static WCDPublishTile299 *publishHit300(UIWindow *window,UITouch *touch){
+    // The 340pt parent UIButton can receive the touch for either child.
+    // In that case use the actual two non-overlapping bounds, not an index.
+    if(!touch.view||touch.view.window!=window)return nil;
+    WCDPublishTile299 *match=nil;
+    for(UIButton *b in publishTiles299.keyEnumerator){
+        if(b.window!=window||b.hidden||!b.enabled||!b.superview||!isWithin(touch.view,b.superview)||
+           !CGRectContainsPoint(b.bounds,[touch locationInView:b]))continue;
+        WCDPublishTile299 *tile=[publishTiles299 objectForKey:b];
+        if(!tile||tile.glass.window!=window||tile.table.dragging||tile.table.decelerating)continue;
+        if(match)return nil;
+        match=tile;
+    }
+    return match;
 }
 static void publishTouch299(UIWindow *window,UITouch *touch){
     if(!touch||!publishTiles299.count||!window.windowScene)return;
@@ -133,49 +160,152 @@ static void publishTouch299(UIWindow *window,UITouch *touch){
     WCDPublishHint299 *hint=objc_getAssociatedObject(scene,&PublishHint299);
     if(touch.phase==UITouchPhaseBegan){
         if(hint)objc_setAssociatedObject(scene,&PublishHint299,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        UIView *v=touch.view;
-        for(int i=0;v&&i<7;i++,v=v.superview){
-            if(v.class!=UIButton.class)continue;
-            WCDPublishTile299 *tile=[publishTiles299 objectForKey:(id)v];
-            if(!tile)continue;
-            hint=[WCDPublishHint299 new];hint.base=window;hint.tile=tile;hint.touch=touch;
-            if(publishLive299(hint))objc_setAssociatedObject(scene,&PublishHint299,hint,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            break;
-        }
+        WCDPublishTile299 *tile=publishHit300(window,touch);
+        if(!tile)return;
+        hint=[WCDPublishHint299 new];hint.base=window;hint.tile=tile;hint.touch=touch;
+        hint.secret=tile.secret;hint.page=tile.page;
+        if(publishLive299(hint))objc_setAssociatedObject(scene,&PublishHint299,hint,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }else if(hint&&hint.touch==touch&&(touch.phase==UITouchPhaseEnded||touch.phase==UITouchPhaseCancelled)){
-        UIButton *b=hint.tile.button;
-        if(touch.phase!=UITouchPhaseEnded||!publishLive299(hint)||hint.tile.table.dragging||hint.tile.table.decelerating||
-           !CGRectContainsPoint(b.bounds,[touch locationInView:b])){
+        WCDPublishTile299 *end=publishHit300(window,touch);
+        if(touch.phase!=UITouchPhaseEnded||!publishLive299(hint)||!end||end.page!=hint.page||end.secret!=hint.secret){
             objc_setAssociatedObject(scene,&PublishHint299,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);return;
         }
+        hint.tile=end;hint.tapped=YES;hint.touch=nil;
+        hint.anchor=[end.button convertRect:end.button.bounds toView:window];
         hint.deadline=CACurrentMediaTime()+.85;
-        publishTaps299++;if(hint.tile.secret)publishPrivate299++;
+        publishTaps299++;if(hint.secret)publishPrivate299++;
     }
 }
 
-static NSString *publishLabel299(UIButton *b){
-    NSString *text=publishTrim299(b.currentAttributedTitle.string?:b.currentTitle);
-    if(!text.length)text=publishTrim299(b.titleLabel.text);
-    if(!text.length)text=publishTrim299(callLabel652(b,3));
-    if(!text.length){
-        for(UIView *v in b.subviews)if([v isKindOfClass:UILabel.class]&&!v.hidden){
-            NSString *caption=publishTrim299(((UILabel *)v).text);
-            if(caption.length){text=caption;break;}
-        }
+static WCDPublishHint299 *publishSource300(UIWindow *sheet){
+    UIWindowScene *scene=sheet.windowScene;
+    if(!scene||sheet.hidden||![sheet isKindOfClass:NSClassFromString(@"WCActionSheet")]||
+       objc_getAssociatedObject(sheet,&ClearSheetSessionKey554)||objc_getAssociatedObject(sheet,&CallMenuKey652))return nil;
+    CFTimeInterval now=CACurrentMediaTime();
+    WCDPublishHint299 *hint=objc_getAssociatedObject(sheet,&PublishWindow300);
+    if(hint)return hint.deadline>=now&&publishLive299(hint)?hint:nil;
+    hint=objc_getAssociatedObject(scene,&PublishHint299);
+    if(!hint.tapped||hint.deadline<now||!publishLive299(hint)){
+        // Also cover VoiceOver and rebuilt controls. Only a newly visible
+        // window on this album and the full media/cancel signature qualify.
+        WCGCallTap652 *probe=objc_getAssociatedObject(sheet,&MenuProbeKey658);
+        if(!probe||probe.kind!=WCGMoments656||probe.deadline<now)return nil;
+        hint=[WCDPublishHint299 new];hint.base=probe.base;hint.page=probe.page;hint.deadline=probe.deadline;
+        if(!publishLive299(hint))return nil;
     }
-    return text.length?text:publishTrim299(b.accessibilityLabel);
+    if(hint.base==sheet||hint.base.windowScene!=scene)return nil;
+    objc_setAssociatedObject(sheet,&PublishWindow300,hint,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if(hint.tapped)objc_setAssociatedObject(scene,&PublishHint299,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    publishWindows300++;publishStage300=@"window";
+    return hint;
 }
-static BOOL publishCommands299(UIView *v,NSUInteger depth,NSUInteger *budget,NSMutableArray<UIButton *> *buttons){
-    if(v.hidden)return YES;
-    if(!*budget||depth>7)return NO;
+static void publishRetry300(UIWindow *sheet,WCDPublishHint299 *hint){
+    if(hint.attempt||!hint)return;
+    // A window can be visible before the first usable layout or before the
+    // targets are connected. Retry just this incarnation, never poll the scene.
+    __weak UIWindow *weakSheet=sheet;
+    hint.attempt=1;
+    for(unsigned i=0;i<3;i++){
+        int64_t delay=(i==0?0:i==1?40:140)*NSEC_PER_MSEC;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,delay),dispatch_get_main_queue(),^{
+            UIWindow *w=weakSheet;
+            if(!w||w.hidden||objc_getAssociatedObject(w,&PublishWindow300)!=hint||
+               objc_getAssociatedObject(w,&PublishSheet299)||objc_getAssociatedObject(w,&CallMenuKey652)||
+               hint.deadline<CACurrentMediaTime()||!publishLive299(hint))return;
+            hint.attempt=i+2;publishRetries300++;
+            callObserve652(w);
+        });
+    }
+}
+
+static unsigned publishWordsFor300(NSString *text){
+    if(!text.length||text.length>96)return text.length?WCDUnknown300:0;
+    static NSCharacterSet *separators;
+    static dispatch_once_t once;
+    dispatch_once(&once,^{
+        NSMutableCharacterSet *set=[NSCharacterSet.whitespaceAndNewlineCharacterSet mutableCopy];
+        [set addCharactersInString:@"\uFFFC\u200B\uFE0F\u00A0,，、"];
+        [set addCharactersInRange:NSMakeRange(0xe000,0x1900)];
+        separators=[set copy];
+    });
+    NSString *key=[[text componentsSeparatedByCharactersInSet:separators] componentsJoinedByString:@""];
+    return wcdPublishText300(key.UTF8String);
+}
+static BOOL publishParts300(UIView *v,NSUInteger depth,unsigned *budget,
+                            NSMutableArray<UIButton *> *buttons,NSMutableArray<UILabel *> *labels){
+    if(v.hidden||cardOwned(v))return YES;
+    if(!*budget||depth>10)return NO;
     --*budget;
     if([v isKindOfClass:UIButton.class]){
-        if(!callEvent652((id)v)||!publishLabel299((id)v).length)return NO;
-        [buttons addObject:(id)v];return YES;
-    }
-    if([v isKindOfClass:UIControl.class])return NO;
-    for(UIView *part in v.subviews)if(!publishCommands299(part,depth+1,budget,buttons))return NO;
+        [buttons addObject:(id)v];
+        if(buttons.count>3)return NO;
+    }else if([v isKindOfClass:UILabel.class]){
+        if(labelText((id)v).length)[labels addObject:(id)v];
+        return YES;
+    }else if([v isKindOfClass:UIControl.class]||[v isKindOfClass:UITextView.class])return NO;
+    for(UIView *child in v.subviews)if(!publishParts300(child,depth+1,budget,buttons,labels))return NO;
     return YES;
+}
+@interface WCDPublishScan300 : NSObject
+@property(nonatomic,copy) NSArray<UIButton *> *buttons;
+@property(nonatomic,copy) NSArray<NSString *> *titles;
+@property(nonatomic) unsigned route,header;
+@end
+@implementation WCDPublishScan300
+@end
+static WCDPublishScan300 *publishScan300(UIView *panel,WCDPublishHint299 *hint){
+    NSMutableArray<UIButton *> *buttons=[NSMutableArray arrayWithCapacity:3];
+    NSMutableArray<UILabel *> *labels=[NSMutableArray arrayWithCapacity:6];
+    unsigned budget=112;
+    BOOL supported=publishParts300(panel,0,&budget,buttons,labels);
+    publishCount300=(unsigned)buttons.count;publishWords300=0;publishEvents300=0;
+    if(!supported||buttons.count!=3){publishStage300=@"buttons";return nil;}
+    [buttons sortUsingComparator:^NSComparisonResult(UIButton *a,UIButton *b){
+        CGFloat x=[a convertRect:a.bounds toView:panel].origin.y,y=[b convertRect:b.bounds toView:panel].origin.y;
+        return x<y?NSOrderedAscending:x>y?NSOrderedDescending:NSOrderedSame;
+    }];
+    WCDPublishRow300 rows[3]={0};
+    CGRect rects[3];
+    unsigned header=0;
+    for(unsigned i=0;i<3;i++){
+        UIButton *b=buttons[i];
+        CGRect r=rects[i]=[b convertRect:b.bounds toView:panel];
+        if(!goodRect(r)||!b.enabled||b.window!=panel.window){publishStage300=@"layout";return nil;}
+        rows[i]=(WCDPublishRow300){0,r.origin.x-panel.bounds.origin.x,r.origin.y-panel.bounds.origin.y,
+            r.size.width,r.size.height,callEvent652(b)!=0};
+        rows[i].words=publishWordsFor300(b.currentAttributedTitle.string?:b.currentTitle);
+        if(rows[i].event)publishEvents300|=1u<<i;
+    }
+    // Photo and subtitle may be nested in a stack or painted as siblings
+    // of an otherwise empty UIButton. Use ancestry first, then row bounds.
+    for(UILabel *label in labels){
+        unsigned token=publishWordsFor300(labelText(label));
+        if(!token)continue;
+        CGRect r=[label convertRect:label.bounds toView:panel];
+        CGPoint mid=CGPointMake(CGRectGetMidX(r),CGRectGetMidY(r));
+        int owner=-1;
+        for(int j=0;j<3;j++)if([label isDescendantOfView:buttons[j]]){owner=j;break;}
+        if(owner<0&&goodRect(r)){
+            for(int j=0;j<3;j++)if(CGRectContainsPoint(rects[j],mid)){owner=j;break;}
+        }
+        if(owner<0)header|=token;
+        else rows[owner].words|=token;
+    }
+    for(unsigned i=0;i<3;i++){
+        if(!(rows[i].words&(WCDCamera300|WCDLibrary300|WCDCancel300))){
+            unsigned spoken=publishWordsFor300(buttons[i].accessibilityLabel);
+            if(spoken!=WCDUnknown300)rows[i].words|=spoken;
+        }
+        publishWords300|=rows[i].words<<(6*i);
+    }
+    publishWords300|=header<<18;
+    unsigned route=wcdPublishRoute300(rows,3,panel.bounds.size.width,panel.bounds.size.height,
+        panel.window.safeAreaInsets.bottom,hint.tapped,hint.secret,header);
+    if(!route){publishStage300=@"signature";return nil;}
+    WCDPublishScan300 *scan=[WCDPublishScan300 new];
+    scan.route=route;scan.buttons=buttons;scan.header=header;
+    scan.titles=@[(rows[0].words&WCDDetail300)?@"拍摄（照片或视频）":@"拍摄",@"从手机相册选择",@"取消"];
+    return scan;
 }
 @interface WCDPublishSheet299 : NSObject<UIAdaptivePresentationControllerDelegate>
 @property(nonatomic,weak) UIWindow *window;
@@ -187,32 +317,108 @@ static BOOL publishCommands299(UIView *v,NSUInteger depth,NSUInteger *budget,NSM
 @property(nonatomic,copy) NSArray<NSString *> *titles;
 @property(nonatomic,strong) NSMapTable<UIView *,NSArray *> *masks;
 @property(nonatomic) NSInteger cancelIndex;
+@property(nonatomic) unsigned header;
+@property(nonatomic) BOOL inPlace,updating;
+@property(nonatomic,strong) NSMapTable<UIView *,NSArray *> *fills;
+@property(nonatomic,strong) NSMutableArray<WCDNativeSurface246 *> *faces;
 @property(nonatomic) BOOL sent,retired,a11y,interactive,selected,presented;
 - (void)restore;
 - (void)present;
 @end
 @implementation WCDPublishSheet299
+// Some versions own the tap with an internal gesture or attach targets
+// late. In that case keep the live controls and the entire native transition.
+// Only the paint behind the controls is replaced, with no event dispatch.
+- (void)clearFill300:(UIView *)view {
+    if(!view||cardOwned(view)||(!view.opaque&&!settingsHasFill530(view)))return;
+    if(![_fills objectForKey:view])
+        [_fills setObject:@[view.backgroundColor?:NSNull.null,@(view.opaque)] forKey:view];
+    view.backgroundColor=UIColor.clearColor;view.opaque=NO;
+}
+- (BOOL)styleLive300 {
+    UIView *panel=_panel;
+    if(_retired||!panel||panel.window!=_window||!publishLive299(_hint))return NO;
+    if(!_fills)_fills=[NSMapTable weakToStrongObjectsMapTable];
+    if(!_faces)_faces=[NSMutableArray arrayWithCapacity:3];
+    CGFloat normal=[_buttons objectForKey:@1].bounds.size.height;
+    for(NSUInteger i=0;i<3;i++){
+        UIButton *b=[_buttons objectForKey:@(i)];
+        if(!b||b.window!=_window||!isWithin(b,panel)||b.hidden)return NO;
+        CGRect rect=[b convertRect:b.bounds toView:panel];
+        if(!goodRect(rect)||rect.size.width<160||rect.size.height<32)return NO;
+        if(i==2)rect.size.height=MIN(rect.size.height,normal);
+        rect=CGRectInset(rect,14,3);
+        WCDNativeSurface246 *face=i<_faces.count?_faces[i]:nil;
+        if(!face){
+            face=nativeSurface246(rect,MIN(27,rect.size.height/2));
+            if(!face)return NO;
+            face.separate=YES;face.tag=CardTag;
+            [_faces addObject:face];nativeBind246(face,b);
+            [panel insertSubview:face atIndex:0];
+        }else if(!CGRectEqualToRect(face.frame,rect))face.frame=rect;
+        for(UIView *p=b;p&&p!=panel;p=p.superview)[self clearFill300:p];
+        for(UIView *v in b.subviews){
+            if(v.hidden||v.subviews.count||![v isKindOfClass:UIImageView.class]||
+               v.bounds.size.width<b.bounds.size.width*.9||v.bounds.size.height<b.bounds.size.height*.82)continue;
+            [self maskPaint300:v];
+        }
+        for(UIView *line in b.superview.subviews)
+            if(line.class==UIView.class&&!line.subviews.count&&line.bounds.size.height<=12&&
+               line.bounds.size.width>=b.bounds.size.width*.88)[self clearFill300:line];
+    }
+    [self clearFill300:panel];
+    return YES;
+}
+- (void)maskPaint300:(UIView *)view {
+    if(!view)return;
+    NSArray *old=[_masks objectForKey:view];
+    if(old&&view.layer.mask==old.lastObject)return;
+    CALayer *blank=[CALayer layer];blank.frame=view.bounds;
+    [_masks setObject:@[view.layer.mask?:NSNull.null,blank] forKey:view];
+    view.layer.mask=blank;
+}
 - (void)conceal {
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{
-        for(UIView *view in _shade?@[_panel,_shade]:@[_panel]){
-            NSArray *old=[_masks objectForKey:view];
-            if(old&&view.layer.mask==old.lastObject)continue;
-            CALayer *blank=[CALayer layer];blank.frame=view.bounds;
-            [_masks setObject:@[view.layer.mask?:NSNull.null,blank] forKey:view];
-            view.layer.mask=blank;
-        }
+        [self maskPaint300:_panel];[self maskPaint300:_shade];
     }@finally{[CATransaction commit];}
 }
-- (void)restore {
-    if(_retired)return;
-    _retired=YES;
-    _panel.accessibilityElementsHidden=_a11y;
-    _panel.userInteractionEnabled=_interactive;
+- (void)unmask300 {
     for(UIView *v in _masks.keyEnumerator.allObjects){
         NSArray *saved=[_masks objectForKey:v];
         if(v.layer.mask==saved.lastObject)v.layer.mask=saved.firstObject==NSNull.null?nil:saved.firstObject;
     }
+    [_masks removeAllObjects];
+}
+- (void)useLive300 {
+    if(_retired||_sent)return;
+    if(!_inPlace){
+        _inPlace=YES;
+        [self unmask300];
+        _panel.accessibilityElementsHidden=_a11y;
+        _panel.userInteractionEnabled=_interactive;
+    }
+    BOOL first=!_faces.count;
+    if(![self styleLive300]){[self restore];return;}
+    if(first){publishInPlace300++;publishStage300=@"live";}
+}
+- (void)restore {
+    if(_retired)return;
+    _retired=YES;
+    if(!_inPlace){
+        _panel.accessibilityElementsHidden=_a11y;
+        _panel.userInteractionEnabled=_interactive;
+    }
+    for(WCDNativeSurface246 *face in _faces){
+        nativeBind246(face,nil);[face removeFromSuperview];
+    }
+    for(UIView *v in _fills.keyEnumerator.allObjects){
+        NSArray *saved=[_fills objectForKey:v];
+        if(![v.backgroundColor isEqual:UIColor.clearColor])continue;
+        v.backgroundColor=saved.firstObject==NSNull.null?nil:saved.firstObject;
+        if(!v.opaque)v.opaque=[saved.lastObject boolValue];
+    }
+    [self unmask300];
     UIAlertController *alert=_alert;
     if(alert.presentingViewController==_host&&!alert.isBeingDismissed&&!alert.presentedViewController)
         [alert dismissViewControllerAnimated:NO completion:nil];
@@ -220,20 +426,27 @@ static BOOL publishCommands299(UIView *v,NSUInteger depth,NSUInteger *budget,NSM
         objc_setAssociatedObject(_window,&PublishSheet299,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     publishRestores299++;
 }
+- (BOOL)matches300 {
+    if(_retired||_inPlace||!publishLive299(_hint)||!_window||_window.hidden||
+       _window.windowScene!=_hint.base.windowScene||_panel.window!=_window||
+       objc_getAssociatedObject(_window,&PublishSheet299)!=self)return NO;
+    WCDPublishScan300 *now=publishScan300(_panel,_hint);
+    if(now.route!=WCDSystem300||now.header!=_header||![now.titles isEqualToArray:_titles])return NO;
+    for(NSUInteger i=0;i<3;i++)if(now.buttons[i]!=[_buttons objectForKey:@(i)])return NO;
+    return YES;
+}
 - (void)send:(NSInteger)index {
-    if(_retired||_sent)return;
+    if(_retired||_sent||_inPlace)return;
     _sent=YES;
     UIButton *b=[_buttons objectForKey:@(index)];
     UIControlEvents event=callEvent652(b);
-    if(!event||!publishLive299(_hint)||!_window||_window.hidden||_window.windowScene!=_hint.base.windowScene||
-       b.window!=_window||!isWithin(b,_panel)||![publishLabel299(b) isEqualToString:_titles[index]]){
-        [self restore];return;
+    if(!event||b.window!=_window||!isWithin(b,_panel)||![self matches300]){
+        publishStage300=@"stale";[self restore];return;
     }
-    _panel.userInteractionEnabled=_interactive;
-    publishSends299++;
-    // Send exactly one original action after UIKit has relinquished the sheet.
+    publishStage300=@"sent";publishSends299++;
     __weak typeof(self) weak=self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,800*NSEC_PER_MSEC),dispatch_get_main_queue(),^{[weak restore];});
+    // sendActions does not require making a masked, touchable panel live.
     [b sendActionsForControlEvents:event];
 }
 - (void)finish:(NSInteger)index {
@@ -256,9 +469,9 @@ static BOOL publishCommands299(UIView *v,NSUInteger depth,NSUInteger *budget,NSM
     if(!_selected&&controller.presentedViewController==_alert)[self send:_cancelIndex];
 }
 - (void)present {
-    if(_retired||!publishLive299(_hint)||!_window||_window.hidden||_panel.window!=_window||
+    if(![self matches300]||
        !_host||_host.presentedViewController||_host.isBeingDismissed){[self restore];return;}
-    UIAlertController *alert=[UIAlertController alertControllerWithTitle:_hint.tile.secret?@"私密发表":@"发表"
+    UIAlertController *alert=[UIAlertController alertControllerWithTitle:_hint.secret?@"发表私密朋友圈":nil
         message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     _alert=alert;
     __weak typeof(self) weak=self;
@@ -270,83 +483,85 @@ static BOOL publishCommands299(UIView *v,NSUInteger depth,NSUInteger *budget,NSM
     }
     UIPopoverPresentationController *pop=alert.popoverPresentationController;
     if(pop){
-        UIButton *source=_hint.tile.button;
-        CGRect r=[source convertRect:source.bounds toView:_hint.base];
+        CGRect r=_hint.anchor;
+        if(!goodRect(r)||!CGRectIntersectsRect(r,_hint.base.bounds)){
+            [self useLive300];return;
+        }
         pop.sourceView=_host.view;
         pop.sourceRect=[_host.view convertRect:[_window convertRect:r fromWindow:_hint.base] fromView:_window];
     }
     alert.presentationController.delegate=self;
     [_host presentViewController:alert animated:YES completion:nil];
     alert.presentationController.delegate=self;
-    if(!alert.presentingViewController){[self restore];return;}
-    _presented=YES;publishSheets299++;
+    if(!alert.presentingViewController){[self useLive300];return;}
+    _presented=YES;publishSheets299++;publishStage300=@"system";
 }
 @end
 static void publishRelease299(UIWindow *window){
+    objc_setAssociatedObject(window,&PublishWindow300,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     WCDPublishSheet299 *menu=objc_getAssociatedObject(window,&PublishSheet299);
     [menu restore];
 }
 static BOOL publishObserve299(UIWindow *sheet){
     WCDPublishSheet299 *active=objc_getAssociatedObject(sheet,&PublishSheet299);
     if(active){
-        if(sheet.hidden||!active.panel||active.panel.window!=sheet)[active restore];
-        else if(active.presented&&!active.selected&&!active.sent&&!active.alert.presentingViewController){
-            // The dismissal callback and the last layout can arrive in either order.
-            dispatch_async(dispatch_get_main_queue(),^{
-                if(!active.sent&&!active.selected&&!active.alert.presentingViewController)[active restore];
-            });
-        }
-        else [active conceal];
+        if(active.retired||active.updating)return YES;
+        active.updating=YES;
+        @try{
+            if(sheet.hidden||!active.panel||active.panel.window!=sheet)[active restore];
+            else if(active.inPlace)[active useLive300];
+            else if(active.presented&&!active.selected&&!active.sent&&!active.alert.presentingViewController){
+                // The dismissal callback and the last layout can arrive in either order.
+                dispatch_async(dispatch_get_main_queue(),^{
+                    if(!active.sent&&!active.selected&&!active.alert.presentingViewController)[active restore];
+                });
+            }else [active conceal];
+        }@finally{active.updating=NO;}
         return YES;
     }
-    UIWindowScene *scene=sheet.windowScene;
-    WCDPublishHint299 *hint=objc_getAssociatedObject(scene,&PublishHint299);
-    if(!hint||hint.deadline<CACurrentMediaTime()||sheet==hint.base||sheet.hidden||hint.base.windowScene!=scene||
-       ![sheet isKindOfClass:NSClassFromString(@"WCActionSheet")]||!publishLive299(hint)||
-       objc_getAssociatedObject(sheet,&ClearSheetSessionKey554)||objc_getAssociatedObject(sheet,&CallMenuKey652))return NO;
+    WCDPublishHint299 *hint=publishSource300(sheet);
+    if(!hint)return NO;
     UIViewController *host=sheet.rootViewController;
-    if(!host||host.viewIfLoaded.window!=sheet||host.presentedViewController||host.isBeingDismissed)return NO;
+    if(!host||host.viewIfLoaded.window!=sheet||host.presentedViewController||host.isBeingDismissed){
+        publishStage300=@"host";publishRetry300(sheet,hint);return NO;
+    }
     NSUInteger budget=80;
     UIScrollView *panel=callPanel652(host.viewIfLoaded,0,&budget);
-    if(!panel||!panel.userInteractionEnabled)return NO;
-    NSMutableArray<UIButton *> *commands=[NSMutableArray array];
-    budget=100;
-    if(!publishCommands299(panel,0,&budget,commands))return NO;
-    [commands sortUsingComparator:^NSComparisonResult(UIButton *a,UIButton *b){
-        CGFloat x=[a convertRect:a.bounds toView:panel].origin.y,y=[b convertRect:b.bounds toView:panel].origin.y;
-        return x<y?NSOrderedAscending:x>y?NSOrderedDescending:NSOrderedSame;
-    }];
-    NSMutableArray<NSString *> *titles=[NSMutableArray array];
+    if(!panel){publishStage300=@"panel";publishRetry300(sheet,hint);return NO;}
+    WCDPublishScan300 *scan=publishScan300(panel,hint);
+    if(!scan){
+        if(hint.tapped||publishCount300==3)publishRetry300(sheet,hint);
+        return NO;
+    }
+    if(!panel.userInteractionEnabled&&hint.attempt<4){
+        publishStage300=@"opening";publishRetry300(sheet,hint);return YES;
+    }
     WCDPublishSheet299 *menu=[WCDPublishSheet299 new];
     menu.buttons=[NSMapTable strongToWeakObjectsMapTable];
-    unsigned cancels=0;BOOL media=NO,dup=NO;
-    for(UIButton *button in commands){
-        NSString *title=publishLabel299(button);
-        if(!title.length||title.length>64)return NO;
-        if([titles containsObject:title])dup=YES;
-        WCGCallRole652 role=callRole652(title);
-        if(role==WCGCallCancel652){cancels++;menu.cancelIndex=titles.count;}
-        else if(role==WCGCamera656||role==WCGLibrary656||[title hasPrefix:@"拍摄"]||[title hasPrefix:@"拍攝"]||[title hasPrefix:@"拍照"]||
-            [title hasPrefix:@"从相册选择"]||[title hasPrefix:@"从手机相册选择"]||[title hasPrefix:@"從相簿選擇"])media=YES;
-        [menu.buttons setObject:button forKey:@(titles.count)];
-        [titles addObject:title];
-    }
-    if(!wcdPublishMenu299((unsigned)titles.count,cancels,media,dup))return NO;
+    for(NSUInteger i=0;i<3;i++)[menu.buttons setObject:scan.buttons[i] forKey:@(i)];
+    menu.cancelIndex=2;menu.header=scan.header;
+    if(scan.header==WCDPrivate300)hint.secret=YES;
+    if(hint.secret)publishPrivateSheets300++;
     for(UIView *v in panel.superview.subviews){
         if(v==panel||v.hidden||v.class!=UIView.class||v.subviews.count)continue;
         if(v.bounds.size.width<sheet.bounds.size.width*.92||v.bounds.size.height<sheet.bounds.size.height*.9)continue;
-        if(menu.shade)return NO;
+        if(menu.shade){scan.route=WCDInPlace300;break;}
         menu.shade=v;
     }
-    menu.titles=titles;menu.panel=panel;menu.hint=hint;menu.host=host;menu.window=sheet;
+    menu.titles=scan.titles;menu.panel=panel;menu.hint=hint;menu.host=host;menu.window=sheet;
     menu.masks=[NSMapTable weakToStrongObjectsMapTable];
     menu.a11y=panel.accessibilityElementsHidden;menu.interactive=panel.userInteractionEnabled;
-    objc_setAssociatedObject(scene,&PublishHint299,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(sheet,&PublishWindow300,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(sheet,&MenuProbeKey658,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(sheet,&PublishSheet299,menu,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    panel.accessibilityElementsHidden=YES;panel.userInteractionEnabled=NO;
-    [menu conceal];
+    menu.updating=YES;
+    @try{
+        if(scan.route==WCDInPlace300||!menu.interactive){[menu useLive300];return YES;}
+        panel.accessibilityElementsHidden=YES;panel.userInteractionEnabled=NO;
+        [menu conceal];publishStage300=@"ready";
+    }@finally{menu.updating=NO;}
     dispatch_async(dispatch_get_main_queue(),^{
-        @try{[menu present];}@catch(__unused NSException *e){[menu restore];}
+        @try{[menu present];}@catch(__unused NSException *e){publishStage300=@"error";[menu restore];}
     });
     return YES;
 }
@@ -354,4 +569,7 @@ static void publishReport299(NSMutableString *out){
     [out appendFormat:@"publish299 pairs=%lu taps=%lu private=%lu sheets=%lu sent=%lu restored=%lu\n",
         (unsigned long)publishPairs299,(unsigned long)publishTaps299,(unsigned long)publishPrivate299,
         (unsigned long)publishSheets299,(unsigned long)publishSends299,(unsigned long)publishRestores299];
+    [out appendFormat:@"publish300 windows=%lu private=%lu retries=%lu live=%lu phase=%@ rows=%u words=%u events=%u\n",
+        (unsigned long)publishWindows300,(unsigned long)publishPrivateSheets300,(unsigned long)publishRetries300,
+        (unsigned long)publishInPlace300,publishStage300?:@"idle",publishCount300,publishWords300,publishEvents300];
 }
