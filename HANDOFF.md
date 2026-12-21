@@ -10,6 +10,8 @@
 - 命中后仅遮蔽原面板和已确认的暗层，保存原遮罩和辅助功能状态。按 UIKit 菜单收起完成回调再次匹配窗口、原控件和语义，最多向原按钮转交一次。空白处、转入后台和工具栏退出只允许取消，前台不重放。原窗口隐藏或展示失败时归还遮罩及点击。multiForward310 记录 taps、windows、matched、opened、single、merged、cancel、retired、fallback、stale 和 phase，不记录聊天内容。
 - tests/multi310.py 可选传入本地 309 诊断，仅核对来源。tests/TitleSimulator 以独立窗口模拟原面板，覆盖同步和异步出现、交换行顺序、原按钮回调、点空白、前后台、原图层归还与不匹配菜单。仍需真机确认不同微信版本的面板结构、转发选择页往返、快速连点与深色外观。
 
+本版独立界面测试提交 7897671，Actions 50730625603，iOS 26.2 模拟器 iPhone 17 Pro。四项 XCTest 全通过。新用例先后模拟逐条、合并、点空白和返回主屏幕后再次激活，得到 opened=4、single=1、merged=1、cancel=2、retired=4、fallback=0、stale=0。第五次替换成无关动作，原取消按钮可用，接管次数未增加。本地 76 个 Python 检查和 17 个 C 测试通过。Linux 的 iOS 15 目标语法检查通过，直接用 ld64.lld 链接时缺少系统可用性检测的 clang 运行库，追加的 iOS 17.4 目标交叉编译通过。正式产物走原 Xcode 工具链，仍以 iOS 15.0 为最低部署版本。
+
 ## 0.5.309 · 微信五键消息多选工具栏
 
 接续 fix/profile-272-continuity 的 2977441，308 的 50726596075-1 发行编译与四键独立模拟器测试通过。新收到的 308 真机诊断显示 multi307 hooks=3、count=5、skip=1、split=0、shared=0、roles=0、errors=0。两个可见视图树都显示 BaseMsgContentViewController 中 440 × 96.67 pt 的 MMMultiSelectToolView，直接包含一层全宽 UIBlurEffect 背景和五枚 36 × 36 pt UIButton。旧版 multiPlan307 在数量超过 4 时就返回，未执行身份匹配，roles=0 不能用于判断操作名是否可见。原始报告不入库。
