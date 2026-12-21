@@ -8,7 +8,7 @@ static NSUInteger mfCenters311,mfParked311,mfWoke311,mfWaits311,mfRebound311,mfL
     mfLost311,mfExpired311,mfClose311,mfRefused311;
 static CGPoint mfPoint311;
 static NSUInteger mfDown312,mfUp312,mfAbort312,mfEarly312,mfRepeat312,mfTransient312,
-    mfRecovered312,mfRemask312,mfFast312,mfNoSheet312;
+    mfRecovered312,mfRemask312,mfFast312,mfNoSheet312,mfLookup312,mfHiddenBind312;
 static CGFloat mfBarY312;
 static NSInteger mfLatency312;
 static void multiForwardReport310(NSMutableString *out){
@@ -20,10 +20,10 @@ static void multiForwardReport310(NSMutableString *out){
         (unsigned long)mfCenters311,mfPoint311.x,mfPoint311.y,(unsigned long)mfParked311,(unsigned long)mfWoke311,
         (unsigned long)mfWaits311,(unsigned long)mfRebound311,(unsigned long)mfLate311,(unsigned long)mfLost311,
         (unsigned long)mfExpired311,(unsigned long)mfClose311,(unsigned long)mfRefused311];
-    [out appendFormat:@"multiForward312 down=%lu up=%lu abort=%lu early=%lu repeat=%lu transient=%lu recoveredSheet=%lu remask=%lu fastCancel=%lu missing=%lu barY=%.1f releaseMs=%ld\n",
+    [out appendFormat:@"multiForward312 down=%lu up=%lu abort=%lu early=%lu repeat=%lu transient=%lu recoveredSheet=%lu remask=%lu fastCancel=%lu missing=%lu lookup=%lu hiding=%lu barY=%.1f releaseMs=%ld\n",
         (unsigned long)mfDown312,(unsigned long)mfUp312,(unsigned long)mfAbort312,(unsigned long)mfEarly312,
         (unsigned long)mfRepeat312,(unsigned long)mfTransient312,(unsigned long)mfRecovered312,
-        (unsigned long)mfRemask312,(unsigned long)mfFast312,(unsigned long)mfNoSheet312,mfBarY312,(long)mfLatency312];
+        (unsigned long)mfRemask312,(unsigned long)mfFast312,(unsigned long)mfNoSheet312,(unsigned long)mfLookup312,(unsigned long)mfHiddenBind312,mfBarY312,(long)mfLatency312];
 }
 
 typedef NS_ENUM(NSUInteger, WCDForwardMode310) {
@@ -323,6 +323,9 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     if(!mode||mode==MFCancel310||![self live]||!self.opened||self.choice!=mode)self.cancelOnly311=YES;
     if(self.cancelOnly311)mode=MFCancel310;
     if(self.sheet.hidden&&self.cancelOnly311){[self retry311:MFCancel310];return;}
+    if(self.interrupted312&&self.sheet&&!self.sheet.hidden){
+        self.interrupted312=NO;mfRecovered312++;
+    }
     if(![self sameHost311]){mfLost311++;mfStage310=@"lost-host";[self restore];return;}
     [self conceal];
     UIButton *control=[self control311:mode];
@@ -467,13 +470,6 @@ static BOOL mfInspect310(WCDForwardChoice310 *menu,UIWindow *window){
     if(menu.sheet&&menu.sheet!=window)return NO;
     if(!menu.sheet){
         menu.sheet=window;mfWindows310++;mfStage310=@"window";
-        // Some releases populate rows once after the window is shown.
-        __weak WCDForwardChoice310 *weak=menu;
-        for(NSNumber *delay in @[@0,@50,@145]){
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,delay.intValue*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
-                if([weak owned]&&!weak.buttons&&weak.sheet)multiForwardObserve310(weak.sheet);
-            });
-        }
     }
     UIViewController *host=window.rootViewController;
     UIView *root=host.viewIfLoaded;
@@ -496,6 +492,40 @@ static BOOL multiForwardObserve310(UIWindow *window){
     @try{return mfInspect310(menu,window);}
     @catch(__unused NSException *e){mfFailed310++;[menu restore];return NO;}
 }
+// makeKeyAndVisible can bypass a subclass setter and there may be no new
+// layout. Inspect the outgoing view only for an existing Forward intent,
+// before it is detached. The exact three-action signature is still required.
+static void multiForwardWillHide312(UIWindow *window){
+    if(window.hidden||!NSThread.isMainThread)return;
+    WCDForwardChoice310 *menu=objc_getAssociatedObject(window.windowScene,&MultiForwardKey310);
+    if(!menu||menu.buttons||menu.parked311||menu.sent)return;
+    if(multiForwardObserve310(window)&&menu.buttons)mfHiddenBind312++;
+}
+// A single short, cancellable series per transition, never a display link.
+// Bound the search to this window once its commands are known. Stop as soon
+// as an ordinary visibility or layout notification has resolved the gap.
+static void mfFind312(WCDForwardChoice310 *menu,unsigned index){
+    static const unsigned delayMS[]={0,18,36,65,96,160,250};
+    if(index>=sizeof(delayMS)/sizeof(delayMS[0])||![menu owned]||menu.sent||menu.parked311||
+       (menu.buttons&&!menu.interrupted312))return;
+    unsigned epoch=menu.epoch311;
+    __weak WCDForwardChoice310 *weak=menu;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,delayMS[index]*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+        WCDForwardChoice310 *current=weak;
+        if(![current owned]||current.epoch311!=epoch||current.parked311||current.sent||
+           (current.buttons&&!current.interrupted312))return;
+        if(![current active311]){[current park311];return;}
+        if(current.sheet&&!current.sheet.hidden){
+            if(multiForwardObserve310(current.sheet))mfLookup312++;
+        }else if(!current.buttons){
+            for(UIWindow *candidate in current.scene.windows){
+                if(candidate.hidden||candidate==current.base||![candidate isKindOfClass:NSClassFromString(@"WCActionSheet")])continue;
+                if(multiForwardObserve310(candidate)){mfLookup312++;break;}
+            }
+        }
+        mfFind312(current,index+1);
+    });
+}
 static void multiForwardClosed310(UIWindow *window){
     WCDForwardChoice310 *menu=objc_getAssociatedObject(window.windowScene,&MultiForwardKey310);
     if(!menu||(window!=menu.sheet&&window!=menu.base))return;
@@ -511,6 +541,7 @@ static void multiForwardClosed310(UIWindow *window){
     if(window==menu.sheet&&menu.interrupted312)return;
     if(window==menu.sheet){
         menu.interrupted312=YES;mfTransient312++;
+        mfFind312(menu,0);
         if(!menu.opened&&!menu.presenting312&&!menu.ending&&!menu.cancelOnly311){
             __weak WCDForwardChoice310 *weak=menu;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,850*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
@@ -606,6 +637,7 @@ static void multiForwardTap310(WCDMultiState307 *state,UIButton *button){
             if(!window.hidden&&[window isKindOfClass:NSClassFromString(@"WCActionSheet")]&&
                multiForwardObserve310(window))break;
         }
+        if(!menu.buttons)mfFind312(menu,0);
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,850*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
         if([weak owned]&&!weak.buttons){mfNoSheet312++;[weak restore];}

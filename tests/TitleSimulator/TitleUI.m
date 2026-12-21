@@ -153,7 +153,10 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
         XCTAssertEqualObjects(v[@"instant312"],@(MAX(0,i-1)));
         XCTAssertEqualObjects(v[@"down"],@(i+1));
         if(i==5)XCTAssertGreaterThanOrEqual([v[@"repeat"] intValue],6);
-        if(i==6)XCTAssertGreaterThanOrEqual([v[@"recoveredSheet"] intValue],1);
+        if(i==6){
+            XCTAssertGreaterThanOrEqual([v[@"recoveredSheet"] intValue],1);
+            XCTAssertGreaterThanOrEqual([v[@"lookup"] intValue],1);
+        }
         if(i==7){
             XCTAssertEqualObjects(v[@"masked312"],@1);
             XCTAssertGreaterThanOrEqual([v[@"remask"] intValue],2);

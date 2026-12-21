@@ -9,16 +9,19 @@ static BOOL multiForwardObserve310(UIWindow *window);
 #import "WCDMultiForward310.inc"
 
 // A separate window with live original targets. No message content or WeChat binary.
-@interface WCActionSheet : UIWindow @end
+@interface WCActionSheet : UIWindow
+@property(nonatomic) BOOL silent312;
+@end
 @implementation WCActionSheet
 - (void)layoutSubviews {
     [super layoutSubviews];
-    if(!self.hidden)multiForwardObserve310(self);
+    if(!self.hidden&&!self.silent312)multiForwardObserve310(self);
 }
 - (void)setHidden:(BOOL)hidden {
+    if(hidden)multiForwardWillHide312(self);
     [super setHidden:hidden];
     if(hidden)multiForwardClosed310(self);
-    else multiForwardObserve310(self);
+    else if(!self.silent312)multiForwardObserve310(self);
 }
 @end
 
@@ -148,6 +151,8 @@ static BOOL multiForwardObserve310(UIWindow *window);
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,115*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
                 if(self.sheet310!=w)return;
                 self.covered311=panel.alpha==0&&shade.alpha==0&&panel.layer.mask!=self.prior311;
+                // Force a missed visibility callback and no helpful layout.
+                if(pass==7)w.silent312=YES;
                 [w makeKeyAndVisible];
             });
         };

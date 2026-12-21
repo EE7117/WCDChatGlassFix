@@ -179,6 +179,7 @@ static void multiReport307(NSMutableString *out);
 static void multiForwardReport310(NSMutableString *out);
 static BOOL multiForwardObserve310(UIWindow *window);
 static void multiForwardClosed310(UIWindow *window);
+static void multiForwardWillHide312(UIWindow *window);
 static void multiForwardPause310(UIWindowScene *scene,BOOL disconnected);
 static void multiForwardWake311(UIWindowScene *scene);
 static void forwardReport212(NSMutableString *out);
@@ -12317,6 +12318,7 @@ static void (*originalClearSheetLayout554)(UIWindow *,SEL);
 static void (*originalClearSheetHidden557)(UIWindow *,SEL,BOOL);
 
 static void clearSheetHidden557(UIWindow *window,SEL selector,BOOL hidden){
+    if(hidden)multiForwardWillHide312(window);
     WCGClearSheetSession554 *session=objc_getAssociatedObject(window,&ClearSheetSessionKey554);
     // A sign-out is never delayed. Only an already-running cancellation
     // may use the end of the shared return animation.
@@ -35855,6 +35857,7 @@ __attribute__((constructor)) static void start(void) {
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
             UIWindow *window=[n.object isKindOfClass:UIWindow.class]?n.object:nil;
+            if(window&&[window isKindOfClass:NSClassFromString(@"WCActionSheet")])multiForwardObserve310(window);
             if(!window||window.windowLevel!=UIWindowLevelNormal)return;
             WCD182RecoverFont(NO);
             WCD117FSRefreshWindowTypography(window);

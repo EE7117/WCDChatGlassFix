@@ -20,6 +20,9 @@ assert 'CGRectGetMaxY(base.bounds)-CGRectGetMinY(group)' in source
 assert 'CGFloat bottom=top-10;' in source
 assert 'v.alpha=0;' in source and 'view.alpha=[saved[3] doubleValue]' in source
 assert 'if(menu.interrupted312' in source
+assert 'if(hidden)multiForwardWillHide312(window);' in (base/'Tweak.m').read_text()
+assert 'mfFind312(current,index+1)' in source and 'current.epoch311!=epoch' in source
+assert 'if(pass==7)w.silent312=YES' in fixture
 assert 'if(weak.cancelOnly311)[weak finish:MFCancel310];' in source
 assert 'performWithoutAnimation:deliver' in source and 'else deliver();' in source
 assert 'multiForward312 down=' in source and 'releaseMs=' in source
