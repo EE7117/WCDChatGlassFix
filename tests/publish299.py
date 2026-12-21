@@ -48,3 +48,22 @@ assert 'inspect||WCD184Held.contactInk299' in main and 'ink.masksToBounds=YES' i
 for token in ('addGestureRecognizer:', 'method_setImplementation','hitTest:', 'removeAllAnimations','CADisplayLink'):
     assert token not in card+tiles+press
 print('PASS original action ownership, lifecycle and contact-press isolation')
+
+# Both teardown sites must preserve presentation through a temporary switch.
+snapshot = main.split('static void clearSheetPrepareSnapshot557(UIWindowScene *scene){')[1].split('\n}',1)[0]
+assert snapshot.index('if([publish park301])continue;') < snapshot.index('callRelease652(window)')
+assert 'if(![publish defer301])publishRelease299(sheet);' in main
+for args in ('nil,NO', 'n.object,NO', 'scene,YES'):
+    assert main.count('publishScene301('+args+');') == 1
+observe = tiles.split('static BOOL publishObserve299(UIWindow *sheet){')[1]
+assert observe.index('[active defer301]') < observe.index('sheet.hidden||!active.panel')
+life = tiles.split('- (BOOL)owned301 {')[1].split('- (void)send:',1)[0]
+for guard in ('publishScan300(panel,_hint)', 'now.header!=_header', 'publishLive299(_hint)',
+              'w.windowScene!=_scene301', '_host!=w.rootViewController', 'publishWake301(',
+              'menu->_life301.epoch!=epoch', 'publishDecision301(', '[self present301:YES]'):
+    assert guard in life
+for action in ('sendActionsForControlEvents:', '[self send:', '[self finish:', 'dispatch_after('):
+    assert action not in life
+assert 'animated:!resuming' in tiles and 'weak.presentation301==presentation' in tiles
+assert 'publishInvalidate301(&_life301)' in tiles and 'publish301 parked=' in tiles
+print('PASS publish301 suspension guards, revalidation and no replay')

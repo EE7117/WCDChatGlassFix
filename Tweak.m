@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.300: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.301: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.300. Read preferences once on the main thread.
+// WCDGlass117 0.5.301. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -3587,7 +3587,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.300";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.301";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3595,7 +3595,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.300 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.301 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -12262,7 +12262,8 @@ static void callObserve652(UIWindow *sheet){
     });
 }
 static void callRelease652(UIWindow *sheet){
-    publishRelease299(sheet);
+    WCDPublishSheet299 *publish=objc_getAssociatedObject(sheet,&PublishSheet299);
+    if(![publish defer301])publishRelease299(sheet);
     if(objc_getAssociatedObject(sheet,&MenuProbeKey658))
         objc_setAssociatedObject(sheet,&MenuProbeKey658,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     WCGCallMenu652 *menu=objc_getAssociatedObject(sheet,&CallMenuKey652);
@@ -12325,6 +12326,8 @@ static void clearSheetPrepareSnapshot557(UIWindowScene *scene){
     objc_setAssociatedObject(scene,&LinkTapKey217,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(scene,&CallTapKey652,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     for(UIWindow *window in scene.windows){
+        WCDPublishSheet299 *publish=objc_getAssociatedObject(window,&PublishSheet299);
+        if([publish park301])continue;
         WCGCallMenu652 *menu=objc_getAssociatedObject(window,&CallMenuKey652);
         // A user dismissal already in flight owns the mask until the native
         // Cancel completes. Hidden windows still go through callRelease652.
@@ -18125,6 +18128,7 @@ static const CACornerMask WCDAllCorners216=kCALayerMinXMinYCorner|kCALayerMinXMa
     kCALayerMaxXMinYCorner|kCALayerMaxXMaxYCorner;
 @interface WCGMessageClip610 : NSObject
 @property(nonatomic,strong) NSNumber *recordCorners216;
+@property(nonatomic) BOOL serviceTop301;
 @property(nonatomic,weak) UIView *view;
 @property(nonatomic,weak) WCGSettingsCards530 *albumState644;
 @property(nonatomic) CGFloat radius,nativeRadius;
@@ -18198,7 +18202,8 @@ static const CACornerMask WCDAllCorners216=kCALayerMinXMinYCorner|kCALayerMinXMa
     if(self.edgeMask&&layer.mask==self.edgeMask)layer.mask=nil;
     if(self.mediaMask&&layer.mask==self.mediaMask)layer.mask=nil;
     if(self.apertureOnly631)return;
-    if(self.recordCorners216&&layer.maskedCorners==WCDAllCorners216)
+    CACornerMask applied=self.serviceTop301?(kCALayerMinXMinYCorner|kCALayerMaxXMinYCorner):WCDAllCorners216;
+    if(self.recordCorners216&&layer.maskedCorners==applied)
         layer.maskedCorners=(CACornerMask)self.recordCorners216.unsignedIntegerValue;
     if(self.transferMask&&layer.mask==self.transferMask)layer.mask=nil;
     if(layer.cornerRadius==self.radius&&[layer.cornerCurve isEqualToString:kCACornerCurveContinuous]){
@@ -18601,6 +18606,7 @@ static char VoiceBodyBounds636;
 @end
 
 @interface WCGMessageCandidate608 : NSObject
+@property(nonatomic) BOOL service301;
 @property(nonatomic,copy) NSArray<UIView *> *music216;
 @property(nonatomic,strong) UIView *plate;
 @property(nonatomic,strong) UIView *anchor;
@@ -18637,6 +18643,8 @@ static WCGMessagePlateKind608 messageKindForName661(NSString *name){
     if([name isEqualToString:@"EmoticonMessageCellView"]||
        [name isEqualToString:@"AppEmoticonMessageCellView"])return WCGMessageSticker609;
     if([name isEqualToString:@"AppRecordMessageCellView"])return WCGMessageRecord610;
+    if([name isEqualToString:@"ReaderMessageCellView"]||[name isEqualToString:@"ImageReaderMessageCellView"])
+        return WCGMessageArticle610;
     if([name isEqualToString:@"BizAppImageContentMessageCellView"]||
        [name isEqualToString:@"BizAppTextContentMessageCellView"]||
        [name isEqualToString:@"AppMessageCellView"]||[name isEqualToString:@"AppUrlMessageCellView"]||
@@ -19476,8 +19484,13 @@ static WCGMessageCandidate608 *messageTranslation669(UIView *root,WCGMessageCand
     return other;
 }
 
+#import "WCDServiceCard301.inc"
 static NSArray<WCGMessageCandidate608 *> *messageSelect608(UIView *root,WCGMessagePlateKind608 kind,
     NSArray<WCGMessageSurface608 *> *current){
+    if(kind==WCGMessageArticle610&&serviceReader301(root)){
+        WCGMessageCandidate608 *card=serviceCard301(root,current);
+        return card?@[card]:@[];
+    }
     if(kind==WCGMessageTranscript608){
         WCGMessageCandidate608 *voice=messageVoice610(root);
         if(!On176(G_bubble_transcript))return voice?@[voice]:@[];
@@ -19701,7 +19714,8 @@ static void WCD184ReleaseSurface(WCGMessageSurface608 *item){
 }
 static void messagePlaceSurface608(WCGMessageSurface608 *surface,WCGMessageCandidate608 *candidate,UIView *root){
     UIView *anchor=candidate.anchor;
-    CGRect frame=surface.kind==WCGMessageTranscript608&&candidate.plate==anchor?
+    BOOL local=candidate.service301||(surface.kind==WCGMessageTranscript608&&candidate.plate==anchor);
+    CGRect frame=local?
         anchor.bounds:[root convertRect:candidate.rect toView:anchor];
     UIViewAutoresizing resizing=contactCardSameFrame566(frame,anchor.bounds)?
         UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight:UIViewAutoresizingNone;
@@ -19735,12 +19749,20 @@ static void messageCardClips610(WCGMessageSurface608 *surface,WCGMessageCandidat
         for(WCGMessageClip610 *item in previous)if(item.view==view){clip=item;break;}
         if(clip)[previous removeObjectIdenticalTo:clip];
         else{
-            clip=messageClip610(view,(contact||view==candidate.anchor)?surface.radius:12,contact);
+            clip=messageClip610(view,(contact||view==candidate.anchor||candidate.service301)?surface.radius:12,contact);
+            if(candidate.service301){
+                clip.serviceTop301=YES;
+                clip.recordCorners216=@(view.layer.maskedCorners);
+            }
             if(surface.kind==WCGMessageLocation608&&view!=candidate.anchor)clip.edgeInset=3;
             if(surface.kind==WCGMessageTransfer609&&view==candidate.anchor){
                 clip.transferEdge=YES;
                 clip.transferIncoming=surface.transferIncoming;
             }
+        }
+        if(clip.serviceTop301){
+            CACornerMask top=kCALayerMinXMinYCorner|kCALayerMaxXMinYCorner;
+            if(view.layer.maskedCorners!=top)view.layer.maskedCorners=top;
         }
         [clip apply];
         [next addObject:clip];
@@ -21113,6 +21135,7 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
     if(!isChat(page)||settingsSpec592(page))return;
     UITableView *table=(UITableView *)remarkChild538(page.viewIfLoaded,@"MMTableView");
     if(![table isKindOfClass:UITableView.class])return;
+    NSUInteger serviceRows301=0,serviceCards301=0,serviceAligned301=0;
     NSUInteger counts[WCGMessageContact299+1]={0},rows[WCGMessageContact299+1]={0};
     NSUInteger incomingCounts[WCGMessageContact299+1]={0},incomingRuns=0;
     NSUInteger voiceReady=0,voiceMissingPlate=0,voiceEligible=0;
@@ -21130,6 +21153,7 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
         for(UIView *row in cell.contentView.subviews){
             NSUInteger kind=messageRowKind608(row);
             if(kind&&!row.hidden)rows[kind]++;
+            if(!row.hidden&&kind==WCGMessageArticle610&&serviceReader301(row))serviceRows301++;
             if(kind==WCGMessageSticker609&&!row.hidden&&row.class==NSClassFromString(@"AppEmoticonMessageCellView")){
                 appStickers++;
                 WCGMessageMedia609 *media=objc_getAssociatedObject(cell,&MessageMediaKey609);
@@ -21153,6 +21177,11 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
                 continue;
             }
             counts[surface.kind]++;
+            if(surface.kind==WCGMessageArticle610&&surface.clips.firstObject.serviceTop301){
+                serviceCards301++;
+                if(surface.glass.superview==surface.anchor&&contactCardSameFrame566(surface.glass.frame,surface.anchor.bounds))
+                    serviceAligned301++;
+            }
             if(surface.kind==WCGMessageQuote608){
                 if(!surface.tint)quoteUntinted680++;
                 for(WCGMessageSurface608 *body in surfaces){
@@ -21194,6 +21223,8 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
     [out appendFormat:@"music217 protected=%lu repaints=%lu textChecks=%lu\n",
         (unsigned long)musicBindings217,(unsigned long)musicFills217,(unsigned long)musicChecks217];
     [out appendFormat:@"share216 adjustedLabels=%lu imageArticles=%lu\n",(unsigned long)musicInk216,(unsigned long)articleMounts216];
+    [out appendFormat:@"service301 rows=%lu cards=%lu aligned=%lu\n",
+        (unsigned long)serviceRows301,(unsigned long)serviceCards301,(unsigned long)serviceAligned301];
     [out appendFormat:@"contact299 cards=%lu rows=%lu pressed=%lu\n",(unsigned long)counts[WCGMessageContact299],
         (unsigned long)rows[WCGMessageContact299],(unsigned long)contactPresses299];
     [out appendFormat:@"bubble184 audio=%lu/%lu guarded=%lu images=%lu fills=%lu shadows=%lu\n",
@@ -22939,6 +22970,7 @@ static void messageGlassInstall608(void){
         NSClassFromString(@"AppEmoticonMessageCellView"),NSClassFromString(@"AppRecordMessageCellView"),
         NSClassFromString(@"AppMessageCellView"),NSClassFromString(@"AppUrlMessageCellView"),
         NSClassFromString(@"BizAppTextContentMessageCellView"),NSClassFromString(@"BizAppImageContentMessageCellView"),
+        NSClassFromString(@"ReaderMessageCellView"),NSClassFromString(@"ImageReaderMessageCellView"),
         NSClassFromString(@"VoIPBubbleMessageCellView")};
     for(NSUInteger i=0;i<sizeof(rowClasses)/sizeof(*rowClasses);i++)
         messageObserveLayout612(rowClasses[i],cellClass,@selector(layoutSubviews),NO);
@@ -35594,6 +35626,7 @@ __attribute__((constructor)) static void start(void) {
             WCD182RecoverFont(NO);
             launched564=YES;
             linkScene218(nil,NO);
+            publishScene301(nil,NO);
             feedRefresh205(NO);forwardRefresh212();linkRefresh217();
             if(fontEnabled180())WCD183RefreshReaders();
             registerControls176();
@@ -35630,6 +35663,7 @@ __attribute__((constructor)) static void start(void) {
         [NSNotificationCenter.defaultCenter addObserverForName:UISceneDidActivateNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
             if([n.object isKindOfClass:UIWindowScene.class]){
                 linkScene218(n.object,NO);
+                publishScene301(n.object,NO);
                 diagBootstrap();
                 UIViewController *page=diagCurrent(((UIWindowScene *)n.object).keyWindow);
                 if(settingsSecurityCenter595(page))settingsGlassSync592(page,nil);
@@ -35694,6 +35728,7 @@ __attribute__((constructor)) static void start(void) {
             if([n.object isKindOfClass:UIWindowScene.class]){
                 UIWindowScene *scene=n.object;
                 linkScene218(scene,YES);
+                publishScene301(scene,YES);
                 wcgRestoreSwitcherPlates551(scene);
                 for(UIWindow *window in scene.windows)clearSheetEnd555(window,objc_getAssociatedObject(window,&ClearSheetSessionKey554));
             }
@@ -36193,7 +36228,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.300";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.301";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

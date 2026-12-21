@@ -1,5 +1,6 @@
 #import "WCDGeometry299.h"
 #import "WCDPublishRules300.h"
+#import "WCDPublishLifecycle301.h"
 // Two independent renderers below the original WCListPhotoCellView controls.
 // Only the enclosing page owns these records. No actions are added to WeChat.
 static NSUInteger publishPairs299,publishTaps299,publishPrivate299,publishSheets299,publishSends299,publishRestores299;
@@ -307,7 +308,22 @@ static WCDPublishScan300 *publishScan300(UIView *panel,WCDPublishHint299 *hint){
     scan.titles=@[(rows[0].words&WCDDetail300)?@"拍摄（照片或视频）":@"拍摄",@"从手机相册选择",@"取消"];
     return scan;
 }
-@interface WCDPublishSheet299 : NSObject<UIAdaptivePresentationControllerDelegate>
+static NSUInteger publishParks301,publishKept301,publishReopen301,publishRebind301,publishStale301;
+static NSHashTable<UIWindow *> *publishWindows301;
+static BOOL publishShade301(UIView *panel,UIWindow *sheet,UIView **shade){
+    for(UIView *v in panel.superview.subviews){
+        if(v==panel||v.hidden||v.class!=UIView.class||v.subviews.count)continue;
+        if(v.bounds.size.width<sheet.bounds.size.width*.92||v.bounds.size.height<sheet.bounds.size.height*.9)continue;
+        if(*shade)return NO;
+        *shade=v;
+    }
+    return YES;
+}
+@interface WCDPublishSheet299 : NSObject<UIAdaptivePresentationControllerDelegate> {
+    WCDPublishLife301 _life301;
+}
+@property(nonatomic,weak) UIWindowScene *scene301;
+@property(nonatomic) NSUInteger presentation301;
 @property(nonatomic,weak) UIWindow *window;
 @property(nonatomic,weak) UIViewController *host;
 @property(nonatomic,weak) UIView *panel,*shade;
@@ -323,7 +339,10 @@ static WCDPublishScan300 *publishScan300(UIView *panel,WCDPublishHint299 *hint){
 @property(nonatomic,strong) NSMutableArray<WCDNativeSurface246 *> *faces;
 @property(nonatomic) BOOL sent,retired,a11y,interactive,selected,presented;
 - (void)restore;
-- (void)present;
+- (void)present301:(BOOL)resuming;
+- (void)schedule301:(BOOL)retry;
+- (BOOL)park301;
+- (BOOL)defer301;
 @end
 @implementation WCDPublishSheet299
 // Some versions own the tap with an internal gesture or attach targets
@@ -405,6 +424,8 @@ static WCDPublishScan300 *publishScan300(UIView *panel,WCDPublishHint299 *hint){
 - (void)restore {
     if(_retired)return;
     _retired=YES;
+    publishInvalidate301(&_life301);
+    if(_window&&objc_getAssociatedObject(_window,&PublishSheet299)==self)[publishWindows301 removeObject:_window];
     if(!_inPlace){
         _panel.accessibilityElementsHidden=_a11y;
         _panel.userInteractionEnabled=_interactive;
@@ -435,8 +456,150 @@ static WCDPublishScan300 *publishScan300(UIView *panel,WCDPublishHint299 *hint){
     for(NSUInteger i=0;i<3;i++)if(now.buttons[i]!=[_buttons objectForKey:@(i)])return NO;
     return YES;
 }
+- (BOOL)owned301 {
+    return !_retired&&_window&&objc_getAssociatedObject(_window,&PublishSheet299)==self;
+}
+- (BOOL)active301 {
+    return _scene301&&_scene301.activationState==UISceneActivationStateForegroundActive&&
+        UIApplication.sharedApplication.applicationState==UIApplicationStateActive;
+}
+- (BOOL)park301 {
+    BOOL first=!_life301.parked;
+    if(!publishPark301(&_life301,[self owned301],_selected,_sent))return NO;
+    if(first){publishParks301++;publishStage300=@"parked";}
+    return YES;
+}
+- (BOOL)defer301 {
+    return _life301.parked||(![self active301]&&[self park301]);
+}
+// The native window can replace its scroll view on activation. Adopt only
+// the exact three commands and privacy heading in the same original host.
+// Nothing on this path invokes a control or replays a pending selection.
+- (BOOL)source301:(BOOL)attached {
+    UIWindow *w=_window;
+    if(!w||w.hidden||w.windowScene!=_scene301||_hint.base.windowScene!=_scene301||
+       !_host||_host!=w.rootViewController||_host.isBeingDismissed||
+       (_host.presentedViewController&&_host.presentedViewController!=_alert)||
+       !publishLive299(_hint))return NO;
+    UIView *panel=_panel;
+    // A retained presentation can precede the first layout of the underlying
+    // rows. Do not tear it down because their frames or labels are transient.
+    // The action path always checks all three signatures again before dispatch.
+    if(attached&&panel.window==w&&(!_shade||_shade.window==w)){
+        BOOL intact=YES;
+        for(NSUInteger i=0;i<3;i++){
+            UIButton *button=[_buttons objectForKey:@(i)];
+            if(button.window!=w||!isWithin(button,panel)){intact=NO;break;}
+        }
+        if(intact){
+            panel.accessibilityElementsHidden=YES;
+            panel.userInteractionEnabled=NO;
+            [self conceal];
+            return YES;
+        }
+    }
+    if(panel.window!=w){
+        if(_inPlace)return NO;
+        NSUInteger budget=80;
+        panel=callPanel652(_host.viewIfLoaded,0,&budget);
+    }
+    if(!panel||panel.window!=w)return NO;
+    WCDPublishScan300 *now=publishScan300(panel,_hint);
+    if(!now.route||now.header!=_header||![now.titles isEqualToArray:_titles]||
+       (!_inPlace&&now.route!=WCDSystem300))return NO;
+    BOOL changed=panel!=_panel;
+    for(NSUInteger i=0;i<3;i++)if(now.buttons[i]!=[_buttons objectForKey:@(i)])changed=YES;
+    if(_inPlace)return !changed;
+    UIView *shade=nil;
+    if(!publishShade301(panel,w,&shade))return NO;
+    if(panel!=_panel||shade!=_shade){
+        [self unmask300];
+        if(panel!=_panel){
+            _panel.accessibilityElementsHidden=_a11y;
+            _panel.userInteractionEnabled=_interactive;
+            _panel=panel;_a11y=panel.accessibilityElementsHidden;_interactive=panel.userInteractionEnabled;
+        }
+        _shade=shade;changed=YES;
+    }
+    if(changed){
+        for(NSUInteger i=0;i<3;i++)[_buttons setObject:now.buttons[i] forKey:@(i)];
+        publishRebind301++;
+    }
+    _panel.accessibilityElementsHidden=YES;
+    _panel.userInteractionEnabled=NO;
+    [self conceal];
+    return YES;
+}
+- (BOOL)attached301 {
+    UIAlertController *alert=_alert;
+    UIWindow *visible=alert.viewIfLoaded.window;
+    return alert&&_host&&_scene301&&linkAttached219(_window.windowScene==_scene301,_host==_window.rootViewController,
+        _host.presentedViewController==alert||alert.presentingViewController==_host,
+        visible.windowScene==_scene301||(alert.presentingViewController==_host&&_host.presentedViewController==alert),
+        _host.presentedViewController&&_host.presentedViewController!=alert,
+        visible&&visible.windowScene!=_scene301,alert.isBeingDismissed||_host.isBeingDismissed);
+}
+- (void)resume301:(BOOL)retry {
+    if(![self owned301]||!_life301.parked||![self active301])return;
+    UIAlertController *alert=_alert;
+    BOOL attached=[self attached301];
+    BOOL detached=!_host.presentedViewController&&!alert.presentingViewController&&!alert.viewIfLoaded.window&&
+        !alert.isBeingPresented&&!alert.isBeingDismissed;
+    BOOL source=[self source301:attached];
+    BOOL canReopen=source&&detached&&!_inPlace;
+    int choice=publishDecision301([self owned301],_selected,_sent,[self active301],source,
+        canReopen,_inPlace,attached,detached,retry);
+    if(choice==LinkLeave218)return;
+    if(choice==LinkWait218){
+        if(retry&&[self active301])[self schedule301:NO];
+        return;
+    }
+    if(choice==LinkRelease218){
+        publishStale301++;publishStage300=@"resume-changed";[self restore];return;
+    }
+    publishInvalidate301(&_life301);
+    if(choice==LinkKeep218){
+        publishKept301++;publishStage300=@"retained";
+        if(_inPlace)[self useLive300];
+        return;
+    }
+    // UIKit fully detached our alert. The original window, page, private
+    // header and actions all still match. Recreate once without entrance motion.
+    _presented=NO;_alert=nil;
+    publishReopen301++;[self present301:YES];
+}
+- (void)schedule301:(BOOL)retry {
+    if(!publishQueue301(&_life301,[self owned301]))return;
+    unsigned epoch=_life301.epoch;
+    __weak typeof(self) weak=self;
+    void (^wake)(void)=^{
+        WCDPublishSheet299 *menu=weak;
+        if(!menu||!publishWake301(&menu->_life301,epoch,[menu active301]))return;
+        menu.updating=YES;
+        @try{[menu resume301:retry];}@catch(__unused NSException *e){[menu restore];}
+        @finally{menu.updating=NO;}
+    };
+    if(retry){dispatch_async(dispatch_get_main_queue(),wake);return;}
+    // One settled layout for a temporary UIKit detachment. No timers or polling.
+    id<UIViewControllerTransitionCoordinator> transition=_alert.transitionCoordinator?:_host.transitionCoordinator;
+    if(transition&&[transition animateAlongsideTransition:nil completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> ctx){
+        wake();
+    }])return;
+    [CATransaction begin];[CATransaction setCompletionBlock:wake];
+    [_host.viewIfLoaded setNeedsLayout];[CATransaction commit];
+}
+- (void)checkDismiss301 {
+    // A layout queued just before deactivation cannot retire the resumed alert.
+    unsigned epoch=_life301.epoch;
+    __weak typeof(self) weak=self;
+    dispatch_async(dispatch_get_main_queue(),^{
+        WCDPublishSheet299 *menu=weak;
+        if(!menu||menu->_life301.epoch!=epoch||![menu owned301]||[menu defer301])return;
+        if(!menu.sent&&!menu.selected&&menu.presented&&!menu.alert.presentingViewController&&![menu attached301])[menu restore];
+    });
+}
 - (void)send:(NSInteger)index {
-    if(_retired||_sent||_inPlace)return;
+    if(_retired||_sent||_inPlace||![self active301]||[self defer301])return;
     _sent=YES;
     UIButton *b=[_buttons objectForKey:@(index)];
     UIControlEvents event=callEvent652(b);
@@ -450,7 +613,7 @@ static WCDPublishScan300 *publishScan300(UIView *panel,WCDPublishHint299 *hint){
     [b sendActionsForControlEvents:event];
 }
 - (void)finish:(NSInteger)index {
-    if(_retired||_sent||_selected)return;
+    if(_retired||_sent||_selected||[self defer301])return;
     _selected=YES;
     __weak typeof(self) weak=self;
     // A cancelled coordinator or a host removed during dismissal must not
@@ -466,19 +629,21 @@ static WCDPublishScan300 *publishScan300(UIView *panel,WCDPublishHint299 *hint){
     else dispatch_async(dispatch_get_main_queue(),^{[weak send:index];});
 }
 - (void)presentationControllerDidDismiss:(UIPresentationController *)controller {
-    if(!_selected&&controller.presentedViewController==_alert)[self send:_cancelIndex];
+    if(!_selected&&_alert&&controller.presentedViewController==_alert&&![self defer301])[self send:_cancelIndex];
 }
-- (void)present {
+- (void)present301:(BOOL)resuming {
+    if(_retired||_sent||_selected||_presented||_inPlace||[self defer301])return;
     if(![self matches300]||
        !_host||_host.presentedViewController||_host.isBeingDismissed){[self restore];return;}
     UIAlertController *alert=[UIAlertController alertControllerWithTitle:_hint.secret?@"发表私密朋友圈":nil
         message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     _alert=alert;
+    NSUInteger presentation=++_presentation301;
     __weak typeof(self) weak=self;
     for(NSInteger index=0;index<(NSInteger)_titles.count;index++){
         UIAlertActionStyle style=index==_cancelIndex?UIAlertActionStyleCancel:UIAlertActionStyleDefault;
         [alert addAction:[UIAlertAction actionWithTitle:_titles[index] style:style handler:^(__unused UIAlertAction *action){
-            [weak finish:index];
+            if(weak.presentation301==presentation)[weak finish:index];
         }]];
     }
     UIPopoverPresentationController *pop=alert.popoverPresentationController;
@@ -491,12 +656,20 @@ static WCDPublishScan300 *publishScan300(UIView *panel,WCDPublishHint299 *hint){
         pop.sourceRect=[_host.view convertRect:[_window convertRect:r fromWindow:_hint.base] fromView:_window];
     }
     alert.presentationController.delegate=self;
-    [_host presentViewController:alert animated:YES completion:nil];
+    [_host presentViewController:alert animated:!resuming completion:nil];
     alert.presentationController.delegate=self;
     if(!alert.presentingViewController){[self useLive300];return;}
     _presented=YES;publishSheets299++;publishStage300=@"system";
 }
 @end
+static void publishScene301(UIWindowScene *scene,BOOL disconnect){
+    for(UIWindow *window in publishWindows301.allObjects){
+        WCDPublishSheet299 *menu=objc_getAssociatedObject(window,&PublishSheet299);
+        if(!menu||(scene&&menu.scene301!=scene))continue;
+        if(disconnect)[menu restore];
+        else [menu schedule301:YES];
+    }
+}
 static void publishRelease299(UIWindow *window){
     objc_setAssociatedObject(window,&PublishWindow300,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     WCDPublishSheet299 *menu=objc_getAssociatedObject(window,&PublishSheet299);
@@ -508,13 +681,13 @@ static BOOL publishObserve299(UIWindow *sheet){
         if(active.retired||active.updating)return YES;
         active.updating=YES;
         @try{
-            if(sheet.hidden||!active.panel||active.panel.window!=sheet)[active restore];
+            if([active defer301]){
+                if(!active.inPlace&&active.panel.window==sheet)[active conceal];
+            }else if(sheet.hidden||!active.panel||active.panel.window!=sheet)[active restore];
             else if(active.inPlace)[active useLive300];
             else if(active.presented&&!active.selected&&!active.sent&&!active.alert.presentingViewController){
                 // The dismissal callback and the last layout can arrive in either order.
-                dispatch_async(dispatch_get_main_queue(),^{
-                    if(!active.sent&&!active.selected&&!active.alert.presentingViewController)[active restore];
-                });
+                [active checkDismiss301];
             }else [active conceal];
         }@finally{active.updating=NO;}
         return YES;
@@ -542,17 +715,17 @@ static BOOL publishObserve299(UIWindow *sheet){
     menu.cancelIndex=2;menu.header=scan.header;
     if(scan.header==WCDPrivate300)hint.secret=YES;
     if(hint.secret)publishPrivateSheets300++;
-    for(UIView *v in panel.superview.subviews){
-        if(v==panel||v.hidden||v.class!=UIView.class||v.subviews.count)continue;
-        if(v.bounds.size.width<sheet.bounds.size.width*.92||v.bounds.size.height<sheet.bounds.size.height*.9)continue;
-        if(menu.shade){scan.route=WCDInPlace300;break;}
-        menu.shade=v;
-    }
+    UIView *shade=nil;
+    if(!publishShade301(panel,sheet,&shade))scan.route=WCDInPlace300;
+    menu.shade=shade;
     menu.titles=scan.titles;menu.panel=panel;menu.hint=hint;menu.host=host;menu.window=sheet;
     menu.masks=[NSMapTable weakToStrongObjectsMapTable];
     menu.a11y=panel.accessibilityElementsHidden;menu.interactive=panel.userInteractionEnabled;
     objc_setAssociatedObject(sheet,&PublishWindow300,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(sheet,&MenuProbeKey658,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    menu.scene301=sheet.windowScene;
+    if(!publishWindows301)publishWindows301=[NSHashTable weakObjectsHashTable];
+    [publishWindows301 addObject:sheet];
     objc_setAssociatedObject(sheet,&PublishSheet299,menu,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     menu.updating=YES;
     @try{
@@ -561,7 +734,7 @@ static BOOL publishObserve299(UIWindow *sheet){
         [menu conceal];publishStage300=@"ready";
     }@finally{menu.updating=NO;}
     dispatch_async(dispatch_get_main_queue(),^{
-        @try{[menu present];}@catch(__unused NSException *e){publishStage300=@"error";[menu restore];}
+        @try{[menu present301:NO];}@catch(__unused NSException *e){publishStage300=@"error";[menu restore];}
     });
     return YES;
 }
@@ -572,4 +745,7 @@ static void publishReport299(NSMutableString *out){
     [out appendFormat:@"publish300 windows=%lu private=%lu retries=%lu live=%lu phase=%@ rows=%u words=%u events=%u\n",
         (unsigned long)publishWindows300,(unsigned long)publishPrivateSheets300,(unsigned long)publishRetries300,
         (unsigned long)publishInPlace300,publishStage300?:@"idle",publishCount300,publishWords300,publishEvents300];
+    [out appendFormat:@"publish301 parked=%lu kept=%lu reopened=%lu rebound=%lu stale=%lu\n",
+        (unsigned long)publishParks301,(unsigned long)publishKept301,(unsigned long)publishReopen301,
+        (unsigned long)publishRebind301,(unsigned long)publishStale301];
 }
