@@ -8,9 +8,9 @@ main=(base/'Tweak.m').read_text()
 ui=(base/'tests/TitleSimulator/TitleUI.m').read_text()
 fixture=(base/'tests/TitleSimulator/MultiHost.inc').read_text()
 assert 'initWithFrame:CGRectZero' not in source
-assert 'convertRect:' not in source.split('- (CGRect)sourceRect {',1)[1].split('\n}',1)[0]
+assert 'convertRect:glass.bounds toView:base' in source and 'fromWindow:' not in source
 assert 'self.base.safeAreaInsets' in source and 'CGRectGetMidX(safe)' in source
-assert 'CGRectGetMidY(safe)-h*.5' in source and 'CGRectGetMidX(safe)-w*.5' in source
+assert 'bottom-h,w,h' in source and 'CGRectGetMidX(safe)-w*.5' in source
 assert 'view.layer.mask==saved[1]' in source and 'view.layer.mask=saved[0]' in source
 assert '[root addSubview:self.shield]' in source and '[self.sheet addSubview:self.shield]' not in source
 assert 'root.layer.mask=' not in source and 'panel.layer.mask=self.prior311' in fixture

@@ -103,10 +103,18 @@ static const UIControlEvents multiDownEvents307=UIControlEventTouchDown|UIContro
 static const UIControlEvents multiEndEvents307=UIControlEventTouchUpInside|UIControlEventTouchUpOutside|
     UIControlEventTouchDragExit|UIControlEventTouchCancel;
 
+static void multiForwardDown312(WCDMultiState307 *state,UIButton *button);
+static void multiForwardAbort312(WCDMultiState307 *state,UIButton *button);
 static void multiForwardTap310(WCDMultiState307 *state,UIButton *button);
 static void multiForwardDetach310(WCDMultiState307 *state);
 
 @implementation WCDMultiState307
+- (void)forwardDown312:(UIButton *)button {
+    @try{multiForwardDown312(self,button);}@catch(__unused NSException *e){multiErrors307++;}
+}
+- (void)forwardAbort312:(UIButton *)button {
+    @try{multiForwardAbort312(self,button);}@catch(__unused NSException *e){multiErrors307++;}
+}
 - (void)forward310:(UIButton *)button {
     @try{multiForwardTap310(self,button);}@catch(__unused NSException *e){multiErrors307++;}
 }
@@ -126,6 +134,8 @@ static void multiForwardDetach310(WCDMultiState307 *state);
     for(WCDMultiItem307 *item in self.items){
         UIButton *b=item.button;
         if(!b)continue;
+        [b removeTarget:self action:@selector(forwardDown312:) forControlEvents:UIControlEventTouchDown];
+        [b removeTarget:self action:@selector(forwardAbort312:) forControlEvents:UIControlEventTouchCancel|UIControlEventTouchUpOutside];
         [b removeTarget:self action:@selector(forward310:) forControlEvents:UIControlEventTouchUpInside];
         [b removeTarget:self action:@selector(down307:) forControlEvents:multiDownEvents307];
         [b removeTarget:self action:@selector(end307:) forControlEvents:multiEndEvents307];
@@ -338,6 +348,8 @@ static void multiSync307(UIView *bar){
             if(forward){forward=nil;break;}
             forward=item.button;
         }
+        [forward addTarget:state action:@selector(forwardDown312:) forControlEvents:UIControlEventTouchDown];
+        [forward addTarget:state action:@selector(forwardAbort312:) forControlEvents:UIControlEventTouchCancel|UIControlEventTouchUpOutside];
         [forward addTarget:state action:@selector(forward310:) forControlEvents:UIControlEventTouchUpInside];
         if(five){
             multiFive309++;

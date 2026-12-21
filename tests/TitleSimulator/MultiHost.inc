@@ -35,7 +35,8 @@ static BOOL multiForwardObserve310(UIWindow *window);
 @property(nonatomic,strong) WCActionSheet *sheet310;
 @property(nonatomic) unsigned singles,merges,cancels;
 @property(nonatomic) BOOL recovered,covered311;
-@property(nonatomic) NSUInteger masks311;
+@property(nonatomic) NSUInteger masks311,instant312;
+@property(nonatomic) BOOL masked312;
 @property(nonatomic,strong) CALayer *prior311;
 @property(nonatomic) unsigned initialConfigs;
 @property(nonatomic,strong) NSArray<UIImage *> *initialIcons;
@@ -86,10 +87,11 @@ static BOOL multiForwardObserve310(UIWindow *window);
     WCActionSheet *w=self.sheet310;
     UIView *panel=w.rootViewController.view.subviews[1];
     UIView *shade=w.rootViewController.view.subviews.firstObject;
-    if(self.forwarded<=7&&panel.layer.mask!=self.prior311&&panel.layer.mask&&
+    if(b.tag==3&&![UIView areAnimationsEnabled])self.instant312++;
+    if(self.forwarded<=9&&panel.alpha==0&&shade.alpha==0&&panel.layer.mask!=self.prior311&&panel.layer.mask&&
        shade.layer.mask&&panel.accessibilityElementsHidden)self.masks311++;
     w.hidden=YES;
-    self.recovered=panel.layer.mask==self.prior311&&
+    self.recovered=panel.alpha==1&&shade.alpha==1&&panel.layer.mask==self.prior311&&
         !w.rootViewController.view.accessibilityElementsHidden&&!shade.layer.mask&&!panel.accessibilityElementsHidden&&
         w.rootViewController.view.subviews.count==2;
     [self.window makeKeyWindow];
@@ -113,7 +115,7 @@ static BOOL multiForwardObserve310(UIWindow *window);
     [root addSubview:panel];
     // Switch the row order on alternate presentations. Use both sibling
     // UILabels and attributed titles. Last presentation is not a forward.
-    BOOL unrelated=self.forwarded==8;
+    BOOL unrelated=self.forwarded==10;
     self.prior311=[CALayer layer];
     self.prior311.frame=panel.bounds;
     self.prior311.backgroundColor=UIColor.whiteColor.CGColor;
@@ -137,6 +139,32 @@ static BOOL multiForwardObserve310(UIWindow *window);
     }
     [w makeKeyAndVisible];
     unsigned pass=self.forwarded;
+    if(pass==7||pass==9){
+        // Drop the sheet across multiple run loops, both before and AFTER
+        // opening the menu. There is no app deactivation in these two cases.
+        void (^hideAndShow)(void)=^{
+            if(self.sheet310!=w)return;
+            w.hidden=YES;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,115*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+                if(self.sheet310!=w)return;
+                self.covered311=panel.alpha==0&&shade.alpha==0&&panel.layer.mask!=self.prior311;
+                [w makeKeyAndVisible];
+            });
+        };
+        if(pass==7)hideAndShow();
+        else dispatch_after(dispatch_time(DISPATCH_TIME_NOW,1450*NSEC_PER_MSEC),dispatch_get_main_queue(),hideAndShow);
+    }
+    if(pass==8){
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,160*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+            if(self.sheet310!=w)return;
+            // Reinstall our round-corner mask outside layout. No frame may
+            // display the panel in the gap before the next window layout.
+            panel.layer.mask=self.prior311;
+            shade.layer.mask=nil;
+            self.masked312=panel.alpha==0&&shade.alpha==0;
+            [w setNeedsLayout];
+        });
+    }
     if(pass==3||pass==5||pass==6){
         // Replace Cancel, invalidate other command geometry, or repeat a
         // release while the old menu owns the sheet. These tests don't
@@ -219,6 +247,9 @@ static BOOL multiForwardObserve310(UIWindow *window);
     [line appendFormat:@"masks=%lu covered=%d safeX=%.1f safeY=%.1f ",(unsigned long)v.masks311,v.covered311,
         CGRectGetMidX(safe),CGRectGetMidY(safe)];
     WCDMultiState307 *state=objc_getAssociatedObject(v,&multiStateKey307);
+    CGRect backing=[state.backing convertRect:state.backing.bounds toView:v.window];
+    [line appendFormat:@"top312=%.1f instant312=%lu masked312=%d ",CGRectGetMinY(backing),
+        (unsigned long)v.instant312,v.masked312];
     unsigned configs=0,originals=0,labels=0;
     for(unsigned i=0;i<v.keys.count;i++){
         UIButton *b=v.keys[i];

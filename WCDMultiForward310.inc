@@ -1,4 +1,4 @@
-// WCDGlass117 0.5.311. Only a verified multi-selection Forward release can
+// WCDGlass117 0.5.312. Only a verified multi-selection Forward release can
 // supply the source. Keep both the original sheet and its targets in WeChat.
 static char MultiForwardKey310;
 static NSUInteger mfTaps310,mfWindows310,mfMatched310,mfOpened310,mfSingle310,mfMerged310,
@@ -7,6 +7,10 @@ static NSString *mfStage310;
 static NSUInteger mfCenters311,mfParked311,mfWoke311,mfWaits311,mfRebound311,mfLate311,
     mfLost311,mfExpired311,mfClose311,mfRefused311;
 static CGPoint mfPoint311;
+static NSUInteger mfDown312,mfUp312,mfAbort312,mfEarly312,mfRepeat312,mfTransient312,
+    mfRecovered312,mfRemask312,mfFast312,mfNoSheet312;
+static CGFloat mfBarY312;
+static NSInteger mfLatency312;
 static void multiForwardReport310(NSMutableString *out){
     [out appendFormat:@"multiForward310 taps=%lu windows=%lu matched=%lu opened=%lu single=%lu merged=%lu cancel=%lu retired=%lu fallback=%lu stale=%lu phase=%@\n",
         (unsigned long)mfTaps310,(unsigned long)mfWindows310,(unsigned long)mfMatched310,(unsigned long)mfOpened310,
@@ -16,6 +20,10 @@ static void multiForwardReport310(NSMutableString *out){
         (unsigned long)mfCenters311,mfPoint311.x,mfPoint311.y,(unsigned long)mfParked311,(unsigned long)mfWoke311,
         (unsigned long)mfWaits311,(unsigned long)mfRebound311,(unsigned long)mfLate311,(unsigned long)mfLost311,
         (unsigned long)mfExpired311,(unsigned long)mfClose311,(unsigned long)mfRefused311];
+    [out appendFormat:@"multiForward312 down=%lu up=%lu abort=%lu early=%lu repeat=%lu transient=%lu recoveredSheet=%lu remask=%lu fastCancel=%lu missing=%lu barY=%.1f releaseMs=%ld\n",
+        (unsigned long)mfDown312,(unsigned long)mfUp312,(unsigned long)mfAbort312,(unsigned long)mfEarly312,
+        (unsigned long)mfRepeat312,(unsigned long)mfTransient312,(unsigned long)mfRecovered312,
+        (unsigned long)mfRemask312,(unsigned long)mfFast312,(unsigned long)mfNoSheet312,mfBarY312,(long)mfLatency312];
 }
 
 typedef NS_ENUM(NSUInteger, WCDForwardMode310) {
@@ -92,7 +100,8 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
 @property(nonatomic,weak) UIButton *source;
 @property(nonatomic,weak) UIView *bar,*panel,*root311,*shade;
 @property(nonatomic,weak) WCDMultiState307 *state;
-@property(nonatomic) CFTimeInterval deadline;
+@property(nonatomic) CFTimeInterval deadline,release312;
+@property(nonatomic) BOOL armed312,interrupted312,presenting312;
 @property(nonatomic,copy) NSArray<UIButton *> *buttons;
 @property(nonatomic,strong) UIControl *shield;
 @property(nonatomic,strong) WCDForwardAnchor310 *anchor;
@@ -117,6 +126,7 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     WCDForwardChoice310 *menu=self.owner;
     if([menu owned]&&!menu.opened&&!menu.sent&&!menu.parked311&&!menu.cancelOnly311){
         menu.opened=YES;
+        mfLatency312=menu.release312?lround((CACurrentMediaTime()-menu.release312)*1000):-1;
         mfOpened310++;mfStage310=@"menu";
     }
 }
@@ -166,7 +176,7 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
         if(panel&&[mfCommands310(panel,nil,YES) count]==3&&publishShade301(panel,sheet,&shade)){
             self.panel=panel;self.shade=shade;
         }
-    }else if(self.shade&&self.shade.window!=sheet){
+    }else if(self.panel.superview&&(!self.shade||self.shade.window!=sheet||self.shade.hidden)){
         UIView *shade=nil;
         if(publishShade301(self.panel,sheet,&shade))self.shade=shade;
     }
@@ -178,11 +188,18 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
             NSArray *saved=[self.masks objectForKey:v];
             NSNumber *ax=saved?saved[2]:@(v.accessibilityElementsHidden);
             if(!v.accessibilityElementsHidden)v.accessibilityElementsHidden=YES;
-            if(saved&&v.layer.mask==saved[1])continue;
-            CALayer *empty=[CALayer layer];
-            empty.frame=v.bounds;
-            [self.masks setObject:@[v.layer.mask?:NSNull.null,empty,ax] forKey:v];
-            v.layer.mask=empty;
+            // WeChat may replace a corner mask AFTER laying out its window.
+            // A second, independent hide on just these two original paints
+            // keeps them invisible until the next verified layout.
+            BOOL intact=saved&&v.layer.mask==saved[1];
+            if(intact&&v.alpha==0)continue;
+            NSNumber *alpha=saved&&v.alpha==0?saved[3]:@(v.alpha);
+            CALayer *empty=saved?saved[1]:[CALayer layer];
+            id previous=intact?saved[0]:(v.layer.mask?:NSNull.null);
+            if(saved)mfRemask312++;
+            [self.masks setObject:@[previous,empty,ax,alpha] forKey:v];
+            if(!intact){empty.frame=v.bounds;v.layer.mask=empty;}
+            if(v.alpha!=0)[UIView performWithoutAnimation:^{v.alpha=0;}];
         }
     }@finally{[CATransaction commit];}
 }
@@ -198,6 +215,7 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
         for(UIView *view in self.masks.keyEnumerator){
             NSArray *saved=[self.masks objectForKey:view];
             if(saved&&view.layer.mask==saved[1])view.layer.mask=saved[0]==NSNull.null?nil:saved[0];
+            if(saved&&view.alpha==0)view.alpha=[saved[3] doubleValue];
             if(saved&&view.accessibilityElementsHidden)view.accessibilityElementsHidden=[saved[2] boolValue];
         }
         [self.shield removeFromSuperview];
@@ -318,7 +336,13 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     else {mfMerged310++;mfStage310=@"merged";}
     if(self.opened&&!self.ending)[self.anchor.contextMenuInteraction dismissMenu];
     [self checkClose311];
-    [control sendActionsForControlEvents:event];
+    // UIKit already completed the visible animation. Do not start a second
+    // invisible bottom-sheet slide that would eat the next Forward tap.
+    void (^deliver)(void)=^{[control sendActionsForControlEvents:event];};
+    if(mode==MFCancel310){
+        mfFast312++;
+        [UIView performWithoutAnimation:deliver];
+    }else deliver();
 }
 - (void)menuEnded {
     @try{[self finish:self.choice?:MFCancel310];}
@@ -333,24 +357,35 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     if(![self live]||self.sheet.windowScene!=self.scene||!self.shield.window)return CGRectNull;
     CGRect safe=UIEdgeInsetsInsetRect(self.shield.bounds,self.base.safeAreaInsets);
     if(!goodRect(safe)||safe.size.width<150||safe.size.height<132)return CGRectNull;
-    // UIKit aligns the native two-row presentation to a source of the same
-    // extent. Six simulator placements put the 250 x 104 source exactly at
-    // the safe-area midpoint. Never create a zero-sized source or move it
-    // from the toolbar across windows after the interaction is registered.
+    // Read the real glass in its OWN window. Only carry the bottom inset
+    // into the full-size sheet. The two windows need not share an origin.
+    UIView *glass=self.state.backing;
+    UIWindow *base=self.base;
+    if(!glass||glass.window!=base)return CGRectNull;
+    CGRect group=[glass convertRect:glass.bounds toView:base];
+    if(!goodRect(group))return CGRectNull;
+    CGFloat inset=MAX(base.safeAreaInsets.bottom,CGRectGetMaxY(base.bounds)-CGRectGetMinY(group));
+    CGFloat top=MIN(CGRectGetMaxY(safe),CGRectGetMaxY(self.shield.bounds)-inset);
+    mfBarY312=top;
     CGFloat row=MAX(42,ceil([UIFont preferredFontForTextStyle:UIFontTextStyleBody
                              compatibleWithTraitCollection:self.base.traitCollection].lineHeight)+21);
-    CGFloat h=MIN(safe.size.height-16,2*row+20);
+    CGFloat bottom=top-10;
+    CGFloat h=MIN(bottom-CGRectGetMinY(safe)-8,2*row+20);
     CGFloat w=MIN(safe.size.width-16,250);
-    return CGRectMake(CGRectGetMidX(safe)-w*.5,CGRectGetMidY(safe)-h*.5,w,h);
+    if(h<84)return CGRectNull;
+    return CGRectMake(CGRectGetMidX(safe)-w*.5,bottom-h,w,h);
 }
 - (void)present {
-    if(![self owned]||self.sent||self.parked311||self.cancelOnly311)return;
+    if(![self owned]||self.sent||self.parked311||self.cancelOnly311||self.presenting312||self.opened)return;
+    if(self.armed312||self.sheet.hidden)return;
     if(![self active311]){[self park311];return;}
     CGRect r=[self sourceRect];
     if(CGRectIsNull(r)||![self sameHost311]||self.sheet.hidden||self.sheet.rootViewController.presentedViewController){
         mfLost311++;[self finish:MFCancel310];return;
     }
     if(!CGRectEqualToRect(self.anchor.frame,r))[UIView performWithoutAnimation:^{self.anchor.frame=r;}];
+    self.presenting312=YES;
+    [self conceal];
     mfCenters311++;mfPoint311=CGPointMake(CGRectGetMidX(r),CGRectGetMidY(r));
     if(@available(iOS 17.4,*))[self.anchor performPrimaryAction];
     unsigned epoch=self.epoch311;
@@ -394,6 +429,7 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
 
     [self conceal];
     mfMatched310++;mfStage310=@"ready";
+    if(self.armed312){mfEarly312++;return;}
     dispatch_async(dispatch_get_main_queue(),^{
         @try{[weak present];}@catch(__unused NSException *e){mfFailed310++;[weak restore];}
     });
@@ -412,9 +448,20 @@ static BOOL mfInspect310(WCDForwardChoice310 *menu,UIWindow *window){
         if(menu.shield&&!menu.shield.superview&&menu.root311.window==window)
             [menu.root311 addSubview:menu.shield];
         [menu conceal];
+        if(menu.interrupted312&&[menu active311]&&!menu.parked311){
+            menu.interrupted312=NO;mfRecovered312++;
+            __weak WCDForwardChoice310 *weak=menu;
+            dispatch_async(dispatch_get_main_queue(),^{
+                @try{
+                    if(![weak owned]||weak.sheet.hidden||weak.parked311||weak.sent)return;
+                    if(weak.cancelOnly311)[weak finish:MFCancel310];
+                    else [weak present];
+                }@catch(__unused NSException *e){mfFailed310++;[weak restore];}
+            });
+        }
         return YES;
     }
-    if(menu.deadline<CACurrentMediaTime()||![menu live]){[menu restore];return NO;}
+    if((!menu.armed312&&menu.deadline<CACurrentMediaTime())||![menu live]){[menu restore];return NO;}
     if(objc_getAssociatedObject(window,&CallMenuKey652)||objc_getAssociatedObject(window,&PublishSheet299)||
        objc_getAssociatedObject(window,&ClearSheetSessionKey554))return NO;
     if(menu.sheet&&menu.sheet!=window)return NO;
@@ -452,19 +499,35 @@ static BOOL multiForwardObserve310(UIWindow *window){
 static void multiForwardClosed310(UIWindow *window){
     WCDForwardChoice310 *menu=objc_getAssociatedObject(window.windowScene,&MultiForwardKey310);
     if(!menu||(window!=menu.sheet&&window!=menu.base))return;
-    if(!menu.buttons){[menu restore];return;}
+    if(!menu.buttons){
+        if(window==menu.sheet){menu.sheet=nil;return;}
+        [menu restore];return;
+    }
     if(menu.parked311||![menu active311]){[menu park311];return;}
     if(window==menu.sheet&&menu.sent){mfClose311++;[menu restore];return;}
-    // UIKit may hide either window before delivering the scene notification.
-    // Give that notification precedence over releasing the original paints.
+    // Hidden is not a cancellation receipt. An unsolicited hide may be
+    // followed by another show of the SAME sheet several run loops later.
+    // Do not surrender the mask on the next dispatch, or replay a choice.
+    if(window==menu.sheet&&menu.interrupted312)return;
+    if(window==menu.sheet){
+        menu.interrupted312=YES;mfTransient312++;
+        if(!menu.opened&&!menu.presenting312&&!menu.ending&&!menu.cancelOnly311){
+            __weak WCDForwardChoice310 *weak=menu;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,850*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+                if([weak owned]&&weak.interrupted312&&!weak.parked311&&!weak.sent&&(!weak.sheet||weak.sheet.hidden))
+                    [weak restore];
+            });
+            return;
+        }
+    }
+    menu.cancelOnly311=YES;menu.choice=MFUnknown310;
     __weak WCDForwardChoice310 *weak=menu;
     dispatch_async(dispatch_get_main_queue(),^{
         WCDForwardChoice310 *current=weak;
-        if(![current owned]||current.parked311)return;
+        if(![current owned]||current.parked311||current.sent)return;
         if(![current active311]){[current park311];return;}
-        if(!current.sheet||current.sheet.hidden){mfClose311++;[current restore];return;}
         mfLate311++;
-        [current finish:MFCancel310];
+        [current menuEnded];
     });
 }
 static void multiForwardPause310(UIWindowScene *scene,BOOL disconnected){
@@ -490,31 +553,61 @@ static void multiForwardDetach310(WCDMultiState307 *state){
     __weak WCDForwardChoice310 *weak=menu;
     dispatch_async(dispatch_get_main_queue(),^{[weak menuEnded];});
 }
-static void multiForwardTap310(WCDMultiState307 *state,UIButton *button){
-    if(@available(iOS 17.4,*)){}else return;
+// Register the source before the host's TouchUpInside target presents a
+// synchronous window. Do not open a menu or send commands on touch-down.
+static WCDForwardChoice310 *mfSource312(WCDMultiState307 *state,UIButton *button,BOOL down){
+    if(@available(iOS 17.4,*)){}else return nil;
     UIWindow *base=button.window;
     UIWindowScene *scene=base.windowScene;
     if(!scene||!NSThread.isMainThread||!button.enabled||button.menu||!state||!state.host||
-       scene.activationState!=UISceneActivationStateForegroundActive)return;
+       scene.activationState!=UISceneActivationStateForegroundActive)return nil;
     UIView *bar=state.host;
     if(objc_getAssociatedObject(bar,&multiStateKey307)!=state)bar=bar.superview;
-    if(!bar||objc_getAssociatedObject(bar,&multiStateKey307)!=state||!multiChat307(bar))return;
+    if(!bar||objc_getAssociatedObject(bar,&multiStateKey307)!=state||!multiChat307(bar))return nil;
     WCDForwardChoice310 *old=objc_getAssociatedObject(scene,&MultiForwardKey310);
-    if(old.buttons&&old.sheet&&!old.sheet.hidden)return;
+    if(!down&&old.armed312&&old.source==button&&old.state==state)return old;
+    if(old.buttons&&old.sheet&&!old.sheet.hidden){mfRepeat312++;return nil;}
     [old restore];
     WCDForwardChoice310 *menu=[WCDForwardChoice310 new];
     menu.scene=scene;menu.base=base;menu.source=button;menu.bar=bar;menu.state=state;
-    menu.deadline=CACurrentMediaTime()+.85;
+    menu.armed312=down;
     objc_setAssociatedObject(scene,&MultiForwardKey310,menu,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    mfTaps310++;mfStage310=@"tap";
-    // TouchUpInside may be delivered to us either before or after the host
-    // target. Catch synchronous presentation before this transaction commits.
-    for(UIWindow *window in scene.windows){
-        if(!window.hidden&&[window isKindOfClass:NSClassFromString(@"WCActionSheet")]&&
-           multiForwardObserve310(window))break;
-    }
+    return menu;
+}
+static void multiForwardDown312(WCDMultiState307 *state,UIButton *button){
+    if(!button.tracking)return;
+    WCDForwardChoice310 *menu=mfSource312(state,button,YES);
+    if(!menu)return;
+    mfDown312++;
     __weak WCDForwardChoice310 *weak=menu;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,1500*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+        if([weak owned]&&weak.armed312)[weak restore];
+    });
+}
+static void multiForwardAbort312(WCDMultiState307 *state,UIButton *button){
+    WCDForwardChoice310 *menu=objc_getAssociatedObject(button.window.windowScene,&MultiForwardKey310);
+    if(menu.armed312&&menu.state==state&&menu.source==button){mfAbort312++;[menu restore];}
+}
+static void multiForwardTap310(WCDMultiState307 *state,UIButton *button){
+    mfUp312++;
+    WCDForwardChoice310 *menu=mfSource312(state,button,NO);
+    if(!menu)return;
+    menu.armed312=NO;
+    menu.release312=CACurrentMediaTime();
+    menu.deadline=menu.release312+.85;
+    mfTaps310++;mfStage310=@"tap";
+    __weak WCDForwardChoice310 *weak=menu;
+    if(menu.buttons){
+        dispatch_async(dispatch_get_main_queue(),^{
+            @try{[weak present];}@catch(__unused NSException *e){mfFailed310++;[weak restore];}
+        });
+    }else{
+        for(UIWindow *window in menu.scene.windows){
+            if(!window.hidden&&[window isKindOfClass:NSClassFromString(@"WCActionSheet")]&&
+               multiForwardObserve310(window))break;
+        }
+    }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,850*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
-        if([weak owned]&&!weak.buttons)[weak restore];
+        if([weak owned]&&!weak.buttons){mfNoSheet312++;[weak restore];}
     });
 }

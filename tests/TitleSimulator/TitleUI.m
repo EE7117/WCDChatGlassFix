@@ -119,7 +119,7 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     NSDictionary *initial=readStats(status,@"mf311-start");
     XCTAssertEqualObjects(initial[@"scene"],@1);
     XCUIElement *forward=app.buttons[@"forward"];
-    for(int i=0;i<7;i++){
+    for(int i=0;i<8;i++){
         [forward tap];
         XCUIElement *option=[[app descendantsMatchingType:XCUIElementTypeAny] matchingPredicate:
             [NSPredicate predicateWithFormat:@"label == %@",i==1?@"合并转发":@"逐条转发"]].firstMatch;
@@ -132,11 +132,12 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
         XCUIElement *other=[[app descendantsMatchingType:XCUIElementTypeAny] matchingPredicate:
             [NSPredicate predicateWithFormat:@"label == %@",i==1?@"逐条转发":@"合并转发"]].firstMatch;
         CGRect rows=CGRectUnion(option.frame,other.frame);
-        CGFloat dx=CGRectGetMidX(rows)-[initial[@"safeX"] doubleValue],dy=CGRectGetMidY(rows)-[initial[@"safeY"] doubleValue];
-        NSLog(@"TITLE306_UI geometry311 pass=%d action=%@ other=%@ dx=%.1f dy=%.1f",i,
-              NSStringFromCGRect(option.frame),NSStringFromCGRect(other.frame),dx,dy);
+        CGFloat dx=CGRectGetMidX(rows)-[initial[@"safeX"] doubleValue];
+        CGFloat gap=[initial[@"top312"] doubleValue]-CGRectGetMaxY(rows),dy=gap-20;
+        NSLog(@"TITLE306_UI geometry312 pass=%d action=%@ other=%@ dx=%.1f gap=%.1f",i,
+              NSStringFromCGRect(option.frame),NSStringFromCGRect(other.frame),dx,gap);
         XCTAssertLessThanOrEqual(fabs(dx),8.);
-        XCTAssertLessThanOrEqual(fabs(dy),10.);
+        XCTAssertLessThanOrEqual(fabs(dy),9.);
         if(i<2)[option tap];
         else if(i!=3)[[app coordinateWithNormalizedOffset:CGVectorMake(.8,.25)] tap];
         else {
@@ -149,6 +150,14 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
         NSDictionary *v=readStats(status,[NSString stringWithFormat:@"mf311-pass%d",i]);
         XCTAssertEqualObjects(v[@"masks"],@(i+1));
         XCTAssertEqualObjects(v[@"retired"],@(i+1));
+        XCTAssertEqualObjects(v[@"instant312"],@(MAX(0,i-1)));
+        XCTAssertEqualObjects(v[@"down"],@(i+1));
+        if(i==5)XCTAssertGreaterThanOrEqual([v[@"repeat"] intValue],6);
+        if(i==6)XCTAssertGreaterThanOrEqual([v[@"recoveredSheet"] intValue],1);
+        if(i==7){
+            XCTAssertEqualObjects(v[@"masked312"],@1);
+            XCTAssertGreaterThanOrEqual([v[@"remask"] intValue],2);
+        }
         if(i==2)XCTAssertEqualObjects(v[@"rebound"],@1);
         if(i==3){
             XCTAssertEqualObjects(v[@"woke"],@1);
@@ -167,12 +176,27 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
         XCTAssertEqualObjects(v[@"stale"],@0);
     }
     [forward tap];
+    NSPredicate *interrupted=[NSPredicate predicateWithFormat:@"label CONTAINS 'showing=0' AND label CONTAINS 'forward=9 '"];
+    [self expectationForPredicate:interrupted evaluatedWithObject:status handler:nil];
+    [self waitForExpectationsWithTimeout:7 handler:nil];
+    NSDictionary *resume=readStats(status,@"mf312-hidden");
+    XCTAssertEqualObjects(resume[@"opened"],@9);
+    XCTAssertEqualObjects(resume[@"retired"],@9);
+    XCTAssertEqualObjects(resume[@"cancels"],@7);
+    XCTAssertEqualObjects(resume[@"instant312"],@7);
+    XCTAssertEqualObjects(resume[@"covered"],@1);
+    XCTAssertEqualObjects(resume[@"masks"],@9);
+    XCTAssertEqualObjects(resume[@"recovered"],@1);
+    XCTAssertGreaterThanOrEqual([resume[@"recoveredSheet"] intValue],2);
+    XCTAssertEqualObjects(resume[@"fallback"],@0);
+    XCTAssertEqualObjects(resume[@"stale"],@0);
+    [forward tap];
     XCUIElement *cancel=app.buttons[@"original2"];
     XCTAssertTrue([cancel waitForExistenceWithTimeout:4]);
     [cancel tap];
     NSDictionary *v=readStats(status,@"mf311-unrelated");
-    XCTAssertEqualObjects(v[@"opened"],@7);
-    XCTAssertEqualObjects(v[@"cancels"],@6);
+    XCTAssertEqualObjects(v[@"opened"],@9);
+    XCTAssertEqualObjects(v[@"cancels"],@8);
     XCTAssertEqualObjects(v[@"singles"],@1);
     XCTAssertEqualObjects(v[@"merges"],@1);
     XCTAssertEqualObjects(v[@"showing"],@0);
