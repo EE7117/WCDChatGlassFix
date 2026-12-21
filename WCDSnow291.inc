@@ -185,9 +185,12 @@ static WCDSnowManager291 *wsManager291;
         UIView *root=base.rootViewController.viewIfLoaded;
         if(!root||base.windowScene!=scene)continue;
         WCDSnowOverlay291 *view=nil;
-        for(WCDSnowOverlay291 *v in remaining)if(v.superview==root){view=v; break;}
+        // One world per base window, independent of its current presentation.
+        for(WCDSnowOverlay291 *v in remaining)if(v->_baseWindow==base){view=v; break;}
         if(view)[remaining removeObjectIdenticalTo:view];
         else if(scene.activationState==UISceneActivationStateForegroundActive){
+            UIViewController *front=wsFront313(base,base.rootViewController,[wsNavigation292 objectForKey:base]);
+            root=wsHost316(base,front)?:root;
             view=[[WCDSnowOverlay291 alloc]initWithFrame:root.bounds];
             if(!view)continue;
             [_overlays addObject:view]; [root addSubview:view];
@@ -204,8 +207,15 @@ static WCDSnowManager291 *wsManager291;
         [_overlays removeObjectIdenticalTo:v];
     }
     BOOL active=NO;
-    for(WCDSnowOverlay291 *v in _overlays)
-        if(v.window.windowScene&&v.window.windowScene.activationState==UISceneActivationStateForegroundActive)active=YES;
+    for(WCDSnowOverlay291 *v in _overlays){
+        UIWindow *base=v->_baseWindow;
+        if(!base.windowScene||base.windowScene.activationState!=UISceneActivationStateForegroundActive)continue;
+        if(!v.window){
+            UIViewController *front=wsFront313(base,base.rootViewController,[wsNavigation292 objectForKey:base]);
+            [UIView performWithoutAnimation:^{[v follow316:front moving:NO];}];
+        }
+        if(v.window==base)active=YES;
+    }
     if(!active||app.applicationState!=UIApplicationStateActive){[self stop];return;}
     if(!_link){
         WCDSnowTick291 *proxy=[WCDSnowTick291 new]; proxy.owner=self;
@@ -241,27 +251,27 @@ static WCDSnowManager291 *wsManager291;
     double shake=sqrt(a.x*a.x+a.y*a.y+a.z*a.z);
     [CATransaction begin]; [CATransaction setDisableActions:YES];
     for(WCDSnowOverlay291 *view in _overlays){
-        UIWindowScene *scene=view.window.windowScene;
-        if(!view->_baseWindow||view->_baseWindow.rootViewController.viewIfLoaded!=view.superview){
-            [self event:nil]; continue;
-        }
-        if(!scene||scene.activationState!=UISceneActivationStateForegroundActive||view.window.hidden)continue;
+        UIWindow *base=view->_baseWindow;
+        UIWindowScene *scene=base.windowScene;
+        if(!base||!scene){[self event:nil];continue;}
+        if(scene.activationState!=UISceneActivationStateForegroundActive||base.hidden)continue;
         // Observe existing UIKit transitions outside the host layout callback.
         // Never enlist in or change a coordinator or its gestures.
-        UINavigationController *nav=[wsNavigation292 objectForKey:view.window];
-        UIViewController *root=view.window.rootViewController;
-        UIViewController *front=wsFront313(view.window,root,nav);
+        UINavigationController *nav=[wsNavigation292 objectForKey:base];
+        UIViewController *root=base.rootViewController;
+        UIViewController *front=wsFront313(base,root,nav);
         id<UIViewControllerTransitionCoordinator> context=nav.transitionCoordinator;
         if(!context.isAnimated&&front!=nav.topViewController)context=front.transitionCoordinator;
         if(!context.isAnimated)context=root.transitionCoordinator;
         if(!context.isAnimated)context=nil;
         if(context){_navTicks++;navigating=YES;}
+        if(![view follow316:front moving:context!=nil])continue;
         [view transition:context page:front];
         if(context)view->_nextVideo=0;
         BOOL movie=!context&&wsVideo295(view,root,nav.topViewController,now);
         if(movie!=view->_movie)[view videoCover:movie];
         if(movie){view->_videoSkips++;continue;}
-        // Root content stays below presented controllers and the keyboard.
+        // The canvas stays in app content, below alerts and the keyboard.
         int turns=0;
         switch(scene.interfaceOrientation){
             case UIInterfaceOrientationLandscapeLeft:turns=1;break;
@@ -306,6 +316,7 @@ static void wsSave291(WSConfig c){
 }
 static void wsReport291(NSMutableString *out){
     NSUInteger count=0,faces=0,upper=0;
+    unsigned long moves316=0,modal316=0,device316=0,attached316=0;
     unsigned long plans=0,checks=0,flying=0,pauses=0;
     unsigned long hits=0,loads=0,input=0,side=0,tool=0;
     unsigned long swaps=0,resumed=0,grouped=0,bound=0,inputSnow=0,sideSnow=0;
@@ -315,6 +326,9 @@ static void wsReport291(NSMutableString *out){
     unsigned long splashes=0,active=0,limited=0;
     double boardRadius=0;
     if(wsManager291)for(WCDSnowOverlay291 *v in wsManager291->_overlays){
+        moves316+=v->_moves316;
+        attached316+=v.window!=nil;
+        modal316+=v.window&&v.superview!=v.window.rootViewController.viewIfLoaded;
         for(int j=0;j<WSN_COUNT;j++){
             WSParticle *p=&v->_world->particles[j];
             if(!p->active)continue;
@@ -334,6 +348,7 @@ static void wsReport291(NSMutableString *out){
             if(face.part>=1&&face.part<=WS296_EMOJI)land[face.part-1]+=s->contacts;
             attached+=[v locallyAttached:j];
             if(!s->visible)continue;
+            if(face.anchor&&[wsDeviceRims316 objectForKey:face.anchor])device316++;
             beads+=s->water.count;active+=s->water.active;
             emoji+=face.part==WS296_EMOJI;
             if(role==WS296_BOARD){boards++;boardRadius=s->radius;boardHits+=s->contacts;}
@@ -366,5 +381,6 @@ static void wsReport291(NSMutableString *out){
     [out appendFormat:@"weather297 mode=%d rain=%lu snow=%lu beads=%lu rainHits=%lu drips=%lu\n",
         wsOptions291.weather,rain,flakes,beads,rainHits,drips];
     [out appendFormat:@"snow313 pages=%lu excluded=%lu\n",wsPages313,wsCovered313];
+    [out appendFormat:@"snow316 attached=%lu modal=%lu moves=%lu device=%lu\n",attached316,modal316,moves316,device316];
     [out appendFormat:@"rain298 bursts=%lu active=%lu limited=%lu\n",splashes,active,limited];
 }

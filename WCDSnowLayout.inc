@@ -1,5 +1,6 @@
 #import "WCDSnowSurface.h"
 
+static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
 static NSMapTable<UIView *,NSArray *> *wsCustom291;
 static NSString *const wsGeometryChanged291=@"WCDGlass117.Snow.Geometry";
 
@@ -16,6 +17,14 @@ static NSString *const wsGeometryChanged291=@"WCDGlass117.Snow.Geometry";
 // The registries observe only buttons built by this project, and navigation
 // controllers already resolved during normal bar layout. Never retain a page.
 static NSMapTable<UIView *,NSNumber *> *wsButtons292;
+// Device tiles live in a private scrolling sheet. Record the actual glass
+// when the plugin creates it instead of inspecting the scroll view contents.
+static NSMapTable<UIView *,NSNumber *> *wsDeviceRims316;
+static void wsDeviceRim316(UIView *glass,CGFloat radius){
+    if(!glass||!NSThread.isMainThread)return;
+    if(!wsDeviceRims316)wsDeviceRims316=[NSMapTable weakToStrongObjectsMapTable];
+    [wsDeviceRims316 setObject:@(radius) forKey:glass];
+}
 static NSMapTable<UIWindow *,UINavigationController *> *wsNavigation292;
 static void wsRememberButton292(UIButton *button,CGFloat radius){
     if(!button||!NSThread.isMainThread)return;
@@ -26,7 +35,11 @@ static void wsRememberNav292(UINavigationController *nav,UINavigationBar *bar){
     UIWindow *window=bar.window;
     if(!nav||!window||bar.hidden)return;
     if(!wsNavigation292)wsNavigation292=[NSMapTable weakToWeakObjectsMapTable];
-    if([wsNavigation292 objectForKey:window]!=nav)[wsNavigation292 setObject:nav forKey:window];
+    if([wsNavigation292 objectForKey:window]!=nav){
+        [wsNavigation292 setObject:nav forKey:window];
+        // A full-screen stack can attach just after the old canvas detached.
+        [NSNotificationCenter.defaultCenter postNotificationName:wsHostChanged291 object:window];
+    }
 }
 
 #import "WCDSnowScope313.inc"
@@ -416,6 +429,10 @@ static NSArray<WCDSnowSurface291 *> *wsGlass292(UIView *root,NSArray<WCDSnowSurf
     }
     for(WCDTitleSurface289 *title in titleAnchors288.keyEnumerator){
         if(title.window==root.window&&title.material.effect&&wsOwns313(title,page,root))wsInclude292(items,title.material,root,0);
+    }
+    for(UIView *tile in wsDeviceRims316.keyEnumerator){
+        if(tile.window==root.window&&wsOwns313(tile,page,root))
+            wsInclude292(items,tile,root,[wsDeviceRims316 objectForKey:tile].doubleValue);
     }
     // Registered glass only. The full-screen container that samples grouped
     // cards is not itself a snow surface. No class-name matching or table walk.

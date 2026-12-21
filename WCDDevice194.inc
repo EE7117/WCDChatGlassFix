@@ -323,6 +323,7 @@ static BOOL deviceApply194(UIView *content){
             if(!glass)return NO;
             glass.userInteractionEnabled=NO;
             glass.accessibilityElementsHidden=YES;
+            wsDeviceRim316(glass,radius);
             [made addObject:glass];
         }
         // A successful login can swap content inside one existing card. Only

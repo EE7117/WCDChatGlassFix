@@ -29,7 +29,7 @@ static void wsNoteSearch313(UISearchController *search,BOOL on){
 }
 static BOOL wsCovers313(UIViewController *page,UIWindow *window){
     UIView *v=page.viewIfLoaded;
-    if(!v||v.window!=window||v.hidden||v.alpha<.01)return NO;
+    if(!v||v.window!=window||v.hidden||v.alpha<.01||[page isKindOfClass:UIAlertController.class])return NO;
     CGSize a=v.bounds.size,b=window.bounds.size;
     return a.width>=.92*b.width&&a.height>=.86*b.height;
 }
@@ -48,6 +48,13 @@ static UIViewController *wsFront313(UIWindow *window,UIViewController *root,UINa
     WCDSnowSearch313 *note=[wsSearch313 objectForKey:window];
     // UIKit may keep the previous search presented while pushing a result.
     if(top&&note.source&&note.source!=top&&modal==note.search)modal=nil;
+    // With nested full-screen presentations the intermediate presenter's
+    // view may have been detached by UIKit. Do not load it to find its child.
+    for(int i=0;modal&&modal.viewIfLoaded.window!=window&&i<6;i++){
+        UIViewController *next=modal.presentedViewController;
+        if(!next||next==modal)break;
+        modal=next;
+    }
     if(modal!=nav&&modal!=page&&wsCovers313(modal,window))page=modal;
     UISearchController *search=note.search;
     if(search&&(!top||!note.source||note.source==top)&&wsCovers313(search,window)&&
@@ -63,6 +70,30 @@ static UIViewController *wsFront313(UIWindow *window,UIViewController *root,UINa
         page=next;
     }
     return page;
+}
+// Prefer the original canvas for pushes/tabs. A separately presented
+// navigation stack lives outside that canvas. Its outer loaded controller
+// owns both the visible page and the navigation bar. No window overlay.
+static UIView *wsHost316(UIWindow *window,UIViewController *front){
+    UIView *base=window.rootViewController.viewIfLoaded;
+    if(!window||!base)return nil;
+    UIView *fallback=base.window==window?base:nil;
+    UIView *body=front.viewIfLoaded;
+    if(body.window!=window||body==base||[body isDescendantOfView:base])return fallback;
+    UIViewController *outer=front;
+    for(int i=0;i<8;i++){
+        UIViewController *parent=outer.parentViewController;
+        if(!parent||parent==outer||parent.viewIfLoaded.window!=window||
+           ![body isDescendantOfView:parent.viewIfLoaded])break;
+        outer=parent;
+    }
+    UIView *host=outer.viewIfLoaded;
+    if(!wsCovers313(outer,window)||[host isKindOfClass:UIScrollView.class]||
+       outer.modalPresentationStyle==UIModalPresentationPopover)return fallback;
+    // A non-full sheet or an alert must never acquire the canvas.
+    if(host.bounds.size.height<window.bounds.size.height*.95||
+       host.bounds.size.width<window.bounds.size.width*.95)return fallback;
+    return host;
 }
 static BOOL wsOwns313(UIView *v,UIViewController *page,UIView *root){
     if(!v||v.window!=root.window)return NO;

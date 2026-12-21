@@ -61,7 +61,7 @@ assert "wsClear293(" in renderer and "[self clearSnow]" in renderer and "[v appl
 assert "wsChat293(nav.topViewController" in layout and "wsTools293(" in layout
 assert "wsComposer293(" in layout and "chatInputBar293(page)" in layout
 assert "snow.page" not in renderer and "wsExitClip294(from,to,self,canvas,&_lastSpan)" in renderer
-assert "wsFront313(view.window,root,nav)" in manager and "[view transition:context page:front]" in manager
+assert "wsFront313(base,root,nav)" in manager and "[view transition:context page:front]" in manager
 assert manager.index("[view transition:context") < manager.index("[view render:now")
 transition=renderer[renderer.index("- (void)transition:",renderer.index("@implementation WCDSnowOverlay291")):renderer.index("- (void)clearSnow {")]
 assert "waterLayers:k" in renderer and "wsPaintWater297(" in renderer and "wsHasCap297(s)" in transition

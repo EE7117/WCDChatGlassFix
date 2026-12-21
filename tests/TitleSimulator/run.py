@@ -42,6 +42,10 @@ def prepare(dest):
     shutil.copy(here/'MultiHost.inc',dest/'MultiHost.inc')
     for name in ('WCDInputIcons315.inc','WCDHistory313.inc','WCDHistoryBase314.inc','WCDSnowScope313.inc','WCDNativeSurface246.inc','WCDPressPolicy246.h'):
         shutil.copy(root/name,dest/name)
+    for name in ('WCDSnow291.inc','WCDSnowLayout.inc','WCDSnowSurface.h','WCDSnowRenderer.inc',
+                 'WCDSnowPhysics.h','WCDSnowFlight292.h','WCDRainRenderer297.inc','WCDRain297.h','WCDRainSplash298.h'):
+        shutil.copy(root/name,dest/name)
+    shutil.copy(here/'SnowHost316.inc',dest/'SnowHost316.inc')
     shutil.copy(here/'InputIconHost315.inc',dest/'InputIconHost315.inc')
     shutil.copy(here/'HistoryHost.inc',dest/'HistoryHost.inc')
     shutil.copy(here/'HistoryBaseHost314.inc',dest/'HistoryBaseHost314.inc')
@@ -64,6 +68,8 @@ def prepare(dest):
                 'static UITableView *pageMainTable586(UIView *root){',
                 'static void paintSearchShell598(UISearchBar *bar){'):
         history += function(src,sig)
+    history += function(src,'static NSMapTable<UIVisualEffectView *,NSNumber *> *wcgRegisteredEffects548(void){')
+    history += function(src,'static BOOL cardRealGlass(UIView *v,NSUInteger depth,NSUInteger *budget){')
     (dest/'HistoryFunctions.inc').write_text(history)
     (dest/'Shell.inc').write_text(src[src.index('@interface WCGGlassSurface : UIView'):
                                       src.index('static WCGGlassSurface *newGlass(')])
@@ -102,7 +108,7 @@ def run(dest):
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
             for line in extra.stdout.splitlines():
                 record(line)
-    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output or 'testHistoryBackground314' not in output or 'testInputIcons315' not in output:
+    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output or 'testHistoryBackground314' not in output or 'testInputIcons315' not in output or 'testSnow316' not in output:
         print('\n'.join(line[:600] for line in lines[-22:]))
         raise SystemExit('Title simulator check did not complete successfully')
 

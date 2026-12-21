@@ -14,6 +14,18 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
 
 @interface TitleUI : XCTestCase @end
 @implementation TitleUI
+- (void)testSnow316 {
+    XCUIApplication *app=[XCUIApplication new];
+    app.launchArguments=@[@"-Snow316"];
+    [app launch];
+    XCUIElement *status=app.staticTexts[@"snowStats"];
+    XCTAssertTrue([status waitForExistenceWithTimeout:18]);
+    NSDictionary *v=readStats(status,@"snow316");
+    for(NSString *key in @[@"full",@"over",@"back",@"caps",@"tint",@"visible",@"touch",@"reuse",@"clean",@"partial"])
+        XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
+    XCTAssertEqual([v[@"moves"] intValue],4);
+    [app terminate];
+}
 - (void)testInputIcons315 {
     XCUIApplication *app=[XCUIApplication new];
     app.launchArguments=@[@"-Input315"];

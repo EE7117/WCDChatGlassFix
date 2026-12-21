@@ -64,11 +64,14 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     return p;
 }
 
-static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
 @interface WCDSnowOverlay291 : UIView {
 @public
     WSWorld *_world;
     __weak UIWindow *_baseWindow;
+    __weak UIViewController *_hostPage316;
+    __weak UIView *_hostBody316,*_hostRoot316;
+    BOOL _moving316;
+    unsigned long _moves316;
     NSArray<WCDSnowSurface291 *> *_items;
     double _nextDiscovery,_nextBase,_deferred,_keyboardUntil;
     BOOL _resetFlights,_transit;
@@ -104,6 +107,7 @@ static NSString *const wsHostChanged291=@"WCDGlass117.Snow.Host";
 }
 - (void)render:(double)now elapsed:(double)dt gravity:(double)x shake:(double)shake;
 - (void)transition:(id<UIViewControllerTransitionCoordinator>)context page:(UIViewController *)page;
+- (BOOL)follow316:(UIViewController *)front moving:(BOOL)moving;
 - (void)clearSnow;
 - (void)applyWeather:(WSConfig)config;
 - (void)videoCover:(BOOL)covered;
@@ -147,9 +151,8 @@ static BOOL wsBoundaries291;
 }
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    // Full-screen presentations can temporarily detach the entire root view.
-    // Keep the field, stop ticking while detached, and resume on attachment.
-    if(_baseWindow)
+    // Re-evaluate the visible content host after UIKit attaches or detaches it.
+    if(_baseWindow&&!_moving316)
         [NSNotificationCenter.defaultCenter postNotificationName:wsHostChanged291 object:self];
 }
 - (void)layoutSubviews {
@@ -158,6 +161,34 @@ static BOOL wsBoundaries291;
         _lastSize=self.bounds.size;
         _nextBase=_nextDiscovery=0;_resetFlights=YES;
     }
+}
+// Reuse the world, atlas and in-flight CA animations across presentations.
+// Resolve ancestry only on an actual page/attachment change, never per sprite.
+- (BOOL)follow316:(UIViewController *)front moving:(BOOL)moving {
+    UIWindow *window=_baseWindow;
+    UIView *root=window.rootViewController.viewIfLoaded;
+    UIView *body=front.viewIfLoaded;
+    BOOL attached=window&&self.window==window&&self.superview;
+    if(attached&&moving)return YES;
+    if(attached&&_hostPage316==front&&_hostBody316==body&&_hostRoot316==root&&body.window==window)return YES;
+    UIView *host=wsHost316(window,front);
+    if(!host)return NO;
+    if(self.superview!=host){
+        // The old field must never be drawn at its former coordinates in
+        // the first frame of a new host. Retire deposits, not falling flakes.
+        _crossed=YES;
+        [self transition:nil page:front];
+        _moving316=YES;
+        @try{
+            self.frame=host.bounds;
+            [host addSubview:self];
+        }@finally{_moving316=NO;}
+        _moves316++;
+        _nextDiscovery=_nextBase=_nextVideo=0;
+    }
+    _hostPage316=body.window==window?front:nil;
+    _hostBody316=body;_hostRoot316=root;
+    return self.window==window;
 }
 - (void)prepareAtlas {
     BOOL dark=self.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
@@ -179,9 +210,11 @@ static BOOL wsBoundaries291;
 }
 - (void)tint:(CAShapeLayer *)s {
     s.contentsScale=_displayScale;
-    s.fillColor=[UIColor colorWithRed:.95 green:.977 blue:1 alpha:_dark?.73:.94].CGColor;
-    s.strokeColor=[UIColor colorWithRed:.41 green:.57 blue:.76 alpha:_dark?.13:.44].CGColor;
-    s.lineWidth=_dark?.26:.52;
+    // Near-white snow with a desaturated blue-grey rim. Keep the existing
+    // single path for every surface and do not tint the rain or sprite atlas.
+    s.fillColor=[UIColor colorWithRed:_dark?.94:.984 green:_dark?.97:.992 blue:1 alpha:_dark?.73:.96].CGColor;
+    s.strokeColor=[UIColor colorWithRed:.51 green:.59 blue:.70 alpha:_dark?.15:.50].CGColor;
+    s.lineWidth=_dark?.26:.54;
 }
 - (void)tintWater:(int)k {
     CAShapeLayer *body=_water[k],*light=_light[k];

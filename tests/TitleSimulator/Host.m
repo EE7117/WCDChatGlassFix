@@ -10,7 +10,7 @@
 #define wcgBuildSearchStyle661(...) nil
 #define nativeBacking246(...) nil
 static id nativeTracking246;
-static void wsRememberButton292(UIButton *button, CGFloat radius) {}
+static void wsRememberButton292(UIButton *button, CGFloat radius);
 #import "Functions.inc"
 #import "WCDTitle288.inc"
 #import "Shell.inc"
@@ -19,6 +19,7 @@ static void wsRememberButton292(UIButton *button, CGFloat radius) {}
 #import "HistoryHost.inc"
 #import "HistoryBaseHost314.inc"
 #import "InputIconHost315.inc"
+#import "SnowHost316.inc"
 
 @interface WCCustomNavigationBar : UINavigationBar @end
 @implementation WCCustomNavigationBar @end
@@ -162,6 +163,10 @@ static void installTitles(UIView *root){
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     titleInstall303();
     self.window=[[TestWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    if([NSProcessInfo.processInfo.arguments containsObject:@"-Snow316"]){
+        installSnowFixture316(self.window);
+        return YES;
+    }
     if(fixtureInput315()){
         installInputFixture315(self.window);
         return YES;
