@@ -37,10 +37,13 @@ assert 'return kind==WCGAddressBookMoments587||kind==WCGMomentsFriend628;' in sr
 for removed in ('momentsSlot622(', 'momentsFront625(', 'WCGMomentsGlyph625', 'WCGMomentsNavBackdrop588',
                 'momentsNavGlass588(', 'press625:', 'reset625:', 'MomentsNav588Key'):
     assert removed not in plugin, removed
-# Only the diagnostic listener on our own configured title button may see drag exit.
+# Title diagnostics and the isolated selection bar may observe exit. No global listener.
 observer = '[button addTarget:events action:@selector(exit:) forControlEvents:UIControlEventTouchDragExit];'
 assert observer in (root/'WCDTitleButton305.inc').read_text()
-assert plugin.count('UIControlEventTouchDragExit') == 1
+multi=(root/'WCDMultiSelect307.inc').read_text()
+assert multi.count('UIControlEventTouchDragExit') == 1
+assert 'removeTarget:self action:@selector(end307:) forControlEvents:multiEndEvents307' in multi
+assert plugin.count('UIControlEventTouchDragExit') == 2
 for required in ('addressBookKind558(page)==WCGMomentsFriend628', 'wcdPair241(album,', 'isEqualToString:@"MMBarButton"',
                  'globalBacking544(host,state.bar,tracePlate(host,state.bar))', 'proof.native||proof.foreign||proof.legacy||proof.other||proof.exhausted',
                  'host.window!=bar.window', 'right.firstObject.customView!=right.lastObject.customView'):

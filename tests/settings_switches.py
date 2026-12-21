@@ -19,7 +19,7 @@ def enum(name):
 
 catalog = source.split("dispatch_once(&once,^{catalog=@[", 1)[1].split("];", 1)[0]
 keys = re.findall(r'@\[@"([a-z_]+)",', catalog)
-assert len(set(keys)) == len(keys) == 99
+assert len(set(keys)) == len(keys) == 100
 assert keys == re.findall(r"G_(\w+)", enum("WCGOption176"))[:-1]
 assert "wallet_identity" not in keys and "身份信息" not in catalog
 assert "G_wallet_identity" not in source
@@ -180,7 +180,7 @@ int main(void){
         unsigned i=seed%G_count;
         stored[i]=!stored[i]; check();
     }
-    puts("PASS 10 groups, 88 options, 100000 switch-state changes, 16 colour combinations, 64 voice tint, 128 reply tint cases");
+    puts("PASS 10 groups, 89 options, 100000 switch-state changes, 16 colour combinations, 64 voice tint, 128 reply tint cases");
     return 0;
 }
 """

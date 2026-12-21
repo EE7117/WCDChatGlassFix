@@ -14,6 +14,46 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
 
 @interface TitleUI : XCTestCase @end
 @implementation TitleUI
+- (void)testMultiSelection {
+    XCUIApplication *app=[XCUIApplication new];
+    app.launchArguments=@[@"-Multi307"];
+    [app launch];
+    XCUIElement *status=app.staticTexts[@"multiStats"];
+    XCTAssertTrue([status waitForExistenceWithTimeout:12]);
+    XCUIElement *forward=app.buttons[@"forward"],*save=app.buttons[@"save"];
+    XCUIElement *remove=app.buttons[@"remove"],*more=app.buttons[@"options"];
+    NSDictionary *first=readStats(status,@"multi307-start");
+    XCTAssertEqualObjects(first[@"active"],@1);
+    XCTAssertEqualObjects(first[@"configs"],@4);
+    XCTAssertEqualObjects(first[@"bg"],@0);
+    XCTAssertFalse(save.enabled);
+    XCTAssertGreaterThan(CGRectGetMinX(remove.frame),CGRectGetMaxX(more.frame)+5);
+    XCTAssertEqualWithAccuracy(remove.frame.size.height,remove.frame.size.width,1);
+    [[forward coordinateWithNormalizedOffset:CGVectorMake(.5,.5)] pressForDuration:.35 thenDragToCoordinate:[app coordinateWithNormalizedOffset:CGVectorMake(.5,.55)]];
+    NSDictionary *cancelled=readStats(status,@"multi307-cancel");
+    XCTAssertEqualObjects(cancelled[@"forward"],@0);
+    XCTAssertEqualObjects(cancelled[@"held"],@0);
+    [forward tap];
+    XCTAssertTrue(save.enabled);
+    [save tap];[more tap];[remove tap];
+    NSDictionary *done=readStats(status,@"multi307-actions");
+    for(NSString *key in @[@"forward",@"save",@"more",@"remove"])XCTAssertEqualObjects(done[key],@1);
+    XCTAssertGreaterThanOrEqual([done[@"press"] integerValue],3);
+    [app.buttons[@"toggle"] tap];
+    NSDictionary *rest=readStats(status,@"multi307-off");
+    XCTAssertEqualObjects(rest[@"active"],@0);
+    XCTAssertEqualObjects(rest[@"configs"],@0);
+    XCTAssertEqualObjects(rest[@"bg"],@1);
+    XCTAssertLessThan(CGRectGetMidX(remove.frame),CGRectGetMidX(more.frame));
+    [app.buttons[@"toggle"] tap];
+    [app.buttons[@"hide"] tap];[app.buttons[@"hide"] tap];
+    [forward tap];
+    NSDictionary *back=readStats(status,@"multi307-back");
+    XCTAssertEqualObjects(back[@"forward"],@2);
+    XCTAssertEqualObjects(back[@"active"],@1);
+    XCTAssertEqualObjects(back[@"remove"],@1);
+    XCTAssertEqualObjects(back[@"errors"],@0);
+}
 - (void)testRealTitleTracking {
     XCUIApplication *app=[XCUIApplication new];
     [app launch];

@@ -15,6 +15,7 @@ static void wsRememberButton292(UIButton *button, CGFloat radius) {}
 #import "WCDTitle288.inc"
 #import "Shell.inc"
 #import "WCDTitleRoute303.inc"
+#import "MultiHost.inc"
 
 @interface WCCustomNavigationBar : UINavigationBar @end
 @implementation WCCustomNavigationBar @end
@@ -158,6 +159,10 @@ static void installTitles(UIView *root){
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     titleInstall303();
     self.window=[[TestWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    if([NSProcessInfo.processInfo.arguments containsObject:@"-Multi307"]){
+        installMultiFixture307(self.window);
+        return YES;
+    }
     self.window.rootViewController=[UIViewController new];
     [self.window makeKeyAndVisible];
     UIView *root=self.window.rootViewController.view;

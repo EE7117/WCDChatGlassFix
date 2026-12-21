@@ -23,6 +23,15 @@ def prepare(dest):
                       'static UIView *homeTitleHost(UILabel *label){'):
         helpers += function(src,signature)
     (dest/'Functions.inc').write_text(helpers)
+    multi = function((root/'WCDPreferences.inc').read_text(), 'static UIButton *nativeBacking246(CGRect bounds,CGFloat radius){')
+    for sig in ('static BOOL goodRect(CGRect r) {', 'static BOOL isChat(UIViewController *vc) {',
+                'static BOOL install(Class cls, SEL sel, IMP replacement, IMP *original) {',
+                'static void badgeInstallLife(Class cls,SEL sel,IMP replacement,IMP *previous) {'):
+        multi += function(src,sig)
+    (dest/'MultiFunctions.inc').write_text(multi)
+    for name in ('WCDMultiGeometry307.h','WCDMultiSelect307.inc'):
+        shutil.copy(root/name,dest/name)
+    shutil.copy(here/'MultiHost.inc',dest/'MultiHost.inc')
     (dest/'Shell.inc').write_text(src[src.index('@interface WCGGlassSurface : UIView'):
                                       src.index('static WCGGlassSurface *newGlass(')])
     for name in ('WCDTitleLift306.inc','WCDTitleButton305.inc','WCDTitle288.inc','WCDTitlePolicy303.h','WCDTitleRoute303.inc'):
@@ -60,7 +69,7 @@ def run(dest):
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
             for line in extra.stdout.splitlines():
                 record(line)
-    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output:
+    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output:
         print('\n'.join(line[:600] for line in lines[-22:]))
         raise SystemExit('Title simulator check did not complete successfully')
 

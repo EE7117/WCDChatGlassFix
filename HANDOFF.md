@@ -1,5 +1,15 @@
 # WCDGlass117 技术交接
 
+## 0.5.307 · 聊天消息多选工具栏
+
+从 fix/profile-272-continuity 的 69de835 接续。前版插件为 815c5ad，单独的标题模拟器验证 50716469886 已通过。本版不更改标题、长按菜单、加号、消息、账号或删除确认逻辑。
+
+- 既有设备报告中，聊天根视图下的 MMMultiSelectToolView 在页面底部隐藏，尺寸为 440 × 96.67 pt。隐藏树没有展开按钮。公开的 [历史头文件](https://github.com/lefex/iWeChat/blob/7b3dbc48090e2d60cb72417563c554777eded15f/header6.6.1/MMMultiSelectToolView.h) 仅作为旧版按钮名称线索，不能证明当前版本布局。未引入外部实现。可对照 [InputBarAccessoryView 的玻璃输入栏](https://github.com/nathantannar4/InputBarAccessoryView/blob/6910ff5fbd8b6c9e96f2ebaee32314d18cd8a822/Example/Sources/InputBar%20Examples/GlassInputBar.swift) 和 [TOCropViewController 的工具栏](https://github.com/TimOliver/TOCropViewController/blob/a9858b27160fb52be49057c901ada8f68fb50912/Objective-C/TOCropViewController/Views/TOCropToolbar.m)，两者均为 MIT。
+- WCDMultiSelect307.inc 只处理聊天控制器中的该工具栏。原布局后在局部检查 3 或 4 个同级按钮。只读已知按钮引用、操作名和控件标签，按身份对应转发、收藏、更多和删除。出现冲突、缺失、自动布局或自定义配置更新时不重排，保留原按钮，仅在几何适配时加共享底板。不可支持的布局保留微信原样。不伪造动作，不增加业务回调。
+- 共用胶囊由 nativeBacking246 创建。原按钮跟踪按下、滑出、移回、松开和取消，观察器只联动背景高亮。删除由微信原按钮直接使用 nativeStyle246 的系统玻璃配置。WCDMultiGeometry307.h 依据本地宽高、安全区调整，两组之间保留空隙。撤下时解除观察、恢复原布局与配置、恢复装饰背景。菜单与手势的 actions_multi 默认开，也受聊天分组、总开关和系统降低透明度约束。
+- multi307 记录 hooks（正常 3）、split 和 shared 的装配次数、reuse、restored、最近一次按钮数量和角色掩码（转发 2、收藏 4、更多 8、删除 16、未知 1）、skip、errors 与共用胶囊按下次数。无消息或标签文本。若始终只有 shared 或 skip，优先查看多选展开时的实机视图结构，不推断删除位置。
+- tests/multi307.c 核对 3、4 键、窄屏、横屏及安全区。tests/TitleSimulator/MultiHost.inc 仅供独立 iOS 测试，使用原插件模块和模拟按钮，故意将删除放在更多前，检查禁用、滑出、单次执行、开关恢复及再进入。使用已有 [title-ui] 作业，发行编译仅一次。真机仍需核对微信实际按钮语义、转发页往返、取消删除、横屏和深色模式。
+
 ## 0.5.306 · 界面测试与发行构建分离
 
 815c5ad 的 50715525329-1 已编译、上传并核对内部版本、arm64、41 项标记和 SHA-256。随后同一作业内的模拟器步骤在 6 分钟超时，未返回用例结果。现将界面测试隔离到独立作业，先等待模拟器就绪，再实时输出 XCUITest 进度。普通提交仍编译一次。需要界面测试时提交消息带 [title-ui]，若只改测试或重试环境则以 [title-ui-only] 开头，仅跑模拟器，沿用原插件。此调整没有改插件源码、SDK、打包和签名方式。

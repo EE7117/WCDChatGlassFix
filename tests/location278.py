@@ -11,7 +11,7 @@ def read(name):return (root/name).read_text()
 loc=read('WCDPlusLocation259.inc')
 screen=read('WCDPlusScreen253.inc')
 main=read('Tweak.m')
-assert 'WCDGlass117 0.5.306 diagnostic' in main
+assert 'WCDGlass117 0.5.307 diagnostic' in main
 assert all('location278 roots=' in read(p) for p in ('WCDAttachment249.inc','.github/workflows/build.yml'))
 def function(text,name):
     start=text.index(name)
