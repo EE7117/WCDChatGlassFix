@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.302: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.303: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.302. Read preferences once on the main thread.
+// WCDGlass117 0.5.303. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -992,16 +992,16 @@ static UIControl *globalForeground544(UIView *host);
 @implementation WCDTextGlass289
 - (void)syncMaterial289 {
     WCDTitleSurface289 *surface=[self.backend isKindOfClass:WCDTitleSurface289.class]?(id)self.backend:nil;
-    UIView *parent=surface?surface.material.contentView:self;
+    UIView *parent=surface.material.contentView?:self;
     if(self.contentView.superview!=parent){
-        self.contentView.autoresizingMask=surface?UIViewAutoresizingNone:UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        self.contentView.autoresizingMask=surface.material?UIViewAutoresizingNone:UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
         [parent addSubview:self.contentView];
         surface.ink=self.contentView;
         [surface applyGeometry289];
     }
     BOOL enabled=surface.interactiveMaterial&&
         (self.titleAnchor288.superview==self.superview||[self.superview isKindOfClass:UINavigationBar.class])&&
-        [self.titleAnchor288 isKindOfClass:UILabel.class]&&!self.titleAnchor288.userInteractionEnabled;
+        [self.titleAnchor288 isKindOfClass:UILabel.class]&&!titleHasAction290(self.titleAnchor288);
     if(self.userInteractionEnabled!=enabled)self.userInteractionEnabled=enabled;
     if(surface.userInteractionEnabled!=enabled)surface.userInteractionEnabled=enabled;
 }
@@ -3587,7 +3587,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.302";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.303";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3595,7 +3595,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.302 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.303 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3618,6 +3618,9 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
         (unsigned long)titleUnavailable289];
     [out appendFormat:@"title290 bar=%lu local=%lu caption=%lu narrow=%lu\n",
         (unsigned long)titleBar290,(unsigned long)titleLocal290,(unsigned long)titlePanel290,(unsigned long)titleNarrow290];
+    [out appendFormat:@"title303 routed=%lu protected=%lu overlap=%lu narrowDirect=%lu control=%lu\n",
+        (unsigned long)titleRouted303,(unsigned long)titleProtected303,(unsigned long)titleOverlap303,
+        (unsigned long)titleNarrowDirect303,(unsigned long)titleControlDown303];
     [out appendFormat:@"settings176 master=%d top=%d chat=%d palette=%d%d%d%d generation=%lu\n",On176(G_master),On176(G_global_top),On176(G_bubble),!!palette176[0],!!palette176[1],!!palette176[2],!!palette176[3],(unsigned long)revision176];
     [out appendFormat:@"edgeBack657 began=%lu left=%lu right=%lu cancelled=%lu\n",
         (unsigned long)edgeStarts657,(unsigned long)edgeLeft657,(unsigned long)edgeRight657,(unsigned long)edgeCancels657];
@@ -19164,6 +19167,7 @@ static UIColor *messageBodyTone656(UIView *root,UIView *body,UIView *plate,CGRec
 // Ting embeds a second, opaque body above the stretchable bubble. Only the
 // full-size backings are eligible. The square album art and player stay native.
 #import "WCDContact299.inc"
+static NSUInteger contactDetached303,contactAttached303,contactPending303;
 static WCGMessageCandidate608 *WCD184Audio(UIView *root,NSArray<WCGMessageSurface608 *> *current){
     NSUInteger budget=45;
     NSMutableArray<UIView *> *nodes=[NSMutableArray arrayWithCapacity:12];
@@ -20511,9 +20515,12 @@ static void messageGlassSync608(UITableViewCell *cell){
     if(!root&&stagedVoice){root=stagedVoice;kind=WCGMessageTranscript608;}
     BOOL voiceRow=kind==WCGMessageTranscript608;
     if(voiceRow&&(cell.hidden||!cell.window||!goodRect(root.bounds)))messageQueueVoice623(table,cell,root);
-    if(cell.hidden&&!messagePayment613(kind)&&!(voiceRow&&(messageVoice610(root).color||
+    // A card can finish layout before the table joins the incoming window.
+    // Keep the complete content/plate validation even on this first pass.
+    BOOL earlyCard=kind==WCGMessageContact299&&On176(G_bubble_card)&&On176(G_bubble);
+    if(cell.hidden&&!earlyCard&&!messagePayment613(kind)&&!(voiceRow&&(messageVoice610(root).color||
        messageTranscript609(root,objc_getAssociatedObject(cell,&MessageGlassKey608)))))return;
-    if(!cell.window&&!messagePayment613(kind)&&!voiceRow&&kind!=WCGMessageMini608&&kind!=WCGMessageArticle610)return;
+    if(!cell.window&&!earlyCard&&!messagePayment613(kind)&&!voiceRow&&kind!=WCGMessageMini608&&kind!=WCGMessageArticle610)return;
     if(!root||!goodRect(root.bounds)){
         WCGMessageMedia609 *media=objc_getAssociatedObject(cell,&MessageMediaKey609);
         if(media.image&&isWithin(media.image,cell.contentView))return;
@@ -20522,7 +20529,7 @@ static void messageGlassSync608(UITableViewCell *cell){
         return;
     }
     CGRect visible=[cell convertRect:cell.bounds toView:table];
-    CGRect viewport=(voiceRow||(messagePayment613(kind)&&!cell.window))?CGRectInset(table.bounds,0,-96):table.bounds;
+    CGRect viewport=(voiceRow||((messagePayment613(kind)||earlyCard)&&!cell.window))?CGRectInset(table.bounds,0,-96):table.bounds;
     if(!CGRectIntersectsRect(visible,viewport)){
         if(voiceRow&&cell.window&&!table.dragging&&!table.decelerating)messageQueueVoice623(table,cell,root);
         return;
@@ -20568,6 +20575,7 @@ static void messageGlassSync608(UITableViewCell *cell){
             [WCD184Held scan];return;
         }
         WCGMessageCandidate608 *lead=candidates.firstObject;
+        if(earlyCard&&!lead&&!current.count)contactPending303++;
         CGRect leadPlate=lead.image?[lead.plate convertRect:lead.plate.bounds toView:root]:CGRectNull;
         BOOL incoming=lead&&messageIncomingSide614(lead.rect,leadPlate,root.bounds);
         // messageSelect608 orders the wave first, even when its own glass is
@@ -20641,6 +20649,13 @@ static void messageGlassSync608(UITableViewCell *cell){
                     messagePlaceSurface608(surface,candidate,root);
                     if(entering||resized)[surface.glass layoutIfNeeded];
                 }];
+            }else if(role==WCGMessageContact299&&entering){
+                [UIView performWithoutAnimation:^{
+                    messagePlaceSurface608(surface,candidate,root);
+                    [surface.glass layoutIfNeeded];
+                }];
+                if(!cell.window)contactDetached303++;
+                else contactAttached303++;
             }else if(role==WCGMessageVoice610&&entering){
                 [UIView performWithoutAnimation:^{
                     messagePlaceSurface608(surface,candidate,root);
@@ -21139,10 +21154,13 @@ static void messagePrimePayments613(UITableView *table){
         if(objc_getAssociatedObject(cell,&MessageGlassKey608)||cell.class!=NSClassFromString(@"ChatTableViewCell"))continue;
         for(UIView *row in cell.contentView.subviews){
             WCGMessagePlateKind608 kind=messageRowKind608(row);
-            if(!messagePayment613(kind)||(row.hidden&&(table.window||kind!=WCGMessageRedPacket609)))continue;
+            // Reuse the existing bounded entry pass. Do not confuse a sharing
+            // card with a payment, or mount on a recycled/hidden message row.
+            BOOL card=kind==WCGMessageContact299&&On176(G_bubble_card)&&On176(G_bubble);
+            if((!card&&!messagePayment613(kind))||(row.hidden&&(table.window||kind!=WCGMessageRedPacket609)))continue;
             if(messageChatTable608(cell)!=table)break;
             messageGlassSync608(cell);
-            if(objc_getAssociatedObject(cell,&MessageGlassKey608))messagePaymentPrimes613++;
+            if(!card&&objc_getAssociatedObject(cell,&MessageGlassKey608))messagePaymentPrimes613++;
             break;
         }
     }
@@ -21260,6 +21278,8 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
         (unsigned long)serviceRows301,(unsigned long)serviceCards301,(unsigned long)serviceAligned301];
     [out appendFormat:@"contact299 cards=%lu rows=%lu pressed=%lu\n",(unsigned long)counts[WCGMessageContact299],
         (unsigned long)rows[WCGMessageContact299],(unsigned long)contactPresses299];
+    [out appendFormat:@"contact303 detached=%lu attached=%lu pending=%lu\n",
+        (unsigned long)contactDetached303,(unsigned long)contactAttached303,(unsigned long)contactPending303];
     [out appendFormat:@"bubble184 audio=%lu/%lu guarded=%lu images=%lu fills=%lu shadows=%lu\n",
         (unsigned long)counts[WCGMessageAudio184],(unsigned long)rows[WCGMessageAudio184],
         (unsigned long)WCD184Touches,(unsigned long)WCD184Images,(unsigned long)WCD184Fills,(unsigned long)WCD184Shadows];
@@ -22819,6 +22839,8 @@ static void messageObserveLayout612(Class cls,Class cellClass,SEL sel,BOOL foote
     IMP prior=own?method_getImplementation(own):NULL;
     Class parent=class_getSuperclass(cls);
     BOOL reuse=sel==@selector(prepareForReuse);
+    BOOL contactWindow=sel==@selector(didMoveToWindow)&&
+        messageKindForName661(NSStringFromClass(cls))==WCGMessageContact299;
     Class voicePlayer=NSClassFromString(@"VoicePlayingView");
     BOOL reference=cls==NSClassFromString(@"MMInputMsgReferView");
     BOOL boardCell=cls==NSClassFromString(@"EmoticonBoardCrossCollectionEmoticonCell");
@@ -22848,7 +22870,7 @@ static void messageObserveLayout612(Class cls,Class cellClass,SEL sel,BOOL foote
                 ((void(*)(struct objc_super *,SEL))objc_msgSendSuper)(&receiver,sel);
             }
         }@finally{boardLayoutCell656=previous;}
-        if(view.class!=cls)return;
+        if(view.class!=cls||(contactWindow&&!view.window))return;
         if(reuse){
             // Same-size dequeues can skip layout and didMoveToWindow.
             if(boardCell&&NSThread.isMainThread){[view setNeedsLayout];boardPrepared656++;}
@@ -22924,6 +22946,7 @@ static void messageObserveRowWindow624(Class cls,Class cellClass){
     if(!method||strcmp(result,"v")||method_getNumberOfArguments(method)!=3||
        !wcgArg(method,0,"@")||!wcgArg(method,1,":")||!wcgArg(method,2,"@"))return;
     BOOL voice=cls==NSClassFromString(@"VoiceMessageCellView");
+    BOOL card=messageKindForName661(NSStringFromClass(cls))==WCGMessageContact299;
     Method own=messageOwnMethod613(cls,sel);
     IMP prior=own?method_getImplementation(own):NULL;
     Class parent=class_getSuperclass(cls);
@@ -22935,7 +22958,7 @@ static void messageObserveRowWindow624(Class cls,Class cellClass){
         }
         if(!window||row.class!=cls||!NSThread.isMainThread||!globalGlassEnabled544())return;
         static __thread BOOL priming;
-        if(priming)return;
+        if(priming||(card&&(!On176(G_bubble_card)||!On176(G_bubble)||row.hidden)))return;
         UIView *host=row.superview.superview;
         if(![host isKindOfClass:cellClass])return;
         if(objc_getAssociatedObject(host,&MessageGlassKey608)&&
@@ -22948,7 +22971,7 @@ static void messageObserveRowWindow624(Class cls,Class cellClass){
             messageGlassSync608(cell);
             if(voice){
                 if(messageVoiceReady623(cell,row))voiceWindow624++;
-            }else if(objc_getAssociatedObject(cell,&MessageGlassKey608))messageWindowPaymentPrimes616++;
+            }else if(!card&&objc_getAssociatedObject(cell,&MessageGlassKey608))messageWindowPaymentPrimes616++;
         }@finally{priming=NO;}
     });
     if(!hook)return;
@@ -23035,6 +23058,15 @@ static void messageGlassInstall608(void){
     messageObserveRowWindow624(NSClassFromString(@"WCPayC2CMessageCellView"),cellClass);
     messageObserveRowWindow624(NSClassFromString(@"WCPayTransferMessageCellView"),cellClass);
     messageObserveRowWindow624(NSClassFromString(@"VoiceMessageCellView"),cellClass);
+    // Own callbacks only on the same concrete rows recognized by the card filter.
+    for(NSString *name in @[@"ShareCardMessageCellView",@"ContactMessageCellView",
+                          @"ContactCardCellView",@"ShareContactMessageCellView"]){
+        Class card=NSClassFromString(name);
+        if(!card||messageKindForName661(name)!=WCGMessageContact299)continue;
+        messageObserveLayout612(card,cellClass,@selector(layoutSubviews),NO);
+        messageObserveRowWindow624(card,cellClass);
+        messageObserveLayout612(card,cellClass,@selector(didMoveToWindow),NO);
+    }
     Class footer=NSClassFromString(@"CellSourceView");
     messageObserveLayout612(footer,cellClass,@selector(layoutSubviews),YES);
     messageInstallFooterColor613(footer);
@@ -26018,7 +26050,7 @@ static void addressBookTitleLayout635(UIViewController *page,UINavigationBar *ba
     if(!glass){
         NSUInteger budget=48;
         if(cardExistingGlass(title,0,&budget))return;
-        glass=titleBacking288((CGRect){CGPointZero,frame.size},height/2,title)?:
+        glass=titleControlBacking303((CGRect){CGPointZero,frame.size},height/2,title)?:
             wcgSearchStyleSurface573((CGRect){CGPointZero,frame.size},height/2,NULL);
         if(!glass)return;
         glass.tag=CardTag;
@@ -26079,7 +26111,7 @@ static BOOL libraryTitle641(UIViewController *page,UINavigationBar *bar){
     if(!glass){
         NSUInteger budget=48;
         if(cardExistingGlass(title,0,&budget))return YES;
-        glass=titleBacking288(f,20,title)?:contactCardsNewGlass531(f,20);
+        glass=titleControlBacking303(f,20,title)?:contactCardsNewGlass531(f,20);
         if([glass isKindOfClass:WCDTitleSurface289.class])glass.tag=CardTag;
         if(!glass)return YES;
         [title insertSubview:glass atIndex:0];
@@ -35478,7 +35510,9 @@ static void flutterInstall669(void){
 }
 #import "WCDForward212.inc"
 #import "WCDLeave302.inc"
+#import "WCDTitleRoute303.inc"
 static void installSpecialHooks(void) {
+    titleInstall303();
     leaveInstall302();
     forwardInstall212();
     feedInstall205();
@@ -36263,7 +36297,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.302";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.303";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

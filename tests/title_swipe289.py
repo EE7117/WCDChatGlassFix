@@ -52,6 +52,7 @@ require(viewport, '_owner.mask==_mask', 'owner.mask&&owner.mask!=_mask', '[_mask
         '[_mask addSublayer:_edge]', 'if(_fraction!=f)', 'if(_edge.maskedCorners!=corners')
 code = r"""
 #include <math.h>
+""" + (root/'WCDTitlePolicy303.h').read_text().replace('#pragma once', '') + r"""
 #include <assert.h>
 typedef double CGFloat;
 typedef int BOOL;

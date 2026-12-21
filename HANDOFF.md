@@ -1,5 +1,14 @@
 # WCDGlass117 技术交接
 
+## 0.5.303 · 顶部文字标题与个人名片入场
+
+接续 fix/profile-272-continuity 的 0.5.302（fe12bda，构建 50704581209-1）。本轮只涉及已有标题玻璃、名片准备时机及相应校验。无需新增设置。
+
+- 四份 302 日志里 title290 bar=0、caption=0，累计最大 down=13、direct=1、bridge=12、narrow=5。计数不能逐页相加。普通标题材质已存在，51、125、124 和 93 pt 的胶囊对应约 1 pt 的 MMTitleView。旧逻辑把对齐层上任何手势当成整块区域被占用，独立标题又受限于极窄的父层。WCDTitleRoute303.inc 仅在微信的 WCCustomNavigationBar、MMUINavigationBar、MMPageSheetNavigationBar 上按签名安装。先调用原命中方法一次，保留控件、滚动、菜单和独立手势的所有权。对同窗口、同栏、可见且唯一的文字胶囊，按 WCDTitlePolicy303.h 判断触点，再在已有交互式 UIGlassEffect 视图中命中。没有向窗口重发事件、修改原标签布局或新增定时器。未命中、重叠和不支持的情况保留安全回退。
+- WCDTitle288.inc 及 WCDFeedHeader205.inc 在控件、分栏及画布必须保留输入时，以无动作、无命中、无独立无障碍项的原生玻璃按钮呈现高亮。沿用原来的触摸结束、滑出移回、离窗及后台复位。此路径与手指直达玻璃区分统计。title303 routed 是命中查询次数，可能多于触摸次数。真实按下看 title289 direct、title290 bar / caption、title303 narrowDirect / control。protected 和 overlap 记录让行。回退桥接仍记在 bridge。
+- 302 录屏约 0.60 秒已能看到白底名片，到 1.00 秒才变为玻璃。导出时 contact299 cards=1 rows=1。ShareCardMessageCellView 原本只有识别，缺少自身布局和入窗回调，离窗首次布局还会被跳过。Tweak.m 在已有的有限入场检查中增加名片，并观察明确的名片行进入窗口和原始布局完成，在第一次挂载时无附加动画地放置玻璃。WCDContact299.inc 对底图尚未填充的情况只接受已观测到的行、YYAsyncImageView 和 5 pt 尾部几何，并继续校验页脚、姓名、卡内头像。保留原来的清理、按压和复用逻辑。contact303 detached / attached 分别记录挂载时是否已有窗口，pending 为检查时内容仍不齐的次数，均不代表渲染时间。
+- 71 个 Python 检查、15 个 C 测试、发行和调试 ARC 语法检查及本地 iOS arm64 交叉编译通过。tests/title303.py 可选依次读取聊天、通讯录、发现、群成员选择、名片五份 302 日志。tests/title303.c 覆盖 69090 个坐标、32 种所有权组合及双向名片边界。二进制门禁检查 38 项标识。真机未验证，需关注快速进出聊天、名片收发与长按、重复进页、标题按住滑出再移回、带菜单和分栏的标题、前后台及原生左右按钮。不要将命中次数当成肉眼动效验证。
+
 ## 0.5.302 · 服务号底板裁切与退出群聊确认框
 
 接续 fix/profile-272-continuity 的 0.5.301（d81cc1e，构建 50703079731-1）。保留发表菜单前后台保护、聊天加号与位置交互、文章打开和服务号键盘跟随方式。

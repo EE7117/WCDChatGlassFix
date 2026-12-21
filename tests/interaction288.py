@@ -42,11 +42,12 @@ require(body(src, 'static void swipeMenuSync605(UIView *host){'), 'priorRow.tabl
         'record.travel288=carry;')
 require(body(src, '- (void)stopFade285 {'), '_returnUntil288=0;_travel288=0;_quiet288=0;')
 require(src, 'titleBacking288(self.bounds,radius,self.titleAnchor288)', 'glass.titleAnchor288=labels.firstObject',
-        'titleBacking288(CGRectMake(0,0,width,38),19,label)', 'titleBacking288(f,20,title)',
+        'titleBacking288(CGRectMake(0,0,width,38),19,label)', 'titleControlBacking303(f,20,title)',
         'titleBacking288(frame,radius,anchor)', 'titleTracking288.window.windowScene==n.object',
         'if(!title176()||!On176(G_master))titleReset288()', 'titleTracking288.window==self.viewIfLoaded.window')
-assert src.count('titleBacking288((CGRect){CGPointZero,frame.size},height/2,title)') == 2
-require(feed, 'i==1?titleBacking288(bounds,frame.size.height/2,canvas):nil', 'feedChrome205(view,map',
+for factory in ('titleBacking288','titleControlBacking303'):
+    assert factory+'((CGRect){CGPointZero,frame.size},height/2,title)' in src
+require(feed, 'i==1?titleControlBacking303(bounds,frame.size.height/2,canvas):nil', 'feedChrome205(view,map',
         'wcgSearchStyleSurface573(bounds,frame.size.height/2,NULL)')
 require(title, 'weakToWeakObjectsMapTable', 'nativeHost246(bounds,radius)', 'anchor.window!=window',
         'UITouchPhaseBegan','UITouchPhaseEnded','UITouchPhaseCancelled', 'v.tracking!=touch',
@@ -63,6 +64,7 @@ for forbidden in ('sendActions', 'addTarget:', 'hitTest:', 'addGestureRecognizer
 code = r"""
 #include <assert.h>
 #include <math.h>
+""" + (root/'WCDTitlePolicy303.h').read_text().replace('#pragma once', '') + r"""
 typedef double CGFloat;
 typedef int BOOL;
 #define NO 0

@@ -158,7 +158,7 @@ static UIView *feedChrome205(UIView *canvas,WCDFeedMap205 map,int width,int safe
         UIView *paper=[[UIView alloc]initWithFrame:CGRectInset(local,-3,-3)];
         paper.backgroundColor=base;paper.userInteractionEnabled=NO;
         [slot addSubview:paper];
-        UIView *surface=i==1?titleBacking288(bounds,frame.size.height/2,canvas):nil;
+        UIView *surface=i==1?titleControlBacking303(bounds,frame.size.height/2,canvas):nil;
         if(!surface){
             surface=wcgSearchStyleSurface573(bounds,frame.size.height/2,NULL);
             if(![surface isKindOfClass:UIVisualEffectView.class])

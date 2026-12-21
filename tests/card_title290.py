@@ -32,8 +32,9 @@ assert 'titleBarPoint290(self.superview,self.titleAnchor288,self,point)' in main
 assert 'titleCaption290(glass,foreground,title)' in main and 'titleCaption290(record.surface,anchor,anchor)' in main
 bar = body(title, 'static BOOL titleBarPoint290(')
 for token in ['UINavigationBar.class', 'anchor.window!=host.window', '!isWithin(anchor,host)',
-              'titleMenuProvider', 'titleHasAction290(v)', 'titleOccupied290(host,shell,', 'budget=64']:
+              'titleMenu303((UINavigationBar *)host)', 'titleHasAction290(v)', 'titleOccupied290(host,shell,', 'budget=64']:
     assert token in bar
+assert 'titleMenuProvider' in body(title, 'static BOOL titleMenu303(')
 for token in ['control.allControlEvents', 'control.allTargets.count', 'if(g.enabled)return YES',
               'label.superview!=host', 'v.bias290=0', 'CGRectOffset(b,-box.origin.x,-box.origin.y)']:
     assert token in title
@@ -44,6 +45,7 @@ assert 'title290 bar=' in main and 'swipe290 accepted=' in main
 code = r"""
 #include <assert.h>
 #include <math.h>
+""" + (root/'WCDTitlePolicy303.h').read_text().replace('#pragma once', '') + r"""
 typedef int BOOL;
 typedef unsigned NSUInteger;
 typedef double CGFloat;

@@ -45,6 +45,18 @@ static WCGMessageCandidate608 *contactCandidate299(UIView *root,NSArray<WCGMessa
             BOOL valid=(im&&!UIEdgeInsetsEqualToEdgeInsets(im.capInsets,UIEdgeInsetsZero))||
                 ((im||v.layer.contents)&&[v isKindOfClass:NSClassFromString(@"YYAsyncImageView")])||
                 (v.layer.contents&&v.layer.contentsCenter.size.width<.9&&v.layer.contentsCenter.size.height<.9);
+            // The async bubble can be an empty skin until the first draw.
+            // Require the observed 5pt tail geometry on the real share row;
+            // the footer, portrait and name checks below still must pass.
+            if(!valid&&!im&&!v.layer.contents&&!v.layer.mask&&
+               root.class==NSClassFromString(@"ShareCardMessageCellView")&&
+               v.class==NSClassFromString(@"YYAsyncImageView")){
+                CGRect body=[v.superview convertRect:v.superview.bounds toView:root];
+                valid=v.superview!=root&&messageWholePaint610(f,body)&&
+                    fabs(f.size.width-body.size.width-5)<=1&&
+                    (fabs(CGRectGetMinX(f)-CGRectGetMinX(body))<=1||
+                     fabs(CGRectGetMaxX(f)-CGRectGetMaxX(body))<=1);
+            }
             if(!valid)for(WCGMessageSurface608 *s in current)
                 if(s.kind==WCGMessageContact299&&s.paints.firstObject.view==v&&s.paints.firstObject.hidesImage)valid=YES;
             if(!valid)continue;
