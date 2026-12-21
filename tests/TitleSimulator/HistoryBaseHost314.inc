@@ -51,6 +51,8 @@ static void installHistoryBaseFixture314(UIWindow *w){
     [body addSubview:list];[list layoutIfNeeded];
     UIView *empty=block314(list,list.bounds,paper);
     [empty addSubview:[UILabel new]];
+    UIColor *originalHead=head.backgroundColor;
+    UIColor *originalEmpty=empty.backgroundColor;
     historyField313(bar);
     WCDHistoryBase314 *s=objc_getAssociatedObject(bar,&HistoryBaseKey314);
     BOOL blank=s&&[head.backgroundColor isEqual:base]&&[body.backgroundColor isEqual:base]&&
@@ -69,6 +71,7 @@ static void installHistoryBaseFixture314(UIWindow *w){
     UIView *small=block314(wrapper,CGRectMake(2,1,24,24),paper);
     UIView *accent=block314(wrapper,wrapper.bounds,UIColor.systemRedColor);
     UIView *shadow=block314(wrapper,wrapper.bounds,[UIColor colorWithWhite:0 alpha:.05]);
+    UIColor *originalStripe=stripe.backgroundColor;
     historyListLayout314(list);
     BOOL populated=[plate.backgroundColor isEqual:base]&&[stripe.backgroundColor isEqual:base];
     pixels=pixels&&top==sample314(plate,12,6)&&top==sample314(stripe,12,6);
@@ -82,8 +85,12 @@ static void installHistoryBaseFixture314(UIWindow *w){
     BOOL resume=[head.backgroundColor isEqual:base]&&[plate.backgroundColor isEqual:base];
     plate.backgroundColor=UIColor.systemOrangeColor;
     historyBaseClear314(bar);
-    BOOL restore=[head.backgroundColor isEqual:paper]&&[stripe.backgroundColor isEqual:paper]&&
-        [plate.backgroundColor isEqual:UIColor.systemOrangeColor];
+    unsigned restored=[head.backgroundColor isEqual:originalHead]?1:0;
+    if([stripe.backgroundColor isEqual:originalStripe])restored|=2;
+    if([plate.backgroundColor isEqual:UIColor.systemOrangeColor])restored|=4;
+    if([empty.backgroundColor isEqual:originalEmpty])restored|=8;
+    unsigned raw=[head.backgroundColor isEqual:paper]|([stripe.backgroundColor isEqual:paper]<<1)|
+        ([plate.backgroundColor isEqual:UIColor.systemOrangeColor]<<2);
     [list removeFromSuperview];
     MMTableView *outer=[[MMTableView alloc] initWithFrame:body.bounds style:UITableViewStylePlain];
     [body addSubview:outer];
@@ -104,10 +111,12 @@ static void installHistoryBaseFixture314(UIWindow *w){
     IntelligenGridImageView *strip=[[IntelligenGridImageView alloc] initWithFrame:tile.contentView.bounds];
     [tile.contentView addSubview:strip];
     UIView *thumb=block314(strip,CGRectMake(2,2,90,90),paper);
+    UIColor *originalGap=gaps.backgroundColor;
     historyMountBase314(bar,root);
     BOOL gridOK=[gaps.backgroundColor isEqual:base]&&[media.backgroundColor isEqual:base]&&
         [grid.backgroundColor isEqual:base]&&[filters.backgroundColor isEqual:base]&&[thumb.backgroundColor isEqual:paper];
     historyBaseClear314(bar);
+    if([gaps.backgroundColor isEqual:originalGap])restored|=16;
     [media removeFromSuperview];outer.tableHeaderView=nil;[outer removeFromSuperview];
     [body addSubview:head];
     EmojiBrowseView *stickers=[[EmojiBrowseView alloc] initWithFrame:CGRectMake(0,112,width,368)];
@@ -116,17 +125,27 @@ static void installHistoryBaseFixture314(UIWindow *w){
         collectionViewLayout:[UICollectionViewFlowLayout new]];
     collection.backgroundColor=paper;
     [stickers addSubview:collection];[collection layoutIfNeeded];
+    // UITableView can change a tableHeaderView's background on attachment.
+    // Compare the pre-mount colours of THIS hierarchy, not the previous page.
+    UIColor *originalStickerHead=head.backgroundColor;
+    UIColor *originalCollection=collection.backgroundColor;
     historyMountBase314(bar,root);
     UICollectionReusableView *section2=[[UICollectionReusableView alloc] initWithFrame:CGRectMake(0,0,width,41)];
     [collection addSubview:section2];section2.backgroundColor=paper;
     UIView *band=block314(section2,CGRectMake(0,13,width,23),paper);
+    UIColor *originalBand=band.backgroundColor;
     [stickers setNeedsLayout];[stickers layoutIfNeeded];
     BOOL emoji=[collection.backgroundColor isEqual:base]&&[section2.backgroundColor isEqual:base]&&[band.backgroundColor isEqual:base];
     fixtureEnabled307=NO;historyRefresh313();fixtureEnabled307=YES;
-    restore=restore&&[collection.backgroundColor isEqual:paper]&&[head.backgroundColor isEqual:paper];
+    if([collection.backgroundColor isEqual:originalCollection])restored|=32;
+    if(head.backgroundColor==originalStickerHead||[head.backgroundColor isEqual:originalStickerHead])restored|=64;
+    if([band.backgroundColor isEqual:originalBand])restored|=128;
+    raw|=([collection.backgroundColor isEqual:paper]<<3)|([head.backgroundColor isEqual:paper]<<4);
+    unsigned originals=[originalCollection isEqual:paper]|([originalStickerHead isEqual:paper]<<1);
+    BOOL restore=restored==255;
     UILabel *result=[[UILabel alloc] initWithFrame:CGRectMake(12,260,width-24,250)];
     result.numberOfLines=0;result.accessibilityIdentifier=@"baseStats";
-    result.text=[NSString stringWithFormat:@"blank=%d populated=%d pixels=%d guard=%d stable=%d resume=%d restore=%d grid=%d emoji=%d errors=%lu",
-        blank,populated,pixels,guard,stable,resume,restore,gridOK,emoji,(unsigned long)historyErrors313];
+    result.text=[NSString stringWithFormat:@"blank=%d populated=%d pixels=%d guard=%d stable=%d resume=%d restore=%d grid=%d emoji=%d mask=%u raw=%u prior=%u errors=%lu",
+        blank,populated,pixels,guard,stable,resume,restore,gridOK,emoji,restored,raw,originals,(unsigned long)historyErrors313];
     [root addSubview:result];
 }

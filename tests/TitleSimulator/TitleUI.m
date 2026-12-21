@@ -25,6 +25,7 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
         for(NSString *key in @[@"blank",@"populated",@"pixels",@"guard",@"stable",@"resume",@"restore",@"grid",@"emoji"])
             XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
         XCTAssertEqual([v[@"errors"] intValue],0);
+        XCTAssertEqual([v[@"mask"] intValue],255);
         [app terminate];
     }
 }
