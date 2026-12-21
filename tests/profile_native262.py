@@ -9,7 +9,7 @@ root=Path(__file__).resolve().parents[1]
 main=(root/'Tweak.m').read_text()
 nav=(root/'WCDProfileNative262.inc').read_text()
 tag=(root/'WCDRemarkTag262.inc').read_text()
-assert 'WCDGlass117 0.5.301 diagnostic' in main
+assert 'WCDGlass117 0.5.302 diagnostic' in main
 assert main.index('#import "WCDBarButtons242.inc"') < main.index('#import "WCDProfileNative262.inc"')
 route=main[main.index('static NSString *globalApplyItem544('):]
 assert route.index('profileRoute262(')<route.index('globalLegacyOwner544(')<route.index('nativeSurface246(')

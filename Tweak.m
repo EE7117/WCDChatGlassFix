@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.301: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.302: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.301. Read preferences once on the main thread.
+// WCDGlass117 0.5.302. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -151,7 +151,7 @@ static NSArray<NSArray<NSString *> *> *catalog176(void){
         @[@"actions_plus",@"聊天加号菜单",@"",@""],
         @[@"actions_location",@"加号内的位置动画",@"",@""],
         @[@"actions_call",@"通话菜单",@"",@""],
-        @[@"actions_clear",@"清空聊天记录确认框",@"只控制弹窗外观与动效",@""],
+        @[@"actions_clear",@"清空聊天记录与退出群聊",@"只控制确认框外观与动效",@""],
         @[@"actions_more",@"我的朋友圈更多菜单",@"",@""],
         @[@"actions_photo",@"好友资料添加照片",@"",@""],
         @[@"actions_publish",@"朋友圈发表菜单",@"发表和私密发表",@""]
@@ -3587,7 +3587,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.301";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.302";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3595,7 +3595,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.301 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.302 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -9905,6 +9905,26 @@ static UIView *groupActionView547(UIView *root,NSString *title,NSUInteger depth,
 }
 @end
 
+#import "WCDLeaveGeometry302.h"
+// Both confirmation routes use the same spring, collapse and return curve.
+// The leave sheet has live controls inside its animated face. Let UIKit
+// suppress hits on that moving face during the spring.
+static void confirmationSpring302(BOOL interactive,void (^animations)(void),void (^completion)(BOOL)){
+    UIViewAnimationOptions options=UIViewAnimationOptionBeginFromCurrentState;
+    if(interactive)options|=UIViewAnimationOptionAllowUserInteraction;
+    [UIView animateWithDuration:.35 delay:0 usingSpringWithDamping:.84 initialSpringVelocity:0
+        options:options animations:animations completion:completion];
+}
+static UIViewPropertyAnimator *confirmationReturn302(BOOL outside,void (^animations)(void)){
+    return [[UIViewPropertyAnimator alloc] initWithDuration:outside?.30:.21
+        curve:UIViewAnimationCurveEaseInOut animations:animations];
+}
+static void confirmationFold302(UIView *face,CGPoint source,CGPoint contentCenter,CGFloat sx,CGFloat sy){
+    CGFloat x=confirmationOffset302(source.x,face.center.x,contentCenter.x,CGRectGetMidX(face.bounds),sx);
+    CGFloat y=confirmationOffset302(source.y,face.center.y,contentCenter.y,CGRectGetMidY(face.bounds),sy);
+    face.transform=CGAffineTransformMake(sx,0,0,sy,x,y);
+    face.alpha=.01;
+}
 static void clearSheetMove653(WCGGroupSheetGlass547 *backdrop,BOOL open){
     UIView *face=backdrop.face653;
     if(open){face.transform=CGAffineTransformIdentity;face.alpha=1;return;}
@@ -9925,8 +9945,7 @@ static void clearSheetMove653(WCGGroupSheetGlass547 *backdrop,BOOL open){
         sx=MIN(1,backdrop.deviceSource194.width/face.bounds.size.width);
         sy=MIN(1,backdrop.deviceSource194.height/face.bounds.size.height);
     }
-    face.transform=CGAffineTransformMake(sx,0,0,sy,point.x-face.center.x,point.y-face.center.y);
-    face.alpha=.01;
+    confirmationFold302(face,point,CGPointMake(CGRectGetMidX(face.bounds),CGRectGetMidY(face.bounds)),sx,sy);
 }
 
 static void clearSheetSetVisualFrame556(UIView *view,CGRect frame){
@@ -9946,10 +9965,9 @@ static void clearSheetStartExit654(WCGClearSheetSession554 *session,BOOL outside
     if(UIAccessibilityIsReduceMotionEnabled())return;
     __weak WCGGroupSheetGlass547 *visual=session.backdrop;
     if(!session.backdrop.device194)clearReturn653++;
-    NSTimeInterval duration=outside ? .30 : .21;
-    session.exitAnimator=[[UIViewPropertyAnimator alloc] initWithDuration:duration curve:UIViewAnimationCurveEaseInOut animations:^{
+    session.exitAnimator=confirmationReturn302(outside,^{
         if(visual)clearSheetMove653(visual,NO);
-    }];
+    });
     if(outside||session.backdrop.device194){
         if(!session.backdrop.device194)clearBlank654++;
         // An outside tap is only a hint. WeChat may keep the sheet open.
@@ -10261,12 +10279,10 @@ static UILabel *clearHeading653(NSString *text,BOOL note){
 static void openConfirmation194(WCGClearSheetSession554 *session,UIWindow *window){
     WCGGroupSheetGlass547 *backdrop=session.backdrop;
     [UIView performWithoutAnimation:^{clearSheetMove653(backdrop,NO);}];
-    [UIView animateWithDuration:.35 delay:0 usingSpringWithDamping:.84 initialSpringVelocity:0
-        options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction
-        animations:^{clearSheetMove653(backdrop,YES);} completion:^(__unused BOOL finished){
-            if(session.backdrop==backdrop&&!session.dismissing&&backdrop.sourcePanel.window==window)
-                backdrop.accepting653=YES;
-        }];
+    confirmationSpring302(YES,^{clearSheetMove653(backdrop,YES);},^(__unused BOOL finished){
+        if(session.backdrop==backdrop&&!session.dismissing&&backdrop.sourcePanel.window==window)
+            backdrop.accepting653=YES;
+    });
 }
 static BOOL chatClearReplace555(UIView *panel,UIView *clear,UIView *cancel,UIWindow *window,UIViewController *owner){
     if(!On176(G_actions_clear))return NO;
@@ -10408,9 +10424,11 @@ static BOOL chatClearReplace555(UIView *panel,UIView *clear,UIView *cancel,UIWin
     return mounted;
 }
 
+static void leaveReport302(NSMutableString *out);
 static void deviceReport194(NSMutableString *out);
 static void diagClearSheetReport553(NSMutableString *out,UIWindow *base){
     deviceReport194(out);
+    leaveReport302(out);
     UIView *panel=privateClearInspectedPanel553;
     [out appendFormat:@"privateClearStage553=%@ centered=%lu capsules=%lu mutedLayers=%lu panel=%@\n",
         privateClearStage553?:@"idle",(unsigned long)privateClearCentered551,(unsigned long)privateClearCapsules553,
@@ -12390,12 +12408,19 @@ static WCGGroupAction547 friendMenuAction549(UITableViewCell *cell){
     }
     return WCGGroupActionNone547;
 }
+static void leaveRemember302(UIViewController *owner,UITableViewCell *cell);
 @implementation WCGGroupActionsProbe547
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
     if(gesture!=self.tap||self.owner.navigationController.topViewController!=self.owner||!groupRoomAllowed545())return NO;
     NSIndexPath *path=[self.table indexPathForRowAtPoint:[touch locationInView:self.table]];
     UITableViewCell *cell=path?[self.table cellForRowAtIndexPath:path]:nil;
     if(!cell)return NO;
+    if(groupRoomKind545(self.owner)==WCGGroupRoomSettings545&&
+       (menuRowHasTitle549(cell,@"退出群聊")||menuRowHasTitle549(cell,@"删除并退出"))){
+        leaveRemember302(self.owner,cell);
+        self.targetAction=WCGGroupActionNone547;
+        return NO; // observe the anchor only, leave WeChat's recognizer untouched
+    }
     if(contactSettingsPage529(self.owner))self.targetAction=friendMenuAction549(cell);
     else if(menuRowHasTitle549(cell,@"清空聊天记录")){
         self.targetAction=WCGGroupActionClear547;
@@ -19742,6 +19767,9 @@ static void messageCardClips610(WCGMessageSurface608 *surface,WCGMessageCandidat
     NSMutableArray<UIView *> *views=[NSMutableArray array];
     if(!file&&!cover)[views addObject:candidate.anchor]; // File glass already owns its outer radius and shadow.
     [views addObjectsFromArray:candidate.artwork?:@[]];
+    // Preserve cover-before-body order. The backing must clip the glass's
+    // own shadow at the same continuous radius, including both lower corners.
+    if(candidate.service301)[views addObject:candidate.anchor];
     NSMutableArray<WCGMessageClip610 *> *previous=[surface.clips mutableCopy];
     NSMutableArray<WCGMessageClip610 *> *next=[NSMutableArray arrayWithCapacity:views.count];
     for(UIView *view in views){
@@ -19749,9 +19777,10 @@ static void messageCardClips610(WCGMessageSurface608 *surface,WCGMessageCandidat
         for(WCGMessageClip610 *item in previous)if(item.view==view){clip=item;break;}
         if(clip)[previous removeObjectIdenticalTo:clip];
         else{
-            clip=messageClip610(view,(contact||view==candidate.anchor||candidate.service301)?surface.radius:12,contact);
+            BOOL serviceBody=candidate.service301&&view==candidate.anchor;
+            clip=messageClip610(view,(contact||view==candidate.anchor||candidate.service301)?surface.radius:12,contact||serviceBody);
             if(candidate.service301){
-                clip.serviceTop301=YES;
+                clip.serviceTop301=!serviceBody;
                 clip.recordCorners216=@(view.layer.maskedCorners);
             }
             if(surface.kind==WCGMessageLocation608&&view!=candidate.anchor)clip.edgeInset=3;
@@ -19760,9 +19789,9 @@ static void messageCardClips610(WCGMessageSurface608 *surface,WCGMessageCandidat
                 clip.transferIncoming=surface.transferIncoming;
             }
         }
-        if(clip.serviceTop301){
-            CACornerMask top=kCALayerMinXMinYCorner|kCALayerMaxXMinYCorner;
-            if(view.layer.maskedCorners!=top)view.layer.maskedCorners=top;
+        if(candidate.service301){
+            CACornerMask corners=clip.serviceTop301?(kCALayerMinXMinYCorner|kCALayerMaxXMinYCorner):WCDAllCorners216;
+            if(view.layer.maskedCorners!=corners)view.layer.maskedCorners=corners;
         }
         [clip apply];
         [next addObject:clip];
@@ -21135,7 +21164,7 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
     if(!isChat(page)||settingsSpec592(page))return;
     UITableView *table=(UITableView *)remarkChild538(page.viewIfLoaded,@"MMTableView");
     if(![table isKindOfClass:UITableView.class])return;
-    NSUInteger serviceRows301=0,serviceCards301=0,serviceAligned301=0;
+    NSUInteger serviceRows301=0,serviceCards301=0,serviceAligned301=0,serviceClipped302=0;
     NSUInteger counts[WCGMessageContact299+1]={0},rows[WCGMessageContact299+1]={0};
     NSUInteger incomingCounts[WCGMessageContact299+1]={0},incomingRuns=0;
     NSUInteger voiceReady=0,voiceMissingPlate=0,voiceEligible=0;
@@ -21179,6 +21208,9 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
             counts[surface.kind]++;
             if(surface.kind==WCGMessageArticle610&&surface.clips.firstObject.serviceTop301){
                 serviceCards301++;
+                CALayer *body=surface.anchor.layer;
+                if(body.masksToBounds&&body.maskedCorners==WCDAllCorners216&&body.cornerRadius==surface.radius&&
+                   !body.shadowOpacity&&[body.cornerCurve isEqualToString:kCACornerCurveContinuous])serviceClipped302++;
                 if(surface.glass.superview==surface.anchor&&contactCardSameFrame566(surface.glass.frame,surface.anchor.bounds))
                     serviceAligned301++;
             }
@@ -21223,6 +21255,7 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
     [out appendFormat:@"music217 protected=%lu repaints=%lu textChecks=%lu\n",
         (unsigned long)musicBindings217,(unsigned long)musicFills217,(unsigned long)musicChecks217];
     [out appendFormat:@"share216 adjustedLabels=%lu imageArticles=%lu\n",(unsigned long)musicInk216,(unsigned long)articleMounts216];
+    [out appendFormat:@"service302 clipped=%lu\n",(unsigned long)serviceClipped302];
     [out appendFormat:@"service301 rows=%lu cards=%lu aligned=%lu\n",
         (unsigned long)serviceRows301,(unsigned long)serviceCards301,(unsigned long)serviceAligned301];
     [out appendFormat:@"contact299 cards=%lu rows=%lu pressed=%lu\n",(unsigned long)counts[WCGMessageContact299],
@@ -35444,7 +35477,9 @@ static void flutterInstall669(void){
     }
 }
 #import "WCDForward212.inc"
+#import "WCDLeave302.inc"
 static void installSpecialHooks(void) {
+    leaveInstall302();
     forwardInstall212();
     feedInstall205();
     flutterInstall669();
@@ -36228,7 +36263,7 @@ static BOOL editable176(NSUInteger i){
         if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.301";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.302";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
