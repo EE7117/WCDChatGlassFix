@@ -104,7 +104,9 @@ static void historyCancelSync313(UISearchBar *bar,UITextField *field,UISearchCon
     UIButton *button=(UIButton *)remarkChild538(field.superview,@"UINavigationButton");
     historyPlace313(bar,field,search,button);
 }
+#import "WCDHistoryBase314.inc"
 static void historyFieldClear313(UISearchBar *bar){
+    historyBaseClear314(bar);
     WCGSettingsCards530 *state=objc_getAssociatedObject(bar,&HistoryBar313);
     if(!state)return;
     historyCancelClear313(bar);
@@ -145,23 +147,9 @@ static BOOL historyField313(UISearchBar *bar){
         if(old!=state.roomSearchGlass&&state.roomSearchGlass)historyFields313++;
         if(state.roomSearchGlass.superview==field&&field){
             listSearchBaseApply601(state,bar,YES);
-            paintSearchShell598(bar);
-            // Only neutral paints on the path from this verified bar to the
-            // category body. Never recolour thumbnails or their selection UI.
-            UIView *node=bar.superview;
-            for(unsigned depth=0;node&&depth<7;depth++,node=node.superview){
-                if([node isKindOfClass:UITableView.class])paintListBase586((id)node);
-                else paintPageBase586(node);
-                if(node==page.viewIfLoaded)break;
-            }
-            UIView *labels=remarkChild538(bar.superview,@"IntelligentMsgImgLabelListView");
-            paintPageBase586(labels);
-            if(labels){
-                UIView *browse=remarkChild538(bar.superview.superview.superview,@"IntelligentMsgBrowseView");
-                paintPageBase586(browse);
-                paintListBase586(pageMainTable586(browse));
-            }
-        }
+            if(search)paintSearchShell598(bar);
+            else historyMountBase314(bar,page.viewIfLoaded);
+        }else historyBaseClear314(bar);
         historyCancelSync313(bar,field,search);
     }@catch(__unused NSException *e){historyErrors313++;historyFieldClear313(bar);}
     @finally{objc_setAssociatedObject(bar,&HistoryBusy313,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);}
@@ -240,12 +228,12 @@ static void historyTile313(UIView *tile){
 }
 static unsigned historyHooks313;
 static void historyInstall313(void){
-    NSArray *names=@[@"IntelligenGridImageView",@"WCC2CMsgImageSquareThumbView",@"EmojiCell"];
+    NSArray *names=@[@"IntelligenGridImageView",@"WCC2CMsgImageSquareThumbView",@"EmojiCell",@"EmojiBrowseView"];
     const SEL selectors[]={@selector(layoutSubviews),@selector(didMoveToWindow)};
     for(unsigned i=0;i<names.count;i++){
         Class cls=NSClassFromString(names[i]);
         if(!cls||![cls isSubclassOfClass:(i==2?UICollectionViewCell.class:UIView.class)])continue;
-        for(unsigned j=0;j<2;j++){
+        for(unsigned j=0;j<(i==3?1:2);j++){
             unsigned mask=1u<<(2*i+j);
             if(historyHooks313&mask)continue;
             SEL selector=selectors[j];
@@ -256,7 +244,9 @@ static void historyInstall313(void){
             IMP prior=method_getImplementation(method);
             IMP hook=imp_implementationWithBlock(^(UIView *tile){
                 ((void(*)(UIView *,SEL))prior)(tile,selector);
-                if(tile.class==cls)historyTile313(tile);
+                if(tile.class!=cls)return;
+                if(i==3)historyListLayout314(tile);
+                else historyTile313(tile);
             });
             if(!class_addMethod(cls,selector,hook,method_getTypeEncoding(method)))method_setImplementation(method,hook);
             historyHooks313|=mask;
@@ -268,6 +258,7 @@ static void historyRefresh313(void){
     for(UIView *tile in historyTiles313.allObjects)historyTile313(tile);
 }
 static void historyReport313(NSMutableString *out){
+    historyBaseReport314(out);
     [out appendFormat:@"history313 fields=%lu cancel=%lu proxy=%lu images=%lu emoji=%lu resize=%lu restore=%lu errors=%lu hooks=%x\n",
         (unsigned long)historyFields313,(unsigned long)historyCancels313,(unsigned long)historyProxy313,
         (unsigned long)historyImages313,(unsigned long)historyEmoji313,(unsigned long)historyResizes313,

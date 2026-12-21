@@ -14,6 +14,20 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
 
 @interface TitleUI : XCTestCase @end
 @implementation TitleUI
+- (void)testHistoryBackground314 {
+    for(int dark=0;dark<=1;dark++){
+        XCUIApplication *app=[XCUIApplication new];
+        app.launchArguments=dark?@[@"-History314",@"-DarkFixture"]:@[@"-History314"];
+        [app launch];
+        XCUIElement *status=app.staticTexts[@"baseStats"];
+        XCTAssertTrue([status waitForExistenceWithTimeout:12]);
+        NSDictionary *v=readStats(status,dark?@"history314-dark":@"history314-light");
+        for(NSString *key in @[@"blank",@"populated",@"pixels",@"guard",@"stable",@"resume",@"restore",@"grid",@"emoji"])
+            XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
+        XCTAssertEqual([v[@"errors"] intValue],0);
+        [app terminate];
+    }
+}
 - (void)testHistory313 {
     XCUIApplication *app=[XCUIApplication new];
     app.launchArguments=@[@"-History313"];
@@ -23,7 +37,7 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     NSDictionary *v=readStats(status,@"history313");
     for(NSString *key in @[@"field",@"base",@"cancel",@"restore",@"resize",@"emoji",@"guard",@"snow",@"resume"])
         XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
-    XCTAssertEqual([v[@"hooks"] intValue],63);
+    XCTAssertEqual([v[@"hooks"] intValue],127);
     XCTAssertEqual([v[@"errors"] intValue],0);
 }
 - (void)testMultiSelection {
