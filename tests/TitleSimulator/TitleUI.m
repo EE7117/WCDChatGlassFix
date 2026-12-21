@@ -110,6 +110,23 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     XCTAssertEqualObjects(conflict[@"errors"],@0);
     XCTAssertLessThan(CGRectGetMidX(remove.frame),CGRectGetMidX(more.frame));
 }
+- (void)testAnchorGeometry {
+    XCUIApplication *app=[XCUIApplication new];
+    app.launchArguments=@[@"-Multi307",@"-Geometry311"];
+    [app launch];
+    for(int i=0;i<6;i++){
+        [app.buttons[[NSString stringWithFormat:@"probe%d",i]] tap];
+        XCUIElement *one=[[app descendantsMatchingType:XCUIElementTypeAny] matchingPredicate:
+            [NSPredicate predicateWithFormat:@"label == '逐条转发'"]].firstMatch;
+        XCUIElement *two=[[app descendantsMatchingType:XCUIElementTypeAny] matchingPredicate:
+            [NSPredicate predicateWithFormat:@"label == '合并转发'"]].firstMatch;
+        XCTAssertTrue([one waitForExistenceWithTimeout:5]);
+        NSLog(@"TITLE306_UI geometry311 i=%d screen=%@ one=%@ two=%@ menu=%@",i,
+              NSStringFromCGRect(app.frame),NSStringFromCGRect(one.frame),NSStringFromCGRect(two.frame),
+              app.menus.firstMatch.exists?NSStringFromCGRect(app.menus.firstMatch.frame):@"-");
+        [one tap];
+    }
+}
 - (void)testForwardMenu {
     XCUIApplication *app=[XCUIApplication new];
     app.launchArguments=@[@"-Multi307",@"-Five309",@"-Forward310"];

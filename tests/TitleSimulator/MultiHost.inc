@@ -196,6 +196,39 @@ static BOOL multiForwardObserve310(UIWindow *window);
 }
 @end
 
+// Simulator-only reference: measure the two native rows, not the invisible button.
+static void measureMenu311(UIView *root){
+    NSArray *args=NSProcessInfo.processInfo.arguments;
+    if(![args containsObject:@"-Geometry311"])return;
+    for(int i=0;i<6;i++){
+        UIButton *trigger=[UIButton buttonWithType:UIButtonTypeSystem];
+        trigger.frame=CGRectMake(10+63*i,160,58,44);
+        trigger.accessibilityIdentifier=[NSString stringWithFormat:@"probe%d",i];
+        [trigger setTitle:[NSString stringWithFormat:@"%d",i] forState:UIControlStateNormal];
+        __weak UIView *weak=root;
+        [trigger addAction:[UIAction actionWithHandler:^(__unused UIAction *a){
+            UIView *view=weak;
+            CGRect safe=UIEdgeInsetsInsetRect(view.bounds,view.safeAreaInsets);
+            CGFloat w=i==0||i==3?2:i==5?180:250,h=i==2?104:2;
+            CGFloat x=CGRectGetMidX(safe),y=CGRectGetMidY(safe)+(i==2?0:i==3||i==4?56:-56);
+            UIButton *anchor=[[WCDForwardAnchor310 alloc] initWithFrame:CGRectMake(x-w/2,y-h/2,w,h)];
+            anchor.isAccessibilityElement=NO;
+            NSMutableArray *actions=[NSMutableArray array];
+            for(unsigned j=0;j<2;j++){
+                [actions addObject:[UIAction actionWithTitle:j?@"合并转发":@"逐条转发"
+                    image:[UIImage systemImageNamed:j?@"square.stack":@"arrowshape.turn.up.right"]
+                    identifier:nil handler:^(__unused UIAction *item){}]];
+            }
+            anchor.menu=[UIMenu menuWithTitle:@"" children:actions];
+            anchor.preferredMenuElementOrder=UIContextMenuConfigurationElementOrderFixed;
+            anchor.showsMenuAsPrimaryAction=YES;
+            [view addSubview:anchor];
+            dispatch_async(dispatch_get_main_queue(),^{[anchor performPrimaryAction];});
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [root addSubview:trigger];
+    }
+}
+
 static void installMultiFixture307(UIWindow *w){
     multiInstall307();
     w.rootViewController=[BaseMsgContentViewController new];
@@ -206,6 +239,7 @@ static void installMultiFixture307(UIWindow *w){
     MMMultiSelectToolView *bar=[[MMMultiSelectToolView alloc] initWithFrame:
         CGRectMake(0,box.size.height-97,box.size.width,97)];
     [root addSubview:bar];
+    measureMenu311(root);
     if([NSProcessInfo.processInfo.arguments containsObject:@"-Forward310"]){
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification
             object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
