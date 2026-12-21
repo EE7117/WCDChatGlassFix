@@ -11,6 +11,9 @@
 
 - 首轮预检 a4c7aa7 / 50773870619 中 6 项已有测试通过。新测试在刚把窗口改为深色时失败，虽有两次 early 与两次 active，旧宿主的 dark=0，换宿主后 replaced=1。为重选图片临时采用最近的明确外观，保留图标自己的其他 traits。不设置任何视图的外观。resolved 记录选图时显式外观与当前图标环境不一致的次数。保留同一轮切深色断言，另测局部浅色优先。
 
+- 已对照 [huami 的 GitHub Release 1.0-1](https://github.com/huami1314/WCFixGlassInputIcon/releases/tag/1.0-1)，对应同一源码提交。发布件 167376 字节，SHA-256 为 4533f636c0521ef7963e64e322ef72c16d963640c58ca3708f74e8de1f717712，与 GitHub 记录相符。含 arm64、arm64e。静态核对 arm64 代码及 Objective-C 调用表，确认其在 setupSplitGlassContainer 注册两种前台通知，取 slotGlassContainerView，递归筛选 isDynamicImage，对支持的图片视图传入开启标志后原图回写。未运行或分发第三方二进制，未从 Telegram 下载附件做逐字节对比。315 以微信实际聊天页和按钮为边界，只有 setter 而无可读状态时只重选原图。
+- 8d597aa 的 GitHub Actions 50775652304（job 156688993544）在 iOS 26.2、iPhone 17 Pro 独立宿主通过 7 项测试。真实 Home 键退后台和激活成功。模拟成对图标的同轮切换记录 observed=1、requested=2、derived=2、selected=2，即图标环境仍为浅色时已经按窗口请求选中深色图。局部浅色、宿主替换、重复激活合并、按压跳过、静态图跳过及关闭还原均通过，forced=3、restored=3、errors=0。另通过 81 项 Python 检查、17 项 C 测试、ARC 语法与 arm64 交叉链接。未在微信真机实测。
+
 ## 0.5.314 · 分类搜索栏与结果区同色
 
 接续 d506f17。10 份 iOS 27.0.1 的 313 诊断中搜索框均含 WCGlassEffectView，原输入框图和搜索栏装饰层均已透明。5 份为空结果，3 份为带分组和整行底板的普通或交易列表，另有图片网格、表情集合各 1 份。标准搜索栏高 64 点，容器高 68 点，结果表与容器同级。旧路径只沿搜索栏向上寻找，遗漏并列的结果区域和滚动时新建的底板。日志 bg 为透明度，不能由此推算色值或确认每个设备像素。
