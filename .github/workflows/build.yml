@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[title-ui-only]')
     runs-on: macos-15
     timeout-minutes: 10
     steps:
@@ -138,9 +139,14 @@ jobs:
           path: dist/WCDGlass117-0.5.306.dylib
           if-no-files-found: error
           retention-days: 14
+
+  title-ui:
+    if: contains(github.event.head_commit.message, '[title-ui]') || startsWith(github.event.head_commit.message, '[title-ui-only]')
+    runs-on: macos-15
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
       - name: Exercise title tracking and compare press frames on iOS 26
-        if: contains(github.event.head_commit.message, '[title-ui]')
-        timeout-minutes: 6
         env:
           DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: python3 tests/TitleSimulator/run.py

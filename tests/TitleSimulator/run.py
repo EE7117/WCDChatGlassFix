@@ -39,21 +39,28 @@ def run(dest):
         raise SystemExit('No available iOS 26 iPhone simulator')
     os,phone = phones[0]
     print('TITLE306_UI',os,phone['name'],flush=True)
+    subprocess.run(['xcrun','simctl','bootstatus',phone['udid'],'-b'],check=True,timeout=300)
+    print('TITLE306_UI simulator ready',flush=True)
     cmd = ['xcodebuild','test','-project','Titles.xcodeproj','-scheme','Titles',
            '-destination','platform=iOS Simulator,id='+phone['udid'],
            '-derivedDataPath','Derived','-parallel-testing-enabled','NO']
-    result = subprocess.run(cmd,cwd=dest,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
-    output = result.stdout
+    lines = []
+    def record(line):
+        lines.append(line)
+        if any(token in line for token in ('error:', 'TITLE306_UI', 'Executed ', 'TEST SUCCEEDED',
+                                            'Test Case ', 'Test Suite ', 'Testing started', ' t = ', 'CompileC ')):
+            print(line[:900],flush=True)
+    with subprocess.Popen(cmd,cwd=dest,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True) as result:
+        for line in result.stdout:
+            record(line.rstrip())
+    output = '\n'.join(lines)
     if 'TITLE306_UI drag' not in output:
         for bundle in (dest/'Derived/Logs/Test').glob('*.xcresult'):
             extra = subprocess.run(['xcrun','xcresulttool','get','log','--path',str(bundle),'--type','console'],
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
-            output += '\n'+extra.stdout
-    lines = output.splitlines()
-    for line in lines:
-        if any(token in line for token in ('error:', 'TITLE306_UI', 'Executed ', 'TEST SUCCEEDED', 'Test Case ')):
-            print(line[:900])
-    if result.returncode or 'TEST SUCCEEDED' not in result.stdout or 'testRealTitleTracking' not in output:
+            for line in extra.stdout.splitlines():
+                record(line)
+    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output:
         print('\n'.join(line[:600] for line in lines[-22:]))
         raise SystemExit('Title simulator check did not complete successfully')
 
