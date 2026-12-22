@@ -1,5 +1,5 @@
 #import <UIKit/UIGestureRecognizerSubclass.h>
-static NSInteger avatarPercent331=100;
+#import "WCDColdAvatar332.inc"
 #import "WCDAppearance331.inc"
 static NSString *rightSource661,*rightHandler661,*rightDelegate660;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
@@ -12,6 +12,14 @@ static BOOL rightEdgeEnabled661,rightContentEnabled661;
 @end
 @interface FakeHeadImageView : UIView @end
 @implementation FakeHeadImageView @end
+@interface NewMainFrameCell : UITableViewCell @end
+@implementation NewMainFrameCell @end
+@interface FakeMainFrameCell : UITableViewCell @end
+@implementation FakeMainFrameCell @end
+@interface FakeMainFrameItemView : UIView @end
+@implementation FakeMainFrameItemView @end
+@interface MainFrameItemView : UIView @end
+@implementation MainFrameItemView @end
 @interface WCSearchController : UISearchController
 @property(nonatomic,weak) UIView *fixtureRoot;
 @property(nonatomic,weak) id wcSearchControllDelegate;
@@ -60,27 +68,49 @@ static void installAppearanceFixture331(UIWindow *window){
     UIView *root=owner.view;
     root.backgroundColor=UIColor.systemBackgroundColor;
     dispatch_async(dispatch_get_main_queue(),^{
-        UIView *fake=[[FakeHeadImageView alloc] initWithFrame:CGRectMake(20,90,54,54)];
-        [root addSubview:fake];
-        BOOL cold=fake.layer.cornerRadius==27&&fake.clipsToBounds&&hooks>0&&hooks==installed331;
-        UIView *head=[[MMHeadImageView alloc] initWithFrame:CGRectMake(100,90,56,56)];
+        // No WeChatX loaded in the fixture. Supply only a simulated launch ratio.
+        FakeMainFrameCell *placeholder=[FakeMainFrameCell new];
+        placeholder.frame=CGRectMake(10,88,160,64);
+        UIView *item=[FakeMainFrameItemView new];
+        [placeholder.contentView addSubview:item];
+        UIView *fake=[[FakeHeadImageView alloc] initWithFrame:CGRectMake(10,0,54,54)];
+        [item addSubview:fake];[root addSubview:placeholder];
+        coldAvatarRow332(placeholder);
+        BOOL absent=!fake.layer.cornerRadius&&!fake.clipsToBounds;
+        checkedRatio332=YES;launchRatio332=97;
+        coldAvatarRow332(placeholder);
+        BOOL cold=absent&&fabs(fake.layer.cornerRadius-26.19)<.001&&fake.clipsToBounds&&hooks>0&&hooks==installed331;
+        NewMainFrameCell *real=[NewMainFrameCell new];real.frame=CGRectMake(172,88,160,64);
+        UIView *wrapper=[UIView new];[real.contentView addSubview:wrapper];
+        item=[MainFrameItemView new];[wrapper addSubview:item];
+        UIView *head=[[MMHeadImageView alloc] initWithFrame:CGRectMake(10,0,56,56)];
         head.layer.cornerRadius=5;
         UIImageView *image=[[UIImageView alloc] initWithFrame:head.bounds];
         image.layer.borderWidth=2;
-        [head addSubview:image];[root addSubview:head];
-        BOOL first=head.layer.cornerRadius==28;
-        [(MMHeadImageView *)head setHeadImageViewCornerRadius:5];
-        BOOL initial=first&&head.layer.cornerRadius==28&&image.layer.cornerRadius==28&&image.layer.borderWidth==2;
+        [head addSubview:image];[item addSubview:head];[root addSubview:real];
+        coldAvatarRow332(real);
+        BOOL initial=fabs(head.layer.cornerRadius-27.16)<.001&&image.layer.cornerRadius==head.layer.cornerRadius&&image.layer.borderWidth==2;
+        CABasicAnimation *round=[CABasicAnimation animationWithKeyPath:@"cornerRadius"];
+        round.fromValue=@0;round.toValue=@(head.layer.cornerRadius);round.duration=1;
+        [head.layer addAnimation:round forKey:@"cornerRadius"];
+        CABasicAnimation *fade=[CABasicAnimation animationWithKeyPath:@"opacity"];
+        fade.fromValue=@.9;fade.toValue=@1;fade.duration=1;[head.layer addAnimation:fade forKey:@"opacity"];
+        coldAvatarRow332(real);
+        BOOL percent=transitions332==1&&![head.layer animationForKey:@"cornerRadius"]&&[head.layer animationForKey:@"opacity"];
         [image removeFromSuperview];
-        head.frame=CGRectMake(100,90,40,40);
         UIImageView *next=[[UIImageView alloc] initWithFrame:head.bounds];[head addSubview:next];
+        coldAvatarRow332(real);
+        BOOL swap=next.clipsToBounds&&next.layer.cornerRadius==head.layer.cornerRadius;
+        UIView *badge=[[UIView alloc] initWithFrame:CGRectMake(47,-3,12,12)];
+        [head addSubview:badge];head.clipsToBounds=NO;
+        CALayer *mask=[CALayer layer];next.layer.mask=mask;next.layer.cornerRadius=4;
+        coldAvatarRow332(real);
+        BOOL badges=!head.clipsToBounds&&badge.layer.cornerRadius==0&&next.layer.mask==mask&&next.layer.cornerRadius==4;
+        endColdAvatar332();activateColdAvatar332();
+        [(MMHeadImageView *)head setHeadImageViewCornerRadius:5];
+        next.layer.mask=nil;next.layer.cornerRadius=7;
+        coldAvatarRow332(real);
         [head setNeedsLayout];[head layoutIfNeeded];
-        BOOL swap=next.layer.cornerRadius==20&&head.layer.cornerRadius==20;
-        UIView *badge=[[UIView alloc] initWithFrame:CGRectMake(32,-3,12,12)];
-        [head addSubview:badge];[head setNeedsLayout];[head layoutIfNeeded];
-        BOOL badges=!head.clipsToBounds&&badge.layer.cornerRadius==0&&next.clipsToBounds;
-        avatarPercent331=60;refreshLooks331(YES,NO);
-        BOOL percent=next.layer.cornerRadius==12;
         MMTableView *list=[[MMTableView alloc] initWithFrame:CGRectMake(10,156,320,40) style:UITableViewStylePlain];
         list.separatorStyle=UITableViewCellSeparatorStyleSingleLine;list.separatorColor=UIColor.grayColor;
         [root addSubview:list];
@@ -97,12 +127,11 @@ static void installAppearanceFixture331(UIWindow *window){
         line.frame=CGRectMake(10,18,200,1);[cell setNeedsLayout];[cell layoutIfNeeded];
         BOOL reuse=[line.backgroundColor isEqual:UIColor.lightGrayColor];
         line.frame=CGRectMake(18,0,280,.333);[cell setNeedsLayout];[cell layoutIfNeeded];
-        next.layer.cornerRadius=7;
-        fixtureEnabled307=NO;refreshLooks331(YES,YES);
+        fixtureEnabled307=NO;refreshLines331();
         BOOL restore=[list.separatorColor isEqual:UIColor.grayColor]&&[line.backgroundColor isEqual:UIColor.lightGrayColor]&&
-            !fake.clipsToBounds&&head.layer.cornerRadius==5&&image.layer.cornerRadius==0&&next.layer.cornerRadius==7;
-        fixtureEnabled307=YES;avatarPercent331=100;refreshLooks331(YES,YES);
-        BOOL live=next.layer.cornerRadius==20&&[line.backgroundColor isEqual:UIColor.clearColor];
+            fake.clipsToBounds&&head.layer.cornerRadius==5&&next.layer.cornerRadius==7;
+        fixtureEnabled307=YES;refreshLines331();
+        BOOL live=avatarWindow332.ended&&next.layer.cornerRadius==7&&[line.backgroundColor isEqual:UIColor.clearColor];
         MsgSearchHelper *helper=[MsgSearchHelper new];helper.window=window;
         owner.m_oMsgSearchHelper=helper;
         WCSearchController *search=[[WCSearchController alloc] initWithSearchResultsController:nil];

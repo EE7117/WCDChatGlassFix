@@ -8,6 +8,15 @@
 
 以 0.5.331 复测，编译、版本门禁、外观和设置回归、打包共 48 秒，不含分析和写代码。新旧 dylib 仅 LC_UUID 不同，未更换已交付的文件。
 
+## 0.5.332 · 移除独立头像功能，只在冷启动配合 WeChatX
+
+从 `631d55e` 继续，按维护者要求移除 331 的全局头像开关、比例选择、恢复设置文案和头像全局钩子。旧偏好保留供降级，本版不读取。设置目录改为 103 个键，10 个分组、92 个子项及总开关。`WCDAppearance331.inc` 仅负责分割线。语音气泡、侧滑、玻璃和天气逻辑不变。
+
+- 两份 WeChatX 样本都有 WXRoundAvatarHeadState。只读 `com.wkk.WeChatX` 偏好域中的 `wkkRoundAvatar`、可选的 `wkkLaunchSnapshot.wkkRoundAvatar` 和 `wkkAvatarRadius`。常规开关须开启，启动快照存在时也须开启，比例为正才生效。缺插件、配置不可用或 WCD 总开关／全局外观关闭时跳过。未写入对方偏好或调用对方私有实现。原始插件和诊断不入库。
+- 之前的日志中，占位行是 FakeMainFrameCell → FakeMainFrameItemView → FakeHeadImageView，正式行是 NewMainFrameCell → UIView → MainFrameItemView → MMHeadImageView。前者 53.67 点约 26 点圆角，后者 56 点约 27.2 点，都符合 97% 比例，实际补丁按设置读取。日志只反映稳态，尚无闪动帧的图层记录。
+- `WCDColdAvatar332.inc` 从首页行的原有 didMoveToWindow 和 layoutSubviews 回调进入，只检查对应行的有限层级。对未到位的头像和等大图片关闭隐式动画，保留已有蒙版、边框和角标。只移除向目标值变化的单次 cornerRadius 动画。首次激活起最长 8 秒，首批有效真实头像出现后缩短到 0.6 秒，进入后台即结束。本次进程不重开，无新定时器或全局头像钩子。
+- `coldAvatar332` 的 enabled 与 percent 表示启动时识别的有效配置，placeholder 和 real 表示有写入的回调次数，transitions 表示移除的圆角动画次数，finished 表示补丁已停止。真机需比较 WeChatX 关闭、非整圆、整圆、首次启动占位到真实会话、前后台和复用。系统在进程开始绘制之前展示的启动快照不在补丁作用范围内。
+
 ## 0.5.331 · 右侧返回、分割线、头像和语音飞入
 
 按维护者最新要求，改回 Codex 本地编译和直接交付。源码 `8d1f5f6`，本地 96 项 Python 检查、17 项 C 测试通过。10 万组头像、分割线和侧滑几何输入在 ASan 与 UBSan 下通过。iOS 模拟器测试宿主通过 ARC 语法检查。交付时远端预检仍在排队，未据此宣称模拟器或真机通过。后续优先使用本地编译，推送时用 `[skip ci]` 避免额外构建。保留原远端工作流供需要时使用。

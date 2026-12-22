@@ -49,7 +49,7 @@ def prepare(dest):
         function(src,'static CGImageRef readerSourceImage599(') +
         function(src,'static UIImage *messageBackdropImage608('))
     shutil.copy(here/'AppearanceHost331.inc',dest/'AppearanceHost331.inc')
-    for name in ('WCDAppearance331.inc','WCDSearchPan331.inc'):
+    for name in ('WCDAppearance331.inc','WCDColdAvatar332.inc','WCDSearchPan331.inc'):
         shutil.copy(root/name,dest/name)
     (dest/'RightPan331.inc').write_text(src[src.index('#import "WCDSearchPan331.inc"'):src.index('@interface WCGEdgeBack657')])
     shutil.copy(here/'HomeHost330.inc',dest/'HomeHost330.inc')

@@ -18,18 +18,18 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.331: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.332: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.331. Read preferences once on the main thread.
+// WCDGlass117 0.5.332. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
-    G_global_background, G_global_press, G_global_tabs, G_global_banner, G_global_toast, G_global_lines, G_global_avatar, G_home, G_home_pinned,
+    G_global_background, G_global_press, G_global_tabs, G_global_banner, G_global_toast, G_global_lines, G_home, G_home_pinned,
     G_home_sessions, G_home_fold, G_home_device, G_home_search, G_home_plus,
     G_home_slide, G_bubble, G_bubble_incoming, G_bubble_outgoing, G_bubble_voice,
     G_bubble_transcript, G_bubble_translate, G_bubble_quote, G_bubble_record, G_bubble_article,
@@ -49,8 +49,8 @@ typedef NS_ENUM(NSUInteger,WCGOption176){
     G_actions_edge, G_actions_plus, G_actions_location, G_actions_call, G_actions_clear,
     G_actions_more, G_actions_photo, G_actions_publish, G_actions_multi, G_count
 };
-static const unsigned char parent176[G_count]={0,0,1,1,1,1,1,1,1,1,1,1,0,12,12,12,12,12,12,12,0,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,0,36,36,36,36,36,36,36,36,0,45,45,45,45,45,45,45,45,0,54,54,54,54,54,54,54,54,54,54,0,65,65,65,65,65,65,65,65,65,65,0,76,76,76,76,76,76,76,76,76,0,86,86,86,86,86,86,86,0,94,94,94,94,94,94,94,94,94};
-static const unsigned char groups176[]={1,12,20,36,45,54,65,76,86,94,104};
+static const unsigned char parent176[G_count]={0,0,1,1,1,1,1,1,1,1,1,0,11,11,11,11,11,11,11,0,19,19,19,19,19,19,19,19,19,19,19,19,19,19,19,0,35,35,35,35,35,35,35,35,0,44,44,44,44,44,44,44,44,0,53,53,53,53,53,53,53,53,53,53,0,64,64,64,64,64,64,64,64,64,64,0,75,75,75,75,75,75,75,75,75,0,85,85,85,85,85,85,85,0,93,93,93,93,93,93,93,93,93};
+static const unsigned char groups176[]={1,11,19,35,44,53,64,75,85,93,103};
 static const uint32_t icons176[]={0x537cf2,0x0bbb75,0x279ffd,0x7860ec,0xf18b2f,0x168ebf,0x10b6a0,0x5673db,0x10b86a,0xe85e88};
 static NSArray<NSArray<NSString *> *> *catalog176(void){
     static NSArray *catalog;
@@ -67,7 +67,6 @@ static NSArray<NSArray<NSString *> *> *catalog176(void){
         @[@"global_banner",@"App 内消息通知",@"仅美化微信前台的新消息横幅，保留微信的通知和预览设置",@""],
         @[@"global_toast",@"操作提示框",@"保存、复制、收藏和添加表情时显示玻璃提示，保留添加标签等操作",@""],
         @[@"global_lines",@"去除分割线",@"隐藏列表行之间的分隔线，保留卡片边框",@""],
-        @[@"global_avatar",@"头像圆角",@"统一微信头像和启动占位图的圆角",@""],
         @[@"home",@"微信首页",@"",@"house.fill"],
         @[@"home_pinned",@"置顶会话",@"",@""],
         @[@"home_sessions",@"普通会话",@"",@""],
@@ -206,11 +205,9 @@ static NSString *colorKey176(NSUInteger i){
 static UIColor *rgb176(uint32_t rgb){
     return [UIColor colorWithRed:((rgb>>16)&255)/255. green:((rgb>>8)&255)/255. blue:(rgb&255)/255. alpha:1];
 }
-static NSInteger avatarPercent331;
-static const NSInteger AvatarRow331=-331;
 static BOOL raw176(NSUInteger i){
     id value=prefs176[key176(i)];
-    if(i==G_global_lines||i==G_global_avatar)return [value isKindOfClass:NSNumber.class]&&[value boolValue];
+    if(i==G_global_lines)return [value isKindOfClass:NSNumber.class]&&[value boolValue];
     return ![value isKindOfClass:NSNumber.class]||[value boolValue];
 }
 static void recompute176(void){
@@ -224,9 +221,6 @@ static void recompute176(void){
         palette176[i]=[value isKindOfClass:NSNumber.class]?rgb176([value unsignedIntValue]):nil;
         glassTint176[i]=[palette176[i] colorWithAlphaComponent:i>=2?.82:.90];
     }
-    id radius=prefs176[@"avatar.percent"];
-    NSInteger percent=[radius isKindOfClass:NSNumber.class]?[radius integerValue]:0;
-    avatarPercent331=percent>=1&&percent<=100?percent:100;
     id clear=prefs176[clearBubbleKey322];
     clearBubble322=[clear isKindOfClass:NSNumber.class]&&[clear boolValue];
 }
@@ -3664,12 +3658,13 @@ static NSUInteger edgeMask658(UIWindow *win);
 static NSUInteger edgeCandidates658[2],edgeRepairs658;
 static NSUInteger rightBound660,rightObserved660,rightRelease660,rightInterrupt660;
 #import "WCDAppearance331.inc"
+#import "WCDColdAvatar332.inc"
 static NSUInteger searchBinds331,searchReleases331,searchMoves331,searchCancels331;
 static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.331";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.332";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3677,7 +3672,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.331 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.332 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3726,9 +3721,9 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"rightNative660 bound=%lu interactive=%lu interrupted=%lu release=%lu mode=%@ delegate=%@\n",
         (unsigned long)rightBound660,(unsigned long)rightObserved660,(unsigned long)rightInterrupt660,
         (unsigned long)rightRelease660,rightMode660?:@"-",rightDelegate660?:@"-"];
-    [out appendFormat:@"looks331 lines=%d avatar=%d percent=%ld hooks=%lu heads=%lu tables=%lu strips=%lu\n",
-        On176(G_global_lines),On176(G_global_avatar),(long)avatarPercent331,(unsigned long)installed331,
-        (unsigned long)headWrites331,(unsigned long)tableWrites331,(unsigned long)lineWrites331];
+    [out appendFormat:@"looks331 lines=%d hooks=%lu tables=%lu strips=%lu\n",
+        On176(G_global_lines),(unsigned long)installed331,(unsigned long)tableWrites331,(unsigned long)lineWrites331];
+    reportColdAvatar332(out);
     [out appendFormat:@"right331 search=%lu moves=%lu cancelled=%lu fallback=%lu\n",
         (unsigned long)searchBinds331,(unsigned long)searchMoves331,(unsigned long)searchCancels331,(unsigned long)searchReleases331];
     [out appendFormat:@"rightPath661 source=%@ handler=%@ edgeEnabled=%d contentEnabled=%d cancelled=%lu finished=%lu releaseReversals=%lu\n",
@@ -33550,7 +33545,10 @@ static void homeInstallHandoffCell569(Class cls,SEL selector){
     IMP prior=method_getImplementation(method);
     IMP hook=imp_implementationWithBlock(^(UITableViewCell *cell){
         ((void(*)(UITableViewCell *,SEL))prior)(cell,selector);
-        if(cell.class==cls)homeHandoffRowPaint569(cell);
+        if(cell.class==cls){
+            coldAvatarRow332(cell);
+            homeHandoffRowPaint569(cell);
+        }
     });
     if(!hook)return;
     if(!class_addMethod(cls,selector,hook,method_getTypeEncoding(method)))method_setImplementation(method,hook);
@@ -33590,6 +33588,7 @@ static void homeInstallPaint562(void){
             IMP hook=imp_implementationWithBlock(^(UITableViewCell *cell){
                 ((void(*)(UITableViewCell *,SEL))prior)(cell,layoutSelector);
                 if(cell.class!=cls)return;
+                coldAvatarRow332(cell);
                 WCGSwipeMenu605 *swipe=objc_getAssociatedObject(cell,&SwipeCellKey605);
                 if(swipe)swipeMenuSync605(swipe.host);
                 homeHandoffRowPaint569(cell);
@@ -36115,6 +36114,7 @@ __attribute__((constructor)) static void start(void) {
             WCD182RecoverFont(NO);
             bannerRefresh317(nil);
             toastRefresh318(nil);
+            if(!launched564)activateColdAvatar332();
             launched564=YES;
             coldQueue326(coldOwner326);
             linkScene218(nil,NO);
@@ -36243,6 +36243,7 @@ __attribute__((constructor)) static void start(void) {
             }
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
+            endColdAvatar332();
             categoryForget202(objc_getAssociatedObject(homeSessionPage561,&CardStateKey));
             textDiscard655();
             WCD184EndBubble();
@@ -36494,7 +36495,7 @@ static void flush176(void){
             if(all||dirt176[G_actions]||dirt176[G_chat]||dirt176[G_actions_multi])multiRefresh307();
             if(all||dirt176[G_global_banner])bannerRefresh317(nil);
             if(all||dirt176[G_global_toast])toastRefresh318(nil);
-            refreshLooks331(all||dirt176[G_global_avatar],all||dirt176[G_global_lines]);
+            if(all||dirt176[G_global_lines])refreshLines331();
             if(all||dirt176[G_chat])inputIconSettings315();
             if(all||dirt176[G_actions]||dirt176[G_actions_plus]||dirt176[G_actions_location])
                 for(UIViewController *chat in chats176.allObjects)plusRefresh252(chat);
@@ -36763,7 +36764,6 @@ static BOOL editable176(NSUInteger i){
 }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)s {
     if(self.matches)return self.matches.count;
-    if(self.groupIndex==G_global&&s==1&&On176(G_global_avatar))return groupEnd176(G_global)-G_global;
     if(self.groupIndex==G_actions&&s==1)return groupEnd176(G_actions)-G_actions;
     if(self.groupIndex==G_bubble&&s==1)return clearBubble322?1:6;
     if(self.groupIndex)return s==0?1:groupEnd176(self.groupIndex)-self.groupIndex-1;
@@ -36783,7 +36783,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.331";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.332";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
@@ -36794,7 +36794,6 @@ static BOOL editable176(NSUInteger i){
     if(!self.groupIndex)return sections181()[path.section][path.row].integerValue;
     if(!path.section)return self.groupIndex;
     if(self.groupIndex==G_bubble&&path.section==1)return path.row?-10-(path.row-1):ClearBubbleRow322;
-    if(self.groupIndex==G_global&&path.row==groupEnd176(G_global)-G_global-1)return AvatarRow331;
     if(self.groupIndex==G_actions&&path.row==groupEnd176(G_actions)-G_actions-1)return -250;
     return self.groupIndex+1+path.row;
 }
@@ -36847,11 +36846,6 @@ static BOOL editable176(NSUInteger i){
         c.secondaryText=@"选择私聊和群聊的常用功能，拖动调整顺序";
         c.image=[UIImage systemImageNamed:@"list.bullet.indent"];
         trailing=preferenceArrow181(nil,NO);
-        cell.selectionStyle=UITableViewCellSelectionStyleDefault;
-    }else if(i==AvatarRow331){
-        c.text=@"圆角程度";
-        c.secondaryText=@"100% 为圆形";
-        trailing=preferenceArrow181([NSString stringWithFormat:@"%ld%%",(long)avatarPercent331],YES);
         cell.selectionStyle=UITableViewCellSelectionStyleDefault;
     }else if(i>=0||i==-1||i==EE7SwitchRow179){
         BOOL diag=i==-1,mini=i==EE7SwitchRow179;
@@ -36931,10 +36925,10 @@ static BOOL editable176(NSUInteger i){
     if(i<0||i>=G_count||!editable176(i))return;
     // A navigation-only change must not invalidate the message table or replay group layouts.
     if(i==G_global_top||i==G_global_title||i==G_global_sides)dirt176[G_global_top]=YES;
-    else if(i==G_global_avatar||i==G_global_lines)dirt176[i]=YES;
+    else if(i==G_global_lines)dirt176[i]=YES;
     else dirt176[parent176[i]?:i]=YES;
     prefs176[key176(i)]=@(sender.on);
-    [self changed176:(!i||!parent176[i]||i==G_global_top||i==G_global_avatar||self.matches!=nil)];
+    [self changed176:(!i||!parent176[i]||i==G_global_top||self.matches!=nil)];
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
@@ -36954,21 +36948,6 @@ static BOOL editable176(NSUInteger i){
     }else if(i==-250){
         [self.navigationController pushViewController:[[WCDGlassSettings176Plus250 alloc]
             initWithStyle:UITableViewStyleInsetGrouped] animated:YES];
-    }else if(i==AvatarRow331&&On176(G_global_avatar)){
-        UIAlertController *picker=[UIAlertController alertControllerWithTitle:@"头像圆角" message:@"按头像短边的一半计算，100% 为圆形。" preferredStyle:UIAlertControllerStyleActionSheet];
-        __weak typeof(self) weak=self;
-        for(NSNumber *n in @[@20,@40,@60,@80,@100]){
-            NSString *label=[NSString stringWithFormat:@"%@%%%@",n,n.integerValue==avatarPercent331?@"（当前）":@""];
-            [picker addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){
-                if(!weak||!On176(G_global_avatar))return;
-                prefs176[@"avatar.percent"]=n;dirt176[G_global_avatar]=YES;
-                [weak changed176:YES];
-            }]];
-        }
-        [picker addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-        picker.popoverPresentationController.sourceView=tableView;
-        picker.popoverPresentationController.sourceRect=[tableView rectForRowAtIndexPath:path];
-        [self presentViewController:picker animated:YES completion:nil];
     }else if(i<=-10&&i>=-13){
         self.colorIndex=-10-i;
         UIColorPickerViewController *picker=[UIColorPickerViewController new];
@@ -36981,7 +36960,7 @@ static BOOL editable176(NSUInteger i){
     }else if(i==-2||i==-14){
         BOOL all=i==-2;
         UIAlertController *dialog=[UIAlertController alertControllerWithTitle:all?@"恢复默认设置？":@"恢复默认气泡颜色？"
-            message:all?@"开启常规液态玻璃和 EE7浮窗，关闭实验导航、去除分割线和头像圆角，恢复默认气泡颜色和微信字体，保留已导入的字体，关闭飘雪并显示诊断按钮。":@"重置浅色、深色下的收发颜色，其他设置保持不变。" preferredStyle:UIAlertControllerStyleAlert];
+            message:all?@"开启常规液态玻璃和 EE7浮窗，关闭实验导航和去除分割线，恢复默认气泡颜色和微信字体，保留已导入的字体，关闭飘雪并显示诊断按钮。":@"重置浅色、深色下的收发颜色，其他设置保持不变。" preferredStyle:UIAlertControllerStyleAlert];
         [dialog addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
         __weak typeof(self) weak=self;
         [dialog addAction:[UIAlertAction actionWithTitle:@"恢复" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a){
