@@ -183,7 +183,7 @@ static void installSnackFixture319(UIWindow *w){
                 styleOK322,systemTint322,glassFill322,layerFill322,tintAlpha322,refAlpha322,clearObject322];
             status.text=[NSString stringWithFormat:@"save=%d loading=%d custom=%d fallback=%d ready=%d material=%d pass=%d stable=%d follow=%d clean=%d guard=%d off=%d back=%d hide=%d sticker=%lu adding=%lu clear=%lu errors=%lu",
                 save,loading,custom,fallback,ready,material,pass,stable,follow,clean,guard,off,back,hide,(unsigned long)sticker,(unsigned long)adding,(unsigned long)clear,toastErrors318+snackErrors319];
-            status.text=[status.text stringByAppendingFormat:@" %@",checks];
+            status.text=[status.text stringByAppendingFormat:@" %@ request=%d reported=%d reference=%d",checks,requested322,reported322,reference322];
             [root addSubview:status];
         });
     });

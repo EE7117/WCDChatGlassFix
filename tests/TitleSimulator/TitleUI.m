@@ -72,6 +72,38 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     XCTAssertLessThanOrEqual([v[@"fill"] intValue],0);
     XCTAssertLessThanOrEqual([v[@"layer"] intValue],0);
     XCTAssertEqual([v[@"clear"] intValue],127,@"clear bubble flags %@",v);
+    XCTAssertEqual([v[@"request"] intValue],1);
+    XCTAssertEqualObjects(v[@"reported"],v[@"reference"]);
+    // Compare identical interior regions in the rendered sample, native
+    // Clear control and Regular negative control on a two-tone background.
+    UIImage *image=[[XCUIScreen mainScreen] screenshot].image;
+    int w=(int)round(app.frame.size.width),h=(int)round(app.frame.size.height);
+    XCTAssertTrue(w>=320&&h>660&&image.CGImage);
+    if(w>=320&&h>660&&image.CGImage){
+        NSMutableData *data=[NSMutableData dataWithLength:w*h*4];
+        CGColorSpaceRef space=CGColorSpaceCreateDeviceRGB();
+        CGContextRef c=CGBitmapContextCreate(data.mutableBytes,w,h,8,w*4,space,
+                                            kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big);
+        CGColorSpaceRelease(space);
+        XCTAssertTrue(c!=NULL);
+        if(c){
+            CGContextDrawImage(c,CGRectMake(0,0,w,h),image.CGImage);
+            CGContextRelease(c);
+            const uint8_t *rgb=data.bytes;
+            double clearDelta=0,regularDelta=0;
+            int count=0;
+            for(int y=560;y<592;y++)for(int x=w/2-30;x<w/2+30;x++)for(int k=0;k<3;k++){
+                int p=(y*w+x)*4+k;
+                clearDelta+=abs(rgb[p-112*4]-rgb[p]);
+                regularDelta+=abs(rgb[p+112*4]-rgb[p]);
+                count++;
+            }
+            clearDelta/=count;regularDelta/=count;
+            NSLog(@"TITLE306_UI bubble322 samples=%d clearDelta=%.3f regularDelta=%.3f",count,clearDelta,regularDelta);
+            XCTAssertLessThan(clearDelta,10.0);
+            XCTAssertGreaterThan(regularDelta,clearDelta+3.0);
+        }
+    }
     XCUIElement *tag=app.buttons[@"addTag319"];
     XCTAssertTrue([tag waitForExistenceWithTimeout:5]);
     [tag tap];

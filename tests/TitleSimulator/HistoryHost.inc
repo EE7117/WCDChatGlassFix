@@ -22,7 +22,10 @@ static NSMapTable *pageBases176;
 @implementation WCGSettingsCards530 @end
 static BOOL groupRoomAllowed545(void){return YES;}
 static BOOL sides176(void){return YES;}
-static void wcgRememberEffect551(UIView *v,NSInteger style,CGFloat radius){}
+static char requestedStyle322;
+static void wcgRememberEffect551(UIView *v,NSInteger style,CGFloat radius){
+    objc_setAssociatedObject(v,&requestedStyle322,@(style),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 static CGRect payeeFieldRect622(WCGSettingsCards530 *s,UISearchBar *bar,UITextField *f){return f.bounds;}
 static void listSearchBaseApply601(WCGSettingsCards530 *s,UISearchBar *bar,BOOL active){}
 static UIView *contactCardsNewGlass531(CGRect frame,CGFloat radius);

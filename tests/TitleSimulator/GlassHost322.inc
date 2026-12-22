@@ -54,6 +54,35 @@ static UIView *messageMaterial610(CGRect frame,CGFloat radius,BOOL flat){
 @end
 
 static int styleOK322,systemTint322,glassFill322,layerFill322,tintAlpha322,refAlpha322,clearObject322;
+static int requested322,reported322,reference322;
+// Use Apple's factory directly as the independent visual reference. The
+// public SDK has a style constructor, but no documented style getter.
+static UIVisualEffectView *referenceGlass322(BOOL clear){
+#if defined(__IPHONE_26_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
+    UIGlassEffect *effect=[UIGlassEffect effectWithStyle:clear?UIGlassEffectStyleClear:UIGlassEffectStyleRegular];
+    effect.interactive=YES;
+    UIVisualEffectView *glass=[[UIVisualEffectView alloc] initWithEffect:effect];
+    glass.cornerConfiguration=[UICornerConfiguration configurationWithRadius:[UICornerRadius fixedRadius:17]];
+    glass.userInteractionEnabled=NO;
+    return glass;
+#else
+    return (id)wcgUIKitMaterial247(CGRectMake(0,0,94,48),17,clear?1:0,nil,YES);
+#endif
+}
+static void displayGlass322(UIView *root,UIView *sample,UIView *clear,UIView *regular){
+    if(!sample||!clear||!regular)return;
+    UIView *back=[[UIView alloc] initWithFrame:CGRectMake(0,520,root.bounds.size.width,112)];
+    back.backgroundColor=[UIColor colorWithRed:.10 green:.72 blue:.93 alpha:1];
+    UIView *stripe=[[UIView alloc] initWithFrame:CGRectMake(0,56,back.bounds.size.width,56)];
+    stripe.backgroundColor=[UIColor colorWithRed:.99 green:.62 blue:.15 alpha:1];
+    [back addSubview:stripe];[root addSubview:back];
+    NSInteger x=floor(back.bounds.size.width*.5)-112;
+    for(UIView *glass in @[sample,clear,regular]){
+        glass.frame=CGRectMake(x-47,32,94,48);
+        [back addSubview:glass];x+=112;
+    }
+    [back layoutIfNeeded];
+}
 static int alpha322(UIColor *color){
     return color?(int)lround(CGColorGetAlpha(color.CGColor)*1000):-1;
 }
@@ -65,9 +94,13 @@ static NSUInteger bubbleFixture322(UIView *root){
     UIVisualEffectView *v=(id)bubbleMaterial322(b,17,NO);
     // Compare to a pristine UIKit Clear effect on the same runtime. A
     // transparent view may expose nil instead of a specific UIColor object.
-    UIVisualEffect *native=wcgUIKitEffect247(wcgGlassStyle548(YES),YES);
+    UIVisualEffectView *reference=referenceGlass322(YES);
+    UIVisualEffect *native=reference.effect;
     UIColor *original=[native valueForKey:@"tintColor"],*tint=[v.effect valueForKey:@"tintColor"];
-    styleOK322=wcgGlassStyle548(YES)!=wcgGlassStyle548(NO)&&wcgEffectHasStyle566(v.effect,cls,wcgGlassStyle548(YES));
+    requested322=[objc_getAssociatedObject(v,&requestedStyle322) intValue];
+    reported322=wcgEffectHasStyle566(v.effect,cls,wcgGlassStyle548(YES));
+    reference322=wcgEffectHasStyle566(native,cls,wcgGlassStyle548(YES));
+    styleOK322=requested322==1&&wcgGlassStyle548(YES)==1&&[v.effect isKindOfClass:cls]&&reported322==reference322;
     tintAlpha322=alpha322(tint);refAlpha322=alpha322(original);
     systemTint322=native&&(original==tint||[original isEqual:tint]||(tintAlpha322<=0&&refAlpha322<=0));
     glassFill322=alpha322(v.backgroundColor);
@@ -106,5 +139,6 @@ static NSUInteger bubbleFixture322(UIView *root){
     if(!textTake655(table,b,17,UIColor.systemBlueColor)&&pool.count==1)flags|=32;
     if(v&&textTake655(table,b,17,nil)==v&&pool.count==0)flags|=64;
     clearBubble322=NO;textDiscard655();[table removeFromSuperview];
+    displayGlass322(root,v,reference,referenceGlass322(NO));
     return flags;
 }
