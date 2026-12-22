@@ -73,6 +73,7 @@ jobs:
           python3 tests/base324.py
           python3 tests/return325.py
           python3 tests/cold326.py
+          python3 tests/snow327.py
       - name: Compile iOS arm64 dylib
         shell: bash
         run: |
@@ -90,12 +91,12 @@ jobs:
             -framework CoreText \
             -framework UniformTypeIdentifiers \
             -Wl,-install_name,@rpath/WCDChatGlassFix.dylib \
-            Tweak.m -o dist/WCDGlass117-0.5.326.dylib
-          file dist/WCDGlass117-0.5.326.dylib
+            Tweak.m -o dist/WCDGlass117-0.5.327.dylib
+          file dist/WCDGlass117-0.5.327.dylib
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          xcrun lipo dist/WCDGlass117-0.5.326.dylib -verify_arch arm64
-          strings dist/WCDGlass117-0.5.326.dylib > dist/strings.txt
-          grep -F 'WCDGlass117 0.5.326 diagnostic' dist/strings.txt
+          xcrun lipo dist/WCDGlass117-0.5.327.dylib -verify_arch arm64
+          strings dist/WCDGlass117-0.5.327.dylib > dist/strings.txt
+          grep -F 'WCDGlass117 0.5.327 diagnostic' dist/strings.txt
           grep -F 'edge285 swipe=' dist/strings.txt
           grep -F 'swipe286 probes=' dist/strings.txt
           grep -F 'swipe287 writes=' dist/strings.txt
@@ -148,6 +149,7 @@ jobs:
           grep -F 'base324 hot=' dist/strings.txt
           grep -F 'return325 saved=' dist/strings.txt
           grep -F 'cold326 attempted=' dist/strings.txt
+          grep -F 'snow327 early=' dist/strings.txt
           grep -F 'devicePress286 clipped=' dist/strings.txt
           grep -F 'fold285 button=' dist/strings.txt
           grep -F 'location274 direct=' dist/strings.txt
@@ -171,14 +173,14 @@ jobs:
             exit 1
           fi
           versions="$(grep -Eo 'WCDGlass117 [0-9]+\.[0-9]+\.[0-9]+ diagnostic' dist/strings.txt)"
-          test "$versions" = 'WCDGlass117 0.5.326 diagnostic'
+          test "$versions" = 'WCDGlass117 0.5.327 diagnostic'
           rm dist/strings.txt
-          shasum -a 256 dist/WCDGlass117-0.5.326.dylib
+          shasum -a 256 dist/WCDGlass117-0.5.327.dylib
       - name: Upload dylib
         uses: actions/upload-artifact@v4
         with:
-          name: WCDGlass117-0.5.326-${{ github.run_id }}-${{ github.run_attempt }}
-          path: dist/WCDGlass117-0.5.326.dylib
+          name: WCDGlass117-0.5.327-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/WCDGlass117-0.5.327.dylib
           if-no-files-found: error
           retention-days: 14
 

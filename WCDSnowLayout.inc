@@ -18,6 +18,14 @@ static NSString *const wsGeometryChanged291=@"WCDGlass117.Snow.Geometry";
 // The registries observe only buttons built by this project, and navigation
 // controllers already resolved during normal bar layout. Never retain a page.
 static NSMapTable<UIView *,NSNumber *> *wsButtons292;
+// These are the actual moving hosts we create. The search material can be
+// nested several levels below its pill. The list canvas scrolls by bounds.
+static NSHashTable<UIView *> *wsSearchRims327;
+static char wsCanvas327;
+static void wsSearchRim327(UIView *host){
+    if(!wsSearchRims327)wsSearchRims327=[NSHashTable weakObjectsHashTable];
+    [wsSearchRims327 addObject:host];
+}
 // Only plugin-created operation capsules. A WeToast presenter can sit outside
 // the main root. Map its upper rim into the existing scene's weather world.
 static NSHashTable<UIView *> *wsToastRims318;
@@ -139,6 +147,8 @@ static NSArray<WCDSnowSurface291 *> *wsDiscover291(UIView *root,UIViewController
     WCDSnowShape291 shape=radius>0||tab?WCDSnowRounded291:WCDSnowCapsule291;
     NSMutableArray *items=[NSMutableArray arrayWithObject:
         [WCDSnowSurface291 on:main rect:CGRectNull shape:shape radius:radius]];
+    if(!main.clipsToBounds&&!main.layer.mask&&![main isKindOfClass:UIVisualEffectView.class])
+        ((WCDSnowSurface291 *)items.firstObject).mount=main;
     CGRect bar=[main convertRect:main.bounds toView:root];
     for(UIView *v in circles){
         if(!wsOwns313(v,page,root))continue;
@@ -147,7 +157,9 @@ static NSArray<WCDSnowSurface291 *> *wsDiscover291(UIView *root,UIViewController
            r.size.height<.62*bar.size.height||r.size.height>1.5*bar.size.height||
            CGRectIntersectsRect(bar,r)||CGRectGetMinX(r)<CGRectGetMaxX(bar)||
            CGRectGetMinX(r)-CGRectGetMaxX(bar)>1.5*bar.size.height)continue;
-        [items addObject:[WCDSnowSurface291 on:v rect:CGRectNull shape:WCDSnowCircle291 radius:0]];
+        WCDSnowSurface291 *side=[WCDSnowSurface291 on:v rect:CGRectNull shape:WCDSnowCircle291 radius:0];
+        if(!v.clipsToBounds&&!v.layer.mask&&![v isKindOfClass:UIVisualEffectView.class])side.mount=v;
+        [items addObject:side];
         break;
     }
     return items;
@@ -183,11 +195,14 @@ static WCDSnowSurface291 *wsInclude292(NSMutableArray<WCDSnowSurface291 *> *item
           shape:(board||radius>0)?WCDSnowRounded291:WCDSnowCapsule291 radius:radius];
     if(board){surface.role=WS296_BOARD;surface.mount=parent;}
     surface.candidate=f; surface.interior=YES; surface.viewport=clip;
-    // An ordinary, unclipped backing can carry its own decoration during
-    // scrolling. Never put layers inside the effect's material hierarchy.
-    if(parent.class==UIView.class&&!parent.clipsToBounds&&!parent.layer.mask&&
-       [view isKindOfClass:UIVisualEffectView.class]&&
-       CGRectEqualToRect(view.frame,parent.bounds)&&parent!=root)surface.mount=parent;
+    // Only use an unclipped host or our own public list content canvas.
+    // A decoration is a sibling of the material, never part of its backdrop.
+    if(!parent.clipsToBounds&&!parent.layer.mask&&parent!=root&&
+       (objc_getAssociatedObject(parent,&wsCanvas327)||
+        (parent.class==UIView.class&&[view isKindOfClass:UIVisualEffectView.class]&&
+         CGRectEqualToRect(view.frame,parent.bounds))))surface.mount=parent;
+    if(!surface.mount&&[view isKindOfClass:UIControl.class]&&!view.clipsToBounds&&
+       !view.layer.mask&&![view isKindOfClass:UITextField.class])surface.mount=view;
     [items addObject:surface];
     return surface;
 }
@@ -436,6 +451,13 @@ static NSArray<WCDSnowSurface291 *> *wsGlass292(UIView *root,NSArray<WCDSnowSurf
         [items addObject:item];
     }
     NSUInteger bottom=items.count;
+    for(UIView *host in wsSearchRims327){
+        if(host.window!=root.window||!wsOwns313(host,page,root))continue;
+        WCDSnowSurface291 *face=wsInclude292(items,host,root,0);
+        face.channel325=91;
+        if(![host isKindOfClass:UIVisualEffectView.class])face.mount=host;
+        else if(host.superview!=root)face.mount=host.superview;
+    }
     for(UIView *pill in wsToastRims318){
         if(items.count>=WSN_SURFACES-2)break;
         CGRect box=wsToastBox318(pill,root);

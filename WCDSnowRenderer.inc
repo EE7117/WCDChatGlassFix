@@ -79,6 +79,7 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     BOOL _resetFlights,_transit;
     unsigned long _plans,_checks,_flying,_pauses,_swaps,_resumed;
     unsigned long _saved325,_restored325,_rebuilt325;
+    unsigned long _early327,_probes327,_rejoins327;
     double _nextPaint,_nextVideo;
     unsigned long _videoSkips,_videoEntries;
     BOOL _movie;
@@ -99,7 +100,12 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     NSMutableArray<WCDSnowPage325 *> *_shelves325;
     NSArray *_route325;
     NSUInteger _lanes325[WSN_SURFACES];
-    BOOL _softStart325[WSN_SURFACES];
+    __weak UIViewController *_destination327;
+    __weak UIView *_incomingBody327;
+    WCDSnowPage325 *_arrival327;
+    NSMutableArray<WCDSnowTrail327 *> *_trails327;
+    unsigned _attempt327;
+    BOOL _pending327;
     NSMutableArray<WCDSnowRest325 *> *_waiting325;
     BOOL _manual,_hasPage,_crossed;
     WSSpan294 _lastSpan;
@@ -155,6 +161,7 @@ static BOOL wsBoundaries291;
     // Local caps have a parent outside the overlay. Their lifetime is
     // strictly that of this scene, also when Reduce Motion is switched on.
     for(int k=0;k<WSN_SURFACES;k++)[_snowClip[k] removeFromSuperlayer];
+    for(WCDSnowTrail327 *trail in _trails327)[trail->cap removeFromSuperlayer];
     free(_world);
 }
 - (void)didMoveToWindow {
@@ -261,6 +268,7 @@ static BOOL wsBoundaries291;
 - (void)makeCap:(int)k {
     CALayer *box=_snowClip[k]=[CALayer layer];
     CAShapeLayer *cap=_snow[k]=[CAShapeLayer layer];
+    box.anchorPoint=CGPointZero;
     cap.anchorPoint=CGPointZero;
     cap.lineJoin=kCALineJoinRound;
     [self tint:cap];
@@ -278,9 +286,11 @@ static BOOL wsBoundaries291;
         WCDSnowSurface291 *f=_faces[k];
         if(!s->loaded||!s->n||!f||f.toast318||(!f.anchor&&!_lanes325[k]))continue;
         WCDSnowRest325 *r=[WCDSnowRest325 new];
+        r->hint=f;
         r->lane=_lanes325[k];r->anchor=f.anchor;r->part=f.part;r->role=f.role;
         r->interior=f.interior;r->local=f.rect;r->width=s->width;
-        if(f.mount&&f.mount!=f.anchor&&f.mount!=body)r->carrier=f.mount;
+        if(f.mount&&f.mount!=f.anchor&&f.mount!=body&&!objc_getAssociatedObject(f.mount,&wsCanvas327))
+            r->carrier=f.mount;
         r->heights=[NSData dataWithBytes:s->height length:s->n*sizeof(double)];
         if(!rims)rims=[NSMutableArray array];
         [rims addObject:r];_saved325++;
@@ -298,51 +308,59 @@ static BOOL wsBoundaries291;
     if(!_shelves325)_shelves325=[NSMutableArray array];
     // At most 12 x 24 x 1024 doubles, normally a few KB per page.
     [_shelves325 addObject:entry];
-    if(_shelves325.count>12)[_shelves325 removeObjectAtIndex:0];
+    if(_shelves325.count>12)[_shelves325 removeObjectAtIndex:_shelves325.firstObject==_arrival327?1:0];
+}
+// Peek without taking the cache from a destination that may be cancelled.
+- (WCDSnowPage325 *)shelf327:(UIViewController *)page route:(NSArray *)route {
+    WCDSnowPage325 *match=nil;
+    for(WCDSnowPage325 *entry in _shelves325.reverseObjectEnumerator){
+        UIViewController *owner=entry->owner;
+        if(owner==page&&entry->body==page.viewIfLoaded)return entry;
+        if(match||!route||![entry->route isEqual:route]||
+           (owner!=page&&(owner.viewIfLoaded.window||owner.navigationController.viewIfLoaded.window)))continue;
+        match=entry;
+    }
+    return match;
 }
 - (void)take325:(UIViewController *)page {
     if(!page||!_body313||!_world->config.accumulate||_world->config.weather==WS297_RAIN)return;
     _route325=wsRoute325(page);
     if(_waiting325.count)return;
-    NSUInteger match=NSNotFound;
-    for(NSUInteger i=_shelves325.count;i>0;i--){
-        WCDSnowPage325 *entry=_shelves325[i-1];
-        UIViewController *owner=entry->owner;
-        if(owner==page&&entry->body==_body313){match=i-1;break;}
-        // Do not borrow from another live page deeper in the stack.
-        if(match!=NSNotFound||!_route325||![entry->route isEqual:_route325]||
-           (owner!=page&&(owner.viewIfLoaded.window||owner.navigationController.viewIfLoaded.window)))continue;
-        match=i-1;
-    }
-    if(match!=NSNotFound){
-        WCDSnowPage325 *entry=_shelves325[match];
+    WCDSnowPage325 *entry=[self shelf327:page route:_route325];
+    if(entry){
         _waiting325=entry->rims;
-        [_shelves325 removeObjectAtIndex:match];
+        [_shelves325 removeObjectIdenticalTo:entry];
     }
 }
-- (void)resume325:(WCDSnowSurface291 *)f slot:(int)k {
+static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSurface291 *f,
+                                      NSUInteger lane,BOOL *rebuilt){
     UIView *v=f.anchor;
-    if(!v||f.toast318||!_body313)return;
-    NSUInteger match=NSNotFound;
-    BOOL rebuilt=NO;
-    for(NSUInteger i=_waiting325.count;i>0;i--){
-        WCDSnowRest325 *r=_waiting325[i-1];
+    if(!v||f.toast318)return nil;
+    WCDSnowRest325 *match=nil;
+    BOOL ambiguous=NO;
+    for(WCDSnowRest325 *r in rims){
         if(r->part!=f.part||r->role!=f.role||r->interior!=f.interior||
            (!f.part&&!CGRectEqualToRect(r->local,f.rect)))continue;
         UIView *old=r->anchor,*carrier=r->carrier;
         if(old==v||(carrier&&carrier==f.mount&&v.superview==carrier&&!old.window)){
-            match=i-1;rebuilt=NO;break;
+            *rebuilt=NO;return r;
         }
-        if(old.window||!r->lane||r->lane!=_lanes325[k])continue;
-        if(match!=NSNotFound)return; // ambiguous reconstructed rim
-        match=i-1;rebuilt=YES;
+        if(old.window||!r->lane||r->lane!=lane)continue;
+        if(match)ambiguous=YES;
+        match=r;
     }
-    if(match==NSNotFound)return;
-    WCDSnowRest325 *r=_waiting325[match];
+    *rebuilt=YES;
+    return ambiguous?nil:match;
+}
+- (void)resume325:(WCDSnowSurface291 *)f slot:(int)k {
+    if(!_body313)return;
+    BOOL rebuilt=NO;
+    WCDSnowRest325 *r=wsMatchRest327(_waiting325,f,_lanes325[k],&rebuilt);
+    if(!r)return;
     if(wsResume325(_world,&_world->surfaces[k],r->width,r->heights.bytes,r->heights.length)){
-        _restored325++;_rebuilt325+=rebuilt;_softStart325[k]=YES;
+        _restored325++;_rebuilt325+=rebuilt;
     }
-    [_waiting325 removeObjectAtIndex:match];
+    [_waiting325 removeObjectIdenticalTo:r];
 }
 - (void)bind:(WCDSnowSurface291 *)face slot:(int)k {
     WCDSnowSurface291 *old=_faces[k];
@@ -350,7 +368,6 @@ static BOOL wsBoundaries291;
     if(!face||old.anchor!=face.anchor||old.part!=face.part||old.role!=face.role||
        old.interior!=face.interior||(!face.part&&!CGRectEqualToRect(old.rect,face.rect))){
         _lanes325[k]=wsLane325(face,_page,k,_manual);
-        _softStart325[k]=NO;
         // This slot can be reassigned while debris from its previous owner
         // is still airborne. Those particles may land on the replacement.
         if(old){
@@ -361,7 +378,6 @@ static BOOL wsBoundaries291;
             for(int j=0;j<previous->water.count;j++)_world->rainOut+=previous->water.beads[j].mass;
             memset(previous,0,sizeof(WSSurface));
             if(_snowClip[k]){
-                [_snowClip[k] removeAnimationForKey:@"snow.resume"];
                 _snowClip[k].hidden=YES; _snow[k].path=nil;
                 _water[k].path=_light[k].path=_splash[k].path=nil;
                 [_snowClip[k] removeFromSuperlayer];
@@ -396,6 +412,7 @@ static BOOL wsBoundaries291;
     BOOL used[WSN_SURFACES]={0};
     // Registry order is not stable. Preserve each live view's own height
     // field even if a different card or button appears ahead of it.
+    NSUInteger spare=WSN_SURFACES-2-visible.count;
     for(int k=2;k<WSN_SURFACES;k++){
         UIView *v=_faces[k].anchor;
         if(!v){if(_faces[k])[self bind:nil slot:k];continue;}
@@ -404,6 +421,13 @@ static BOOL wsBoundaries291;
             if(!used[j]&&visible[j].anchor==v&&visible[j].part==_faces[k].part){
                 match=visible[j];used[j]=YES;break;
             }
+        }
+        // An attached, uniquely identified search pill can scroll outside
+        // the viewport and back. Do not discard its snow on a discovery tick.
+        // Never reserve a slot at the expense of a visible rim or a reused row.
+        if(!match&&spare&&_faces[k].channel325==91&&_world->surfaces[k].loaded&&
+           v.window&&[wsSearchRims327 containsObject:v]&&wsOwns313(v,_page,root)){
+            spare--;continue;
         }
         [self bind:match slot:k];
     }
@@ -426,14 +450,18 @@ static BOOL wsBoundaries291;
     // Put just the path into the non-clipping local coordinate system. CA
     // then applies the same ancestor animations to glass and cap atomically.
     BOOL local=NO;
+    CGFloat ratio=1;
     if(!_transit&&mount&&(mount.window==self.window||(face.toast318&&wsToastWindow318(mount,self.window)))&&
        !mount.clipsToBounds&&!mount.layer.mask&&
        (mount==anchor||anchor.superview==mount)){
         CGRect r=face.placement;
-        if(!CGRectIsEmpty(r)&&fabs(r.size.width-s->width)<.5){
+        if(!CGRectIsEmpty(r)&&s->width>0&&r.size.width>=s->width*.5&&r.size.width<=s->width*2){
+            // A pressed pill can be scaled by its ancestor. Undo that scale
+            // once in local space, letting CA carry the path with the pill.
+            ratio=r.size.width/s->width;
             local=YES;
             origin=r.origin;
-            clip=CGRectMake(origin.x-1,origin.y-21,s->width+2,s->radius+23);
+            clip=CGRectMake(origin.x-ratio,origin.y-21*ratio,s->width+2,s->radius+23);
             alpha=anchor==mount?1:anchor.alpha;
         }
     }
@@ -443,15 +471,19 @@ static BOOL wsBoundaries291;
         if(local)[parent addSublayer:box];else [parent insertSublayer:box atIndex:0];
     }
     BOOL cropped=!local&&(CGRectGetMinX(clip)>origin.x+.01||CGRectGetMaxX(clip)<origin.x+s->width-.01);
+    if(fabs(box.sublayerTransform.m11-ratio)>.0001)
+        box.sublayerTransform=CATransform3DMakeScale(ratio,ratio,1);
     if(box.masksToBounds!=cropped)box.masksToBounds=cropped;
     if(!CGRectEqualToRect(box.frame,clip))box.frame=clip;
     if(fabs(box.opacity-alpha)>.001)box.opacity=alpha;
     CGRect bounds=CGRectMake(-1,-21,s->width+2,s->radius+23);
     if(!CGRectEqualToRect(_snow[k].bounds,bounds))_snow[k].bounds=bounds;
-    CGPoint position=CGPointMake(origin.x-clip.origin.x-1,origin.y-clip.origin.y-21);
+    CGPoint position=local?CGPointZero:CGPointMake(origin.x-clip.origin.x-1,origin.y-clip.origin.y-21);
     if(!CGPointEqualToPoint(_snow[k].position,position))_snow[k].position=position;
     if(box.hidden)box.hidden=NO;
 }
+#import "WCDSnowArrival327.inc"
+
 // Preserve real water and snow across interactive cancellation, but do
 // not freeze a splash in the air or replay it when a movie is closed.
 - (void)retireSplashes298 {
@@ -479,18 +511,32 @@ static BOOL wsBoundaries291;
         UIViewController *to=[context viewControllerForKey:UITransitionContextToViewControllerKey];
         // Back-to-back push and pop can have no idle display tick in between.
         if(_hasPage&&from&&from!=_page&&to==page&&from!=to)_crossed=YES;
+        [self arrive327:to from:from];
         BOOL hasSnow=NO;
         for(int k=0;k<WSN_SURFACES;k++){
             _world->surfaces[k].visible=false;
             hasSnow|=wsHasCap297(&_world->surfaces[k]);
         }
         if(!hasSnow)return;
-        CALayer *canvas=self.layer.presentationLayer;
-        CGRect exposed=from==_page&&!_crossed?wsExitClip294(from,to,self,canvas,&_lastSpan):CGRectNull;
+        CALayer *canvas=nil;
+        CGRect exposed=CGRectNull;
+        BOOL measured=NO,leaving=from==_page&&!_crossed;
+        BOOL reversing=_crossed&&to==_page&&to.viewIfLoaded==_body313;
         WSVisibility293 cache[64]={0};
         for(int k=0;k<WSN_SURFACES;k++){
             WSSurface *s=&_world->surfaces[k];
             if(!wsHasCap297(s)||!_snowClip[k])continue;
+            // Native page stacking already clips a local layer under the
+            // incoming page. Do not replay the last presentation frame.
+            UIView *mount=_faces[k].mount;
+            if((leaving||reversing)&&mount&&mount.window==self.window&&_body313&&
+               _snowClip[k].superlayer==mount.layer&&[mount isDescendantOfView:_body313]&&
+               (_faces[k].anchor==mount||_faces[k].anchor.superview==mount))continue;
+            if(!measured&&leaving){
+                canvas=self.layer.presentationLayer;
+                exposed=wsExitClip294(from,to,self,canvas,&_lastSpan);
+                measured=YES;
+            }
             CGFloat radius=0,alpha=0;
             CGRect clip=CGRectNull,f=CGRectNull;
             // A shared bar or a recycled rim can already belong to the
@@ -508,6 +554,7 @@ static BOOL wsBoundaries291;
         }
         return;
     }
+    if(_trails327.count&&page==_destination327)_rejoins327++;
     BOOL changed=_hasPage&&(_crossed||page!=_page||_body313!=page.viewIfLoaded);
     if(changed){
         // Also handles an unanimated switch or two pushes between ticks.
@@ -524,6 +571,7 @@ static BOOL wsBoundaries291;
         for(int k=0;k<WSN_SURFACES;k++)_faces[k]=nil;
         _items=nil;
     }else if(_transit&&_hasPage)_resumed++;
+    if(_attempt327)[self finishArrival327];
     if(changed||_transit)_nextDiscovery=_nextBase=_nextPaint=0;
     if(!_hasPage||changed){
         _page=page;_body313=page.viewIfLoaded;wsPages313++;
@@ -534,9 +582,8 @@ static BOOL wsBoundaries291;
 }
 - (WCDSnowSurface291 *)faceAt:(int)index { return _faces[index]; }
 - (void)hideDeposits {
+    [self finishArrival327];
     for(int k=0;k<WSN_SURFACES;k++)if(_snowClip[k]){
-        [_snowClip[k] removeAnimationForKey:@"snow.resume"];
-        _softStart325[k]=NO;
         _snowClip[k].hidden=YES; _snow[k].path=nil;
         _water[k].path=_light[k].path=_splash[k].path=nil;
         [_snowClip[k] removeFromSuperlayer];
@@ -579,6 +626,7 @@ static BOOL wsBoundaries291;
     _movie=covered;
     self.hidden=covered;
     if(covered){
+        [self finishArrival327];
         _videoEntries++;
         [self retireSplashes298];
         for(int k=0;k<WSN_SURFACES;k++){
@@ -610,7 +658,9 @@ static BOOL wsBoundaries291;
         UIView *port=face.viewport;
         BOOL tracking=[port isKindOfClass:UIScrollView.class]&&
             (((UIScrollView *)port).dragging||((UIScrollView *)port).decelerating);
-        BOOL moving=movingKeyboard||(!tracking&&wsHasCap297(s));
+        // A local search carrier already inherits scrolling and bounce from
+        // UIKit. Reading the last rendered frame delays visibility by one tick.
+        BOOL moving=movingKeyboard||(!tracking&&face.channel325!=91&&wsHasCap297(s));
         if(face.part==WS295_MAIN&&!movingKeyboard){
             // Text/voice can switch without changing the bar bounds. Check
             // one known child, not its entire hierarchy, between discoveries.
@@ -630,7 +680,7 @@ static BOOL wsBoundaries291;
         // A 30 Hz paint can otherwise show the old long path across a new
         // gap for one refresh. Keep the mass, rebuild only the changed rim.
         if(s->width!=f.size.width||s->radius!=radius){
-            if((face.part||face.role==WS296_BOARD)&&s->loaded)_snow[k].path=nil;
+            if(s->loaded)_snow[k].path=nil;
             if(s->water.count)_water[k].path=_light[k].path=nil;
         }
         wsGeometry(w,s,f.origin.x,f.origin.y,f.size.width,radius);
@@ -671,14 +721,6 @@ static BOOL wsBoundaries291;
             CGPathRef path=wsSnowPath291(s);
             _snow[k].path=path;
             CGPathRelease(path);
-            if(_softStart325[k]){
-                _softStart325[k]=NO;
-                if(!UIAccessibilityIsReduceMotionEnabled()){
-                    CABasicAnimation *appear=[CABasicAnimation animationWithKeyPath:@"opacity"];
-                    appear.fromValue=@0;appear.toValue=@(_snowClip[k].opacity);appear.duration=.10;
-                    [_snowClip[k] addAnimation:appear forKey:@"snow.resume"];
-                }
-            }
             s->dirty=false;
         }
     }

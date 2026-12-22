@@ -19,7 +19,7 @@ manager = read("WCDSnow291.inc")
 layout = read("WCDSnowLayout.inc")
 renderer = read("WCDSnowRenderer.inc")
 settings = read("WCDSnowSettings.inc")
-parts = layout + renderer + manager + read("WCDSnowScope313.inc") + read("WCDSnowReturn325.inc") + settings + read("WCDRainRenderer297.inc")
+parts = layout + renderer + manager + read("WCDSnowScope313.inc") + read("WCDSnowReturn325.inc") + read("WCDSnowArrival327.inc") + settings + read("WCDRainRenderer297.inc")
 for token in ["NSClassFromString", "method_setImplementation", "addGestureRecognizer",
               "UITouch", "hitTest:", "CAEmitterLayer", "dispatch_after", "NSTimer",
               "makeKeyWindow", "makeKeyAndVisible", "bringSubviewToFront:", "valueForKey:"]:

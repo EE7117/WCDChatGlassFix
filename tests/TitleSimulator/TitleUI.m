@@ -168,6 +168,7 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
         XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
     XCTAssertEqual([v[@"moves"] intValue],4);
     XCTAssertEqual([v[@"return325"] intValue],63,@"per-page snow %@",v);
+    XCTAssertEqual([v[@"arrival327"] intValue],511,@"early page-local snow %@",v);
     XCTAssertEqual([v[@"reopen325"] intValue],63,@"recreated pages %@",v);
     [app terminate];
 }

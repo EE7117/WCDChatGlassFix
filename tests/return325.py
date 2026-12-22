@@ -23,11 +23,11 @@ scope=(root/'WCDSnowReturn325.inc').read_text()
 assert '__weak UIViewController *owner' in scope and '__weak UIView *anchor' in scope
 assert 'wsHeading325(parent)' in scope and 'isChat(page)' in scope
 assert not any(t in scope for t in ('NSUserDefaults','NSLog(','dispatch_after','NSClassFromString','valueForKey:'))
-assert '[entry->route isEqual:_route325]' in snow and 'r->lane!=_lanes325[k]' in snow
+assert '[entry->route isEqual:route]' in snow and 'r->lane!=lane' in snow and 'wsMatchRest327(_waiting325,f,_lanes325[k]' in snow
 assert 'f.toast318' in body(snow,'- (void)park325 {')
 assert '_waiting325=nil;_shelves325=nil' in body(snow,'- (void)clearSnow {')
 assert '_waiting325=nil;_shelves325=nil' in body(snow,'- (void)applyWeather:(WSConfig)config {')
-assert 'entry->body==_body313' in snow and 'r->part!=f.part' in snow and 'wsResume325(' in snow
+assert 'entry->body==page.viewIfLoaded' in snow and 'r->part!=f.part' in snow and 'wsResume325(' in snow
 assert 'resume325:face' in body(snow,'- (void)bind:(WCDSnowSurface291 *)face slot:(int)k {')
 
 c="""

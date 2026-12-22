@@ -411,14 +411,18 @@ static inline void wsLeavePage294(WSWorld *w){
 }
 // Import only settled snow into a fresh slot. Zero limit forces wsGeometry
 // to rebuild the arc and cap even if the control width hasn't changed.
-static inline bool wsResume325(WSWorld *w,WSSurface *s,double width,const void *heights,size_t bytes){
+static inline bool wsReadRest327(WSSurface *s,double width,const void *heights,size_t bytes){
     if(s->loaded||!heights||!isfinite(width)||width<2||width>32768||
        bytes<2*sizeof(double)||bytes>sizeof(s->height)||bytes%sizeof(double))return false;
     s->n=(int)(bytes/sizeof(double));
     s->width=width;s->dx=width/s->n;s->limit=0;
     memcpy(s->height,heights,bytes);
-    for(int j=0;j<s->n;j++)w->landed+=s->height[j]*s->dx;
     s->loaded=s->dirty=true;
+    return true;
+}
+static inline bool wsResume325(WSWorld *w,WSSurface *s,double width,const void *heights,size_t bytes){
+    if(!wsReadRest327(s,width,heights,bytes))return false;
+    for(int j=0;j<s->n;j++)w->landed+=s->height[j]*s->dx;
     return true;
 }
 static inline void wsClear293(WSWorld *w){

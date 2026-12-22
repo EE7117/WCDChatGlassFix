@@ -9,6 +9,90 @@ static double mass325(WSSurface *s){
     for(int i=0;i<s->n;i++)mass+=s->height[i]*s->dx;
     return mass;
 }
+// A real hierarchy, two overlapping pages and a controllable coordinator
+// pair. Probe the transition before a normal solver frame is allowed.
+@interface SnowPair327 : NSObject
+@property(nonatomic,weak) UIViewController *from,*to;
+@end
+@implementation SnowPair327
+- (UIViewController *)viewControllerForKey:(UITransitionContextViewControllerKey)key {
+    return [key isEqual:UITransitionContextToViewControllerKey]?self.to:self.from;
+}
+@end
+static CAShapeLayer *snowPath327(UIView *host){
+    for(CALayer *layer in host.layer.sublayers){
+        if(layer.hidden)continue;
+        if([layer isKindOfClass:CAShapeLayer.class]&&((CAShapeLayer *)layer).path)return (id)layer;
+        for(CALayer *cap in layer.sublayers)if(!cap.hidden&&[cap isKindOfClass:CAShapeLayer.class]&&
+            ((CAShapeLayer *)cap).path)return (id)cap;
+    }
+    return nil;
+}
+static unsigned snowArrival327(UIView *root){
+    UIView *stage=[[UIView alloc] initWithFrame:root.bounds];[root addSubview:stage];
+    UIViewController *a=[UIViewController new],*b=[UIViewController new];
+    a.title=@"Snow A";b.title=@"Snow B";
+    a.view.frame=b.view.frame=stage.bounds;
+    [stage addSubview:a.view];[stage addSubview:b.view];
+    UIScrollView *scroll=[[UIScrollView alloc] initWithFrame:stage.bounds];
+    scroll.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
+    scroll.contentSize=CGSizeMake(stage.bounds.size.width,1800);
+    [a.view addSubview:scroll];
+    UIView *rim=[[UIView alloc] initWithFrame:CGRectMake(18,180,290,42)];
+    [scroll addSubview:rim];wsSearchRim327(rim);
+    WCDSnowOverlay291 *snow=[[WCDSnowOverlay291 alloc] initWithFrame:stage.bounds];
+    [stage addSubview:snow];snow->_baseWindow=root.window;
+    WSWorld *w=snow->_world;
+    wsResize(w,stage.bounds.size.width,stage.bounds.size.height);
+    [snow prepareAtlas];
+    [snow transition:nil page:a];[snow updateSurfaces:1];
+    int slot=-1;
+    for(int k=0;k<WSN_SURFACES;k++)if([snow faceAt:k].anchor==rim)slot=k;
+    if(slot<0){[stage removeFromSuperview];return 0;}
+    wsDeposit(w,w->surfaces+slot,140,15,5);[snow placeSnow:1];
+    unsigned bits=([snow locallyAttached:slot]&&snowPath327(rim))?1:0;
+    [snow transition:nil page:b];
+    SnowPair327 *pair=[SnowPair327 new];pair.from=b;pair.to=a;
+    [snow transition:(id)pair page:a];
+    CAShapeLayer *first=snowPath327(rim);
+    if(first&&first.superlayer==rim.layer&&first.opacity==1&&w->landed==0&&snow->_restored325==0)bits|=2;
+    BOOL moves=YES;
+    for(int i=0;i<64;i++){
+        scroll.contentOffset=CGPointMake(0,i);
+        a.view.transform=CGAffineTransformMakeTranslation(i-64,0);
+        [snow transition:(id)pair page:a];
+        CGPoint x=[first convertPoint:CGPointZero toLayer:stage.layer];
+        CGPoint y=[rim convertPoint:CGPointZero toView:stage];
+        if(first!=snowPath327(rim)||fabs(x.x-y.x)>.01||fabs(x.y-y.y)>.01)moves=NO;
+    }
+    if(moves&&snow->_early327==1&&snow->_probes327==0)bits|=4;
+    [snow transition:nil page:b]; // cancelled
+    if(!snowPath327(rim)&&!first.superlayer&&!w->landed&&!snow->_restored325)bits|=8;
+    a.view.transform=CGAffineTransformIdentity;
+    rim.frame=CGRectMake(24,165,240,42);
+    [snow transition:(id)pair page:a];
+    CAShapeLayer *second=snowPath327(rim);
+    if(second&&second.bounds.size.width==242&&!w->landed&&snow->_early327==2)bits|=16;
+    [snow transition:nil page:a];[snow updateSurfaces:2];[snow placeSnow:2];
+    CAShapeLayer *active=snowPath327(rim);
+    if(active&&!second.superlayer&&!active.superlayer.animationKeys.count&&snow->_rejoins327==1&&
+       fabs(w->landed-15)<1e-6&&snow->_restored325==1)bits|=32;
+    scroll.contentOffset=CGPointMake(0,305);[snow updateSurfaces:3];[snow placeSnow:3];
+    BOOL away=!snowPath327(rim);
+    scroll.contentOffset=CGPointMake(0,0);[snow updateSurfaces:4];[snow placeSnow:4];
+    if(away&&snowPath327(rim)==active&&fabs(mass325(w->surfaces+slot)-15)<1e-6)bits|=256;
+    [snow transition:nil page:b];[a.view removeFromSuperview];
+    UIViewController *fresh=[UIViewController new];fresh.title=a.title;
+    fresh.view.frame=stage.bounds;[stage addSubview:fresh.view];
+    UIView *other=[[UIView alloc] initWithFrame:rim.frame];[fresh.view addSubview:other];wsSearchRim327(other);
+    pair.to=fresh;[snow transition:(id)pair page:fresh];
+    if(snowPath327(other)&&!snowPath327(rim)&&snow->_early327==3&&!w->landed)bits|=64;
+    WSConfig c=w->config;c.weather=WS297_RAIN;[snow applyWeather:c];
+    if(!snowPath327(other)&&!snowPath327(rim)&&!w->landed)bits|=128;
+    [stage removeFromSuperview];
+    return bits;
+}
+
 // Re-enter the same child through fresh controllers, with another page
 // using identical input geometry in between. The old UI can disappear
 // before the renderer is told about the pop.
@@ -161,7 +245,7 @@ static void installSnowFixture316(UIWindow *w){
             [snow placeSnow:CACurrentMediaTime()];
             BOOL tint=NO;
             int paths=0;
-            for(CALayer *box in snow.layer.sublayers){
+            for(CALayer *host in @[snow.layer,action.layer,logout.layer])for(CALayer *box in host.sublayers){
                 if(box.hidden)continue;
                 for(CALayer *layer in box.sublayers)if([layer isKindOfClass:CAShapeLayer.class]){
                     CAShapeLayer *cap=(id)layer;
@@ -191,12 +275,13 @@ static void installSnowFixture316(UIWindow *w){
                         BOOL resumed=[snow follow316:wsFront313(w,root,root) moving:NO]&&snow.superview==root.view;
                         BOOL reuse=contiguous&&world==snow->_world&&count==world->count&&world->time>clock;
                         unsigned returned=snowReturn325(snow,home,rim);
-                        UILabel *status=[[UILabel alloc] initWithFrame:CGRectMake(12,170,w.bounds.size.width-24,280)];
+                        UILabel *status=[[UILabel alloc] initWithFrame:CGRectMake(12,170,w.bounds.size.width-24,340)];
                         status.numberOfLines=0;status.accessibilityIdentifier=@"snowStats";
                         status.text=[NSString stringWithFormat:@"full=%d over=%d back=%d caps=%d tint=%d visible=%d touch=%d reuse=%d clean=%d partial=%d moves=%lu hits=%d paths=%d surfaces=%d count=%d",
                             full,over,back&&resumed,caps,tint,visible,touch,reuse,clean,partial,snow->_moves316,hits,paths,surfaces,count];
                         status.text=[status.text stringByAppendingFormat:@" return325=%u",returned];
                         status.text=[status.text stringByAppendingFormat:@" reopen325=%u",snowReopen325()];
+                        status.text=[status.text stringByAppendingFormat:@" arrival327=%u",snowArrival327(root.view)];
                         [home.view addSubview:status];
                     }];
                 }];

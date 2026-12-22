@@ -44,7 +44,7 @@ def prepare(dest):
     shutil.copy(here/'ColdHost326.inc',dest/'ColdHost326.inc')
     for name in ('WCDInputIcons315.inc','WCDHistory313.inc','WCDHistoryBase314.inc','WCDPageBase323.inc','WCDSnowScope313.inc','WCDNativeSurface246.inc','WCDPressPolicy246.h'):
         shutil.copy(root/name,dest/name)
-    for name in ('WCDSnow291.inc','WCDSnowLayout.inc','WCDSnowSurface.h','WCDSnowRenderer.inc','WCDSnowReturn325.inc',
+    for name in ('WCDSnow291.inc','WCDSnowLayout.inc','WCDSnowSurface.h','WCDSnowRenderer.inc','WCDSnowReturn325.inc','WCDSnowArrival327.inc',
                  'WCDSnowPhysics.h','WCDSnowFlight292.h','WCDRainRenderer297.inc','WCDRain297.h','WCDRainSplash298.h'):
         shutil.copy(root/name,dest/name)
     shutil.copy(root/'WCDInApp317.inc',dest/'WCDInApp317.inc')

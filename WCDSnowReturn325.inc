@@ -4,6 +4,7 @@
 @interface WCDSnowRest325 : NSObject {
 @public
     __weak UIView *anchor,*carrier;
+    WCDSnowSurface291 *hint; // all view references are weak, recompute all coordinates
     int part,role;
     BOOL interior;
     CGRect local;
@@ -23,6 +24,18 @@
 }
 @end
 @implementation WCDSnowPage325 @end
+
+// A destination path is read-only. It owns no solver slot and must disappear
+// on cancellation, replacement, weather reset or handoff to the active page.
+@interface WCDSnowTrail327 : NSObject {
+@public
+    WCDSnowRest325 *rest;
+    WCDSnowSurface291 *face;
+    CAShapeLayer *cap;
+    CGFloat width,radius;
+}
+@end
+@implementation WCDSnowTrail327 @end
 
 // Read only existing navigation chrome. Do not inspect fields, chat content
 // or models. The in-process comparison tokens never enter diagnostics.
