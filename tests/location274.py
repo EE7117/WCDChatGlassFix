@@ -10,7 +10,7 @@ main=(root/'Tweak.m').read_text()
 location=(root/'WCDPlusLocation259.inc').read_text()
 screen=(root/'WCDPlusScreen253.inc').read_text()
 flow=(root/'.github/workflows/build.yml').read_text()
-assert 'WCDGlass117 0.5.334 diagnostic' in main
+assert 'WCDGlass117 0.5.335 diagnostic' in main
 assert 'location274 direct=' in (root/'WCDAttachment249.inc').read_text()
 assert 'location274 direct=' in flow
 for token in ('removeAllAnimations', 'layoutIfNeeded','snapshotView','dispatch_after','CADisplayLink',

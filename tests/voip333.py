@@ -20,7 +20,14 @@ for token in ('VoIPInvitationBreadthView','VoIPNewMTInvitationBreadthInviteView'
               'callFull333(p,v)','callFull333(t,p)','callRevert333(s,YES)','callEqual333(p.applied,callRead333',
               'callRestore333(s)','prominentGlassButtonConfiguration','scene.coordinateSpace',
               'UIAccessibilityIsReduceTransparencyEnabled','bannerMotion317()', 'owner&&flight333(owner)==f',
-              'view.class==cls','callHooks333==8','weakObjectsHashTable','voip333 hooks='):
+              'view.class==cls','callHooks333==8','weakObjectsHashTable','voip333 hooks=',
+              'voip335 confirmed=', 'callCommit335','callStop335(f);','CFRunLoopObserverInvalidate',
+              'pending.checks>=48','pending.lastCheck','callScreenRect335','presentationLayer',
+              'isEqualToString:@"已拒绝通话"','isEqualToString:@"发消息"','callResultGuard335',
+              'callIcon333(s,icon,UIColor.systemRedColor)','callClearButtons335',
+              'f.target==CallResult333','prior.arrival==source','callPress335(s,NO,YES)',
+              'callIs333(view,@"VoIP2PInvitationFullScreenView")','CAAnimationGroup',
+              'callIs333(w,@"VoIPMainWindow")','scene.keyWindow','callLookup335'):
     assert token in call,token
 for token in ('sendActions', 'UIWindow alloc', 'windowLevel=', 'addGestureRecognizer:', 'addTarget:',
               'CADisplayLink','NSTimer','dispatch_after','removeAllAnimations','hitTest:', 'snapshotView',
@@ -55,7 +62,7 @@ static bool CGRectContainsRect(CGRect a,CGRect b){
 }
 """
 c += function(main,'goodRect')+function(main,'searchUnderDock333')
-for func in ('callPair333','callMiniSize333','callCompactSize333','callDrag333','callFresh333'):
+for func in ('callPair333','callMiniSize333','callCompactSize333','callDrag333','callFresh333','callResultGuard335','callFinish335'):
     c += function(call,func)
 c += r"""
 int main(void){
@@ -72,6 +79,14 @@ int main(void){
     assert(!callCompactSize333((CGSize){408,144},440)&&!callCompactSize333((CGSize){72,72},440));
     assert(callFresh333(.4,true)&&!callFresh333(.4,false)&&!callFresh333(.81,true));
     assert(!callFresh333(NAN,true)&&!callFresh333(-.1,true));
+    for(int i=0;i<32;i++){
+        bool direct=i&1, pair=i&2, control=i&4, icon=i&8, material=i&16;
+        bool match=callResultGuard335(direct,pair,control,icon,material);
+        if(!material||(!pair&&!direct)||(!control&&!icon))assert(!match);
+        if(material&&((direct&&control)||(pair&&(icon||control))))assert(match);
+    }
+    assert(!callResultGuard335(true,false,false,true,true));
+    for(int i=0;i<8;i++)assert(callFinish335(i&1,i&2,i&4)==(i==3));
     assert(callDrag333((CGPoint){160,160},(CGPoint){153,160}));
     assert(!callDrag333((CGPoint){160,160},(CGPoint){163,162}));
     for(int width=280;width<=1024;width++){
@@ -112,6 +127,13 @@ for arg in sys.argv[1:]:
         assert size in ('72, 72','88, 132')
         hud=next(z for i,n,s in children(k) if n=='UIView' and s==size for z,t,d in children(i) if t=='VoipMinimizeView' and d==size)
         assert {'MMTimerLabel','UIVisualEffectView','UIImageView','UILabel'}<={n for _,n,_ in children(hud)}
+    elif raw.startswith('WCDGlass117 0.5.334 diagnostic') and 'voip333 hooks=' in raw:
+        line=next(line for line in raw.splitlines() if line.startswith('voip333 hooks='))
+        values=dict(re.findall(r'(\w+)=(\d+)',line))
+        assert all(int(values[k])==0 for k in ('live','results','compact','expand','errors'))
+        assert int(values['fold'])>0 and 'VoIPMainWindow rect=' not in raw
+        print('PASS baseline counters, feedback already dismissed at export')
+        continue
     else:
         assert 'NewMainFrameViewController' in raw and 'MainFrameTableView' in raw
         k,_,_,size=next(r for r in nodes if r[2]=='WCLiquidGlassTabBarView')

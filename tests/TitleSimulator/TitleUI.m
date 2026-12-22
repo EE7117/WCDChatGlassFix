@@ -21,7 +21,7 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     XCUIElement *status=app.staticTexts[@"calls333"];
     XCTAssertTrue([status waitForExistenceWithTimeout:15]);
     NSDictionary *v=readStats(status,@"calls333");
-    for(NSString *key in @[@"mount",@"hit",@"reuse",@"off",@"on",@"detach",@"result",@"voice",@"video",@"clean"])
+    for(NSString *key in @[@"mount",@"hit",@"reuse",@"off",@"on",@"detach",@"result",@"nested",@"voice",@"video",@"clean"])
         XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
     [app terminate];
 }

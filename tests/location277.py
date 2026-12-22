@@ -12,7 +12,7 @@ screen=read('WCDPlusScreen253.inc')
 loc=read('WCDPlusLocation259.inc')
 report=read('WCDAttachment249.inc')
 workflow=read('.github/workflows/build.yml')
-assert 'WCDGlass117 0.5.334 diagnostic' in read('Tweak.m')
+assert 'WCDGlass117 0.5.335 diagnostic' in read('Tweak.m')
 assert 'location277 shared=' in report and 'location277 shared=' in workflow
 for removed in ('WCD.location275.firstFrame','provisional275','direct276','plusFirstFrame275',
                 'plusTapExit276','plusTapFold276','plusRevealTime276','awaiting275','tapRow275'):

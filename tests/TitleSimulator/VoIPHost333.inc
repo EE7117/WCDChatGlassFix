@@ -43,6 +43,46 @@ static BOOL fixtureMini333(UIView *root,BOOL video){
     [bar removeFromSuperview];
     return mounted&&live&&face.layer.cornerRadius==12&&settingsHasFill530(face)&&!s.glass;
 }
+// A synthetic post-decline row hosted outside the invite. Verify that
+// the real action survives, and that a look-alike row is left untouched.
+static BOOL fixtureDecline335(UIView *root,BOOL withButton){
+    CGFloat width=root.bounds.size.width-32;
+    UIView *wrap=fixturePart333(root,UIView.class,root.bounds);
+    UIView *row=fixturePart333(wrap,UIView.class,CGRectMake(16,62,width,56));
+    UIView *face=fixturePart333(row,UIView.class,row.bounds);
+    face.backgroundColor=UIColor.darkGrayColor;
+    UIImageView *image=fixturePart333(face,UIImageView.class,face.bounds);
+    image.image=[UIImage systemImageNamed:@"circle.fill"];
+    UIImage *original=image.image;
+    UIVisualEffectView *blur=fixturePart333(image,UIVisualEffectView.class,image.bounds);
+    UIImageView *symbol=fixturePart333(face,UIImageView.class,CGRectMake(14,16,24,24));
+    symbol.image=[UIImage systemImageNamed:@"phone.down.fill"];
+    UILabel *status=fixturePart333(face,UILabel.class,CGRectMake(46,12,115,32));
+    status.text=@"Other";
+    UIButton *button=nil;UILabel *link=nil;
+    CGRect frame=CGRectMake(width-90,8,84,40);
+    if(withButton){
+        button=fixturePart333(face,UIButton.class,frame);
+        [button setTitle:@"发消息" forState:UIControlStateNormal];
+    }else{
+        link=fixturePart333(face,UILabel.class,frame);
+        link.text=@"发消息";
+    }
+    callLookup335(root.window);
+    BOOL safe=!callState333(row).glass&&image.image==original&&blur.alpha==1;
+    status.text=@"已拒绝通话";
+    callLookup335(root.window);
+    WCDCall333 *s=callState333(row);
+    UIView *glass=s.glass;
+    for(int n=0;n<8;n++)callLookup335(root.window);
+    BOOL ok=s.confirmed&&s.mode==CallResult333&&glass&&s.glass==glass&&glass.superview==row&&
+        row.layer.cornerRadius==28&&blur.alpha==0&&!image.image&&!settingsHasFill530(face)&&
+        (!button||[row hitTest:button.center withEvent:nil]==button);
+    status.text=@"Other";callSync333(row);
+    BOOL restored=!glass.superview&&image.image==original&&blur.alpha==1&&settingsHasFill530(face)&&row.layer.cornerRadius==0;
+    [wrap removeFromSuperview];
+    return safe&&ok&&restored;
+}
 static void fixtureCalls333(UIWindow *w){
     voipInstall333();voipInstall333();
     UIViewController *page=[UIViewController new];
@@ -89,10 +129,12 @@ static void fixtureCalls333(UIWindow *w){
         fixturePart333(compact,UIButton.class,CGRectMake(width-82,8,76,40));
         callPanel333(panel);callPanel333(panel);
         BOOL result=callState333(compact).mode==CallResult333&&compact.layer.cornerRadius==28;
+        [compact removeFromSuperview];
+        BOOL nested=fixtureDecline335(page.view,YES)&&fixtureDecline335(page.view,NO);
         BOOL voice=fixtureMini333(panel,NO),video=fixtureMini333(panel,YES);
         UILabel *stats=fixturePart333(panel,UILabel.class,CGRectMake(10,440,width,140));
         stats.numberOfLines=0;stats.accessibilityIdentifier=@"calls333";
-        stats.text=[NSString stringWithFormat:@"mount=%d hit=%d reuse=%d off=%d on=%d detach=%d result=%d voice=%d video=%d clean=%d",
-            mount,hit,reuse,off,on,detach,result,voice,video,!errors333];
+        stats.text=[NSString stringWithFormat:@"mount=%d hit=%d reuse=%d off=%d on=%d detach=%d result=%d nested=%d voice=%d video=%d clean=%d",
+            mount,hit,reuse,off,on,detach,result,nested,voice,video,!errors333];
     });
 }
