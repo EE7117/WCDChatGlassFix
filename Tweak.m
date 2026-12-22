@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.322: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.323: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.322. Read preferences once on the main thread.
+// WCDGlass117 0.5.323. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -2758,28 +2758,64 @@ static UIColor *homePageBackground567(UIViewController *page,UIView *search){
     return color&&CGColorGetAlpha([color resolvedColorWithTraitCollection:search.traitCollection].CGColor)>=.99?color:nil;
 }
 static UIColor *homeLightBase586,*homeDarkBase586;
+static UIUserInterfaceLevel homeLevel323[2];
 static void rememberHomeBase586(UIColor *base,UITraitCollection *traits){
     UIColor *resolved=[base resolvedColorWithTraitCollection:traits];
     CGFloat alpha=0;
     if(![resolved getRed:NULL green:NULL blue:NULL alpha:&alpha]||alpha<.99)return;
     if(traits.userInterfaceStyle==UIUserInterfaceStyleDark)homeDarkBase586=base;
     else if(traits.userInterfaceStyle==UIUserInterfaceStyleLight)homeLightBase586=base;
+    homeLevel323[traits.userInterfaceStyle==UIUserInterfaceStyleDark]=traits.userInterfaceLevel;
+}
+// A dynamic grouped colour can render two different greys in the same window.
+// Keep the home's elevation, but continue tracking dark mode and contrast.
+static UIColor *levelBase323(UIColor *source,BOOL dark){
+    if(!On176(G_global_background))return source;
+    static UIColor *inputs[2],*outputs[2];
+    static UIUserInterfaceLevel levels[2];
+    NSUInteger i=dark?1:0;
+    UIUserInterfaceLevel level=homeLevel323[i]==UIUserInterfaceLevelElevated?
+        UIUserInterfaceLevelElevated:UIUserInterfaceLevelBase;
+    if(inputs[i]==source&&levels[i]==level)return outputs[i];
+    inputs[i]=source;levels[i]=level;
+    UITraitCollection *fixed=[UITraitCollection traitCollectionWithUserInterfaceLevel:level];
+    UITraitCollection *style=[UITraitCollection traitCollectionWithUserInterfaceStyle:
+        dark?UIUserInterfaceStyleDark:UIUserInterfaceStyleLight];
+    // Leave fixed colours alone. Dynamic providers must stay dynamic even if
+    // only the other appearance distinguishes normal and elevated levels.
+    if([source resolvedColorWithTraitCollection:style]==source)return outputs[i]=source;
+    return outputs[i]=[UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits){
+        UITraitCollection *t=traits;
+        if(traits.userInterfaceLevel!=level){
+            if(@available(iOS 17.0,*)){
+                t=[traits traitCollectionByModifyingTraits:^(id<UIMutableTraits> values){
+                    values.userInterfaceLevel=level;
+                }];
+            }else t=[UITraitCollection traitCollectionWithTraitsFromCollections:@[traits,fixed]];
+        }
+        return [source resolvedColorWithTraitCollection:t];
+    }];
 }
 static UIColor *sharedPageBase586(UITraitCollection *traits){
     BOOL dark=traits.userInterfaceStyle==UIUserInterfaceStyleDark;
     UIColor *base=dark?homeDarkBase586:homeLightBase586;
-    if(base)return base;
+    if(base)return levelBase323(base,dark);
     UIColor *other=dark?homeLightBase586:homeDarkBase586;
     if(other){
         UIUserInterfaceStyle otherStyle=dark?UIUserInterfaceStyleLight:UIUserInterfaceStyleDark;
-        UITraitCollection *otherTraits=[UITraitCollection traitCollectionWithTraitsFromCollections:
+        UITraitCollection *otherTraits;
+        if(@available(iOS 17.0,*)){
+            otherTraits=[traits traitCollectionByModifyingTraits:^(id<UIMutableTraits> values){
+                values.userInterfaceStyle=otherStyle;
+            }];
+        }else otherTraits=[UITraitCollection traitCollectionWithTraitsFromCollections:
             @[traits,[UITraitCollection traitCollectionWithUserInterfaceStyle:otherStyle]]];
         UIColor *resolved=[other resolvedColorWithTraitCollection:traits];
         CGFloat alpha=0;
         if([resolved getRed:NULL green:NULL blue:NULL alpha:&alpha]&&alpha>=.99&&
-           ![resolved isEqual:[other resolvedColorWithTraitCollection:otherTraits]])return other;
+           ![resolved isEqual:[other resolvedColorWithTraitCollection:otherTraits]])return levelBase323(other,dark);
     }
-    return UIColor.systemGroupedBackgroundColor;
+    return levelBase323(UIColor.systemGroupedBackgroundColor,dark);
 }
 static void paintPageBase586(UIView *view){
     if(!On176(G_global_background)||!view||view.layer.contents)return;
@@ -2792,13 +2828,17 @@ static void paintPageBase586(UIView *view){
     UIColor *paint=[current resolvedColorWithTraitCollection:traits];
     if(![paint getRed:&r green:&g blue:&b alpha:&a]||a<.99||MAX(r,MAX(g,b))-MIN(r,MIN(g,b))>.09)return;
     if(!pageBases176)pageBases176=[NSMapTable weakToStrongObjectsMapTable];
-    [pageBases176 setObject:@[current,base] forKey:view];
+    NSArray *pair=[pageBases176 objectForKey:view];
+    UIColor *original=pair.count==2&&[current isEqual:pair[1]]?pair[0]:current;
+    [pageBases176 setObject:@[original,base] forKey:view];
     [UIView performWithoutAnimation:^{view.backgroundColor=base;}];
 }
+static void baseList323(UITableView *table);
 static void paintListBase586(UITableView *table){
     paintPageBase586(table);
     UIView *plate=table.backgroundView;
     if(plate.class==UIView.class&&!plate.subviews.count&&!plate.layer.mask)paintPageBase586(plate);
+    baseList323(table);
 }
 static UITableView *pageMainTable586(UIView *root){
     UITableView *table=nil;
@@ -3609,7 +3649,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.322";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.323";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3617,7 +3657,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.322 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.323 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -8558,8 +8598,10 @@ static void commonRoomLayoutTop543(UIViewController *page,WCGSettingsCards530 *s
     }
     commonRoomRememberScroll543(page,table);
 }
+#import "WCDPageBase323.inc"
 static void paintSearchShell598(UISearchBar *bar){
     if(!bar)return;
+    baseSearchShell323(bar);
     paintPageBase586(bar);
     UIView *container=remarkChild538(bar,@"UIView");
     paintPageBase586(container);
@@ -26695,6 +26737,7 @@ static void ftsResultsSync198(UIViewController *page,UITableView *layoutTable){
     @try{
         BOOL detail=page.class==NSClassFromString(@"FTSDetailResultViewController");
         UITableView *table=layoutTable?:ftsTable198(root);
+        baseSearch323(page,table);
         WCGSettingsCards530 *prior=objc_getAssociatedObject(page,&FTSResultsKey198);
         if(!On176(G_home_search)||!listCardsAllowed592()){ftsClear198(page,NO);return;}
         if(!table||table.hidden||table.superview.hidden||table.superview.superview!=root||
@@ -27229,6 +27272,7 @@ static void webSearchChromeSync567(UIViewController *page){
     @try{
         webSearchChromeApply568(page);
         if(ftsPage198(page))ftsResultsSync198(page,nil);
+        else if(page.class==NSClassFromString(@"FTSMsgScopeViewController"))baseSearch323(page,nil);
     }
     @finally{[CATransaction commit];updating=NO;}
 }
@@ -31237,6 +31281,8 @@ static void barLayout(UINavigationBar *self, SEL cmd) {
     momentsNavSync587(nav.topViewController,self);
     if(nav){
         UIViewController *page=nav.topViewController;
+        if(self.window&&self.topItem==page.navigationItem&&!self.hidden&&!visualHoldForBar(self))
+            baseNavigation323(page,self);
         if(self.topItem==page.navigationItem&&self.window&&!self.hidden&&!visualHoldForBar(self)&&managedTitle195(page))
             settingsTitleSync529(page,self,globalGlassEnabled544()&&groupRoomAllowed545());
         if(addressBookNavigation559(page)&&self.topItem==page.navigationItem&&self.window&&!self.hidden&&
@@ -33345,6 +33391,9 @@ static void contentTableFirstLayout564(UITableView *table,NSString *name){
     static char checkedKey;
     if(!NSThread.isMainThread||!table.superview)return;
     if(historyBodies314&&[name isEqualToString:@"MMTableView"])historyListLayout314(table);
+    if(On176(G_global_background)&&[name isEqualToString:@"MMTableView"]&&
+       table.superview.class==NSClassFromString(@"FTSMsgScopeView"))
+        baseSearch323(historyPage313(table),table);
     UIViewController *editor=remarkVisiblePage540;
     if(editor&&editor.viewIfLoaded==table.superview&&editor.navigationController.topViewController==editor&&
        table.window&&On176(G_contacts_remark)&&listCardsAllowed592()){
@@ -33518,6 +33567,8 @@ static void directSearchInstall599(void){
                     groupMemberSearchSync557(page);
                 else if(search.window&&objc_getAssociatedObject(page,&FTSHistoryKey198))
                     ftsResultsSync198(page,nil);
+                else if(search.window&&page.class==NSClassFromString(@"FTSMsgScopeViewController"))
+                    baseSearch323(page,nil);
                 else if(search.window&&(directSearchOwner599(page,search)||
                     [NSStringFromClass(page.class) isEqualToString:@"TemplateSessionViewController"]))
                     settingsGlassSync592(page,nil);
@@ -36465,7 +36516,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.322";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.323";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

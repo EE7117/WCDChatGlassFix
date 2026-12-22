@@ -1,10 +1,31 @@
 // The results scroll view is a sibling of the search header. Its own opaque
 // backing views can be created or repainted long after the field is mounted.
+// A sticky media date strip uses a stretched image rather than a background
+// colour. Keep its label, its scroll behaviour and its opaque occlusion.
+@interface WCDDatePlate323 : NSObject
+@property(nonatomic,weak) UIView *host;
+@property(nonatomic,strong) UIColor *original,*applied;
+@property(nonatomic,strong) NSMutableArray<UIView *> *images;
+@property(nonatomic) BOOL seen;
+- (void)restore323;
+@end
+@implementation WCDDatePlate323
+- (void)restore323 {
+    if(!_images.count)return;
+    restoreSources(_images);
+    [_images removeAllObjects];
+    UIView *host=_host;
+    if([host.backgroundColor isEqual:_applied])host.backgroundColor=_original;
+    baseRestored323++;
+}
+- (void)dealloc { [self restore323]; }
+@end
 @interface WCDHistoryBase314 : NSObject
 @property(nonatomic,weak) UISearchBar *bar;
 @property(nonatomic,weak) UIView *root,*body;
 @property(nonatomic,strong) NSMapTable<UIView *,NSArray<UIColor *> *> *saved;
 @property(nonatomic,strong) UIColor *base;
+@property(nonatomic,strong) NSMutableArray<WCDDatePlate323 *> *dates;
 @property(nonatomic) BOOL busy;
 @end
 @implementation WCDHistoryBase314 @end
@@ -18,6 +39,8 @@ static void historyBaseClear314(UISearchBar *bar){
     objc_setAssociatedObject(bar,&HistoryBaseKey314,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if(s.body&&[historyBodies314 objectForKey:s.body]==s)[historyBodies314 removeObjectForKey:s.body];
     [UIView performWithoutAnimation:^{
+        for(WCDDatePlate323 *date in s.dates)[date restore323];
+        [s.dates removeAllObjects];
         for(UIView *v in s.saved.keyEnumerator.allObjects){
             NSArray *pair=[s.saved objectForKey:v];
             if(pair.count==2&&[v.backgroundColor isEqual:pair[1]]){
@@ -75,6 +98,44 @@ static void historyRow314(WCDHistoryBase314 *s,UITableViewCell *cell,BOOL grid){
     }
     if(wrote)historyRows314++;
 }
+static void historyDate323(WCDHistoryBase314 *s,UIView *item){
+    if(item.bounds.size.height>56||item.subviews.count!=2||item.layer.mask||item.layer.contents||
+       item.gestureRecognizers.count||item.tag==CardTag)return;
+    UIView *image=item.subviews.firstObject,*caption=item.subviews.lastObject;
+    if(image.class!=UIImageView.class||image.hidden||image.userInteractionEnabled||image.isAccessibilityElement||
+       image.subviews.count||image.gestureRecognizers.count||image.layer.mask||
+       !([caption isKindOfClass:UILabel.class]||caption.class==NSClassFromString(@"MMUILabel"))||
+       caption.hidden||CGRectGetMinX(caption.frame)<4||CGRectGetMaxX(caption.frame)>item.bounds.size.width-4||
+       fabs(image.frame.origin.x)>.75||fabs(image.frame.origin.y)>.75||
+       fabs(image.frame.size.width-item.bounds.size.width)>.75||
+       fabs(image.frame.size.height-item.bounds.size.height)>.75)return;
+    WCDDatePlate323 *date=nil;
+    for(WCDDatePlate323 *entry in s.dates){
+        if(entry.host==item&&entry.images.firstObject==image){date=entry;break;}
+        if(entry.host==item||entry.images.firstObject==image)[entry restore323];
+    }
+    UIColor *current=item.backgroundColor;
+    if(current&&![current isEqual:date.applied]){
+        CGFloat r,g,b,a;
+        if(![[current resolvedColorWithTraitCollection:item.traitCollection] getRed:&r green:&g blue:&b alpha:&a]||
+           (a>.01&&(a<.99||MAX(r,MAX(g,b))-MIN(r,MIN(g,b))>.09)))return;
+    }
+    if(!date){
+        if(objc_getAssociatedObject(image.layer,&SuppressKey)||image.layer.opacity<.98)return;
+        date=[WCDDatePlate323 new];date.host=item;date.original=current;
+        date.images=[NSMutableArray arrayWithCapacity:1];
+        if(!s.dates)s.dates=[NSMutableArray arrayWithCapacity:2];
+        [s.dates addObject:date];baseDates323++;
+    }else if(current!=date.applied&&![current isEqual:date.applied])date.original=current;
+    date.seen=YES;
+    if(![current isEqual:s.base]||image.layer.opacity!=0||!date.images.count){
+        [UIView performWithoutAnimation:^{
+            item.backgroundColor=s.base;
+            suppress(image,date.images);
+        }];
+    }
+    date.applied=s.base;
+}
 static void historyResults314(WCDHistoryBase314 *s,UIScrollView *list,BOOL grid,BOOL emoji){
     if(!list||list.hidden||![list isKindOfClass:UIScrollView.class])return;
     historyPaint314(s,list);
@@ -95,6 +156,9 @@ static void historyResults314(WCDHistoryBase314 *s,UIScrollView *list,BOOL grid,
             continue;
         }
         if([item isKindOfClass:UICollectionViewCell.class])continue;
+        if(grid&&historyPanel314(item,list,18)&&item.bounds.size.height<=56){
+            historyDate323(s,item);continue;
+        }
         if((emoji&&item.class==UICollectionReusableView.class)||
            [NSStringFromClass(item.class) isEqualToString:@"MMTableSectionHeaderView"]){
             BOOL wrote=historyPaint314(s,item);
@@ -120,6 +184,8 @@ static void historySyncBase314(WCDHistoryBase314 *s){
     @try{
         UITraitCollection *traits=root.traitCollection;
         s.base=[sharedPageBase586(traits) resolvedColorWithTraitCollection:traits];
+        baseBrowser323(root);
+        for(WCDDatePlate323 *date in s.dates)date.seen=NO;
         // Include the narrow area between the 64 pt bar and the first row.
         for(UIView *v=bar;v;v=v.superview){
             historyPaint314(s,v);
@@ -137,6 +203,13 @@ static void historySyncBase314(WCDHistoryBase314 *s){
             historyResults314(s,(id)remarkChild538(stickers,@"UICollectionView"),NO,YES);
         }else if(![header.superview isKindOfClass:UITableView.class]){
             historyResults314(s,(id)remarkChild538(body,@"MMTableView"),NO,NO);
+        }
+        for(NSUInteger i=s.dates.count;i>0;i--){
+            WCDDatePlate323 *date=s.dates[i-1];
+            if(!date.seen){
+                [date restore323];
+                [s.dates removeObjectAtIndex:i-1];
+            }
         }
     }@catch(__unused NSException *e){historyErrors313++;}
     @finally{s.busy=NO;}
@@ -175,9 +248,22 @@ static void historyForeground314(UIWindowScene *scene){
         if(!scene||s.bar.window.windowScene==scene)historySyncBase314(s);
 }
 static void historyBaseReport314(NSMutableString *out){
-    NSUInteger checked=0,drift=0;
+    NSUInteger checked=0,drift=0,dates=0,miss=0,owned=0;
+    for(UIView *v in pageBases176.keyEnumerator){
+        if(!v.window||v.hidden||v.alpha<.02)continue;
+        NSArray *pair=[pageBases176 objectForKey:v];
+        if(pair.count!=2)continue;
+        UITraitCollection *traits=v.traitCollection;
+        UIColor *base=[sharedPageBase586(traits) resolvedColorWithTraitCollection:traits];
+        owned++;
+        if(![[v.backgroundColor resolvedColorWithTraitCollection:traits] isEqual:base])miss++;
+    }
     for(WCDHistoryBase314 *s in historyBodies314.objectEnumerator.allObjects){
         if(!s.bar.window)continue;
+        for(WCDDatePlate323 *d in s.dates){
+            dates++;
+            if(![d.host.backgroundColor isEqual:s.base]||d.images.firstObject.layer.opacity!=0)miss++;
+        }
         for(UIView *v in s.saved.keyEnumerator){
             if(v.window!=s.bar.window||v.hidden||!isWithin(v,s.root))continue;
             UIColor *color=[v.backgroundColor resolvedColorWithTraitCollection:v.traitCollection];
@@ -185,6 +271,10 @@ static void historyBaseReport314(NSMutableString *out){
             if(![color isEqual:s.base])drift++;
         }
     }
+    [out appendFormat:@"base323 outer=%lu edges=%lu bands=%lu rows=%lu dates=%lu restored=%lu attached=%lu liveDates=%lu drift=%lu\n",
+        (unsigned long)baseOuter323,(unsigned long)baseEdges323,(unsigned long)baseBands323,
+        (unsigned long)baseRows323,(unsigned long)baseDates323,(unsigned long)baseRestored323,
+        (unsigned long)owned,(unsigned long)dates,(unsigned long)miss];
     [out appendFormat:@"historyBase314 writes=%lu rows=%lu headers=%lu empty=%lu restored=%lu checked=%lu drift=%lu\n",
         (unsigned long)historyWrites314,(unsigned long)historyRows314,(unsigned long)historyHeaders314,
         (unsigned long)historyEmpty314,(unsigned long)historyRestored314,(unsigned long)checked,(unsigned long)drift];

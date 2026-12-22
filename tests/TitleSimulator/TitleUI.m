@@ -187,6 +187,8 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
             XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
         XCTAssertEqual([v[@"errors"] intValue],0);
         XCTAssertEqual([v[@"mask"] intValue],255);
+        XCTAssertEqual([v[@"base323"] intValue],1023,@"page backings %@",v);
+        XCTAssertEqual([v[@"date323"] intValue],31,@"date plate %@",v);
         [app terminate];
     }
 }

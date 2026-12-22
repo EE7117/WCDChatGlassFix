@@ -28,6 +28,7 @@ static uint32_t sample314(UIView *view,CGFloat x,CGFloat y){
     CGContextRelease(context);
     return rgba;
 }
+#import "BaseHost323.inc"
 static void installHistoryBaseFixture314(UIWindow *w){
     BOOL dark=[NSProcessInfo.processInfo.arguments containsObject:@"-DarkFixture"];
     w.overrideUserInterfaceStyle=dark?UIUserInterfaceStyleDark:UIUserInterfaceStyleLight;
@@ -115,6 +116,7 @@ static void installHistoryBaseFixture314(UIWindow *w){
     historyMountBase314(bar,root);
     BOOL gridOK=[gaps.backgroundColor isEqual:base]&&[media.backgroundColor isEqual:base]&&
         [grid.backgroundColor isEqual:base]&&[filters.backgroundColor isEqual:base]&&[thumb.backgroundColor isEqual:paper];
+    unsigned dates323=fixtureDate323(bar,grid,base,paper);
     historyBaseClear314(bar);
     if([gaps.backgroundColor isEqual:originalGap])restored|=16;
     [media removeFromSuperview];outer.tableHeaderView=nil;[outer removeFromSuperview];
@@ -143,9 +145,11 @@ static void installHistoryBaseFixture314(UIWindow *w){
     raw|=([collection.backgroundColor isEqual:paper]<<3)|([head.backgroundColor isEqual:paper]<<4);
     unsigned originals=[originalCollection isEqual:paper]|([originalStickerHead isEqual:paper]<<1);
     BOOL restore=restored==255;
+    unsigned match323=fixtureBase323(page,base,paper);
     UILabel *result=[[UILabel alloc] initWithFrame:CGRectMake(12,260,width-24,250)];
     result.numberOfLines=0;result.accessibilityIdentifier=@"baseStats";
     result.text=[NSString stringWithFormat:@"blank=%d populated=%d pixels=%d guard=%d stable=%d resume=%d restore=%d grid=%d emoji=%d mask=%u raw=%u prior=%u errors=%lu",
         blank,populated,pixels,guard,stable,resume,restore,gridOK,emoji,restored,raw,originals,(unsigned long)historyErrors313];
+    result.text=[result.text stringByAppendingFormat:@" base323=%u date323=%u",match323,dates323];
     [root addSubview:result];
 }

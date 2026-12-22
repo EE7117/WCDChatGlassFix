@@ -1,5 +1,15 @@
 # WCDGlass117 技术交接
 
+## 0.5.323 · 搜索外层、日期条与通用列表底色
+
+接续 `fix/profile-272-continuity` 的 573a85a。0.5.322 六份真机诊断中，图片与视频页的 `historyBase314` 虽然显示 drift=0，却仅检查了已由子页面管理的视图。截图中导航底、日期底、列表空隙约为 RGB (17,17,17)、(25,25,25)、(35,35,37)。另一个搜索结果页的顶板、网络查找账号行也与列表后面的玻璃取样底不同。不能只改玻璃或列表本身。
+
+- `Tweak.m` 继续通过 `rememberHomeBase586` 记住首页颜色，动态色统一使用首页界面层级，保留亮暗与对比度变化。切换主题时不覆盖第一次保存的原色，关闭开关时只恢复仍由插件拥有的颜色。
+- `WCDPageBase323.inc` 从已有列表、搜索、导航回调接入。仅核对已适配页面中的全宽中性底板，跳过内容、圆角、交互、装饰遮罩。FTSHome 和 FTSDetail 查找直系结果表，FTSMsgScope 通过 FTSMsgScopeView 找表。覆盖搜索栏下方留白、FTSSearchCell、标题行和间隔。MsgBrowserTabController 外层由页面持有，导航软边只改确认的渐变遮罩下的底色，复用时还原。未新增全局 Hook、轮询或逐帧全树遍历。
+- `WCDHistoryBase314.inc` 只在 IntelligentMsgBrowseView 的表格直系子视图内匹配全宽日期条。仅有一张铺满的非交互 UIImageView 和内缩标签时，用统一色实底承接吸顶遮挡，临时抑制原背景图。移出、复用换结构、关闭或销毁时恢复。图片网格、筛选胶囊、选中层、文字、雪花均沿用原路径。
+- 新增 `base323 outer=… edges=… bands=… rows=… dates=… restored=… attached=… liveDates=… drift=…`。前几项累计写入或接管次数，后几项统计挂窗的页面底色及日期底图。诊断不读取搜索词或聊天内容。drift 只反映受管对象，未匹配的自绘页面仍需看截图。
+- `python3 -IB tests/base323.py` 可追加包含这六份原始诊断的本地目录做结构校验。UIKit 测试见 `tests/TitleSimulator/BaseHost323.inc`，集成在 `testHistoryBackground314`。真机回归要覆盖浅深色、快速搜索、切换搜索分类、网格缩放、日期吸顶、侧滑返回及取消、进后台再回来和关闭统一底色。检查主页背景、聊天壁纸、选中反馈及玻璃原生交互。
+
 ## 0.5.322 · 添加表情加载阶段与可选的无色聊天气泡
 
 预检提交 90166d6，[Actions 50950391152](https://github.com/EE7117/WCDChatGlassFix/actions/runs/50950391152) 在 iPhone 17 Pro 模拟器 iOS 26.2 上通过全部 12 项 UI 测试。独立测试程序用合成的控件重建聊天提示条，sticker=63、adding=127、clear=127、errors=0，100 次进度布局未新建第二个底板，收藏操作点击一次命中一次。本地 88 项 Python、17 个 C 测试和 arm64 交叉编译链接通过。正式构建唯一版本 0.5.322，校验 59 个二进制标记。不代表已在微信进程或 iOS 27 真机验证。

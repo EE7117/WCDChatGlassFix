@@ -9,6 +9,9 @@ static const NSInteger CardTag=0x57434748;
 static char SuppressKey,HomeTitleLinkKey,NativeNumberBadgeKey;
 static void (*originalOpacity)(CALayer *,SEL,float);
 static UIColor *homeLightBase586,*homeDarkBase586;
+static UIUserInterfaceLevel homeLevel323[2];
+static void baseList323(UITableView *table);
+static void baseSearchShell323(UISearchBar *bar);
 static NSMapTable *pageBases176;
 @interface WCGSettingsCards530 : NSObject
 @property(nonatomic,weak) UIViewController *page566;
@@ -31,6 +34,7 @@ static void listSearchBaseApply601(WCGSettingsCards530 *s,UISearchBar *bar,BOOL 
 static UIView *contactCardsNewGlass531(CGRect frame,CGFloat radius);
 static void commonRoomSearchClear542(WCGSettingsCards530 *state);
 #import "HistoryFunctions.inc"
+#import "WCDPageBase323.inc"
 static void commonRoomSearchClear542(WCGSettingsCards530 *state){
     [state.roomSearchGlass removeFromSuperview];state.roomSearchGlass=nil;
     roomSearchImageRestore621(state);

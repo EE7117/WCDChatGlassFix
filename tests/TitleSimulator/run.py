@@ -40,7 +40,7 @@ def prepare(dest):
     for name in ('WCDMultiGeometry307.h','WCDMultiSelect307.inc','WCDMultiForward310.inc'):
         shutil.copy(root/name,dest/name)
     shutil.copy(here/'MultiHost.inc',dest/'MultiHost.inc')
-    for name in ('WCDInputIcons315.inc','WCDHistory313.inc','WCDHistoryBase314.inc','WCDSnowScope313.inc','WCDNativeSurface246.inc','WCDPressPolicy246.h'):
+    for name in ('WCDInputIcons315.inc','WCDHistory313.inc','WCDHistoryBase314.inc','WCDPageBase323.inc','WCDSnowScope313.inc','WCDNativeSurface246.inc','WCDPressPolicy246.h'):
         shutil.copy(root/name,dest/name)
     for name in ('WCDSnow291.inc','WCDSnowLayout.inc','WCDSnowSurface.h','WCDSnowRenderer.inc',
                  'WCDSnowPhysics.h','WCDSnowFlight292.h','WCDRainRenderer297.inc','WCDRain297.h','WCDRainSplash298.h'):
@@ -64,6 +64,7 @@ def prepare(dest):
     shutil.copy(here/'InputIconHost315.inc',dest/'InputIconHost315.inc')
     shutil.copy(here/'HistoryHost.inc',dest/'HistoryHost.inc')
     shutil.copy(here/'HistoryBaseHost314.inc',dest/'HistoryBaseHost314.inc')
+    shutil.copy(here/'BaseHost323.inc',dest/'BaseHost323.inc')
     history = function(ee7,'static BOOL MWEnableGlass242(UIVisualEffect *effect){')
     history += src[src.index('static void suppress(UIView *view, NSMutableArray<UIView *> *sources) {'):
                    src.index('static NSUInteger foldVisits,')]
@@ -77,6 +78,8 @@ def prepare(dest):
                 'static BOOL settingsHasFill530(UIView *view){',
                 'static void roomSearchImageRestore621(WCGSettingsCards530 *state){',
                 'static void roomSearchFieldSync545(WCGSettingsCards530 *state,UISearchBar *bar,UITextField *field){',
+                'static void restorePageBases176(void){',
+                'static UIColor *levelBase323(UIColor *source,BOOL dark){',
                 'static UIColor *sharedPageBase586(UITraitCollection *traits){',
                 'static void paintPageBase586(UIView *view){',
                 'static void paintListBase586(UITableView *table){',
