@@ -170,6 +170,7 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     XCTAssertEqual([v[@"return325"] intValue],63,@"per-page snow %@",v);
     XCTAssertEqual([v[@"arrival327"] intValue],511,@"early page-local snow %@",v);
     XCTAssertEqual([v[@"dock328"] intValue],1023,@"dock projection and handoff %@",v);
+    XCTAssertEqual([v[@"cover329"] intValue],511,@"menus and independent stacks %@",v);
     XCTAssertEqual([v[@"reopen325"] intValue],63,@"recreated pages %@",v);
     [app terminate];
 }

@@ -3,10 +3,11 @@
 - (void)finishArrival327 {
     for(WCDSnowTrail327 *trail in _trails327)[trail->cap removeFromSuperlayer];
     _trails327=nil;_arrival327=nil;_destination327=nil;_incomingBody327=nil;
+    _incomingHost329=nil;_incomingBar329=nil;
     _attempt327=0;_pending327=NO;
 }
 
-static BOOL wsIncoming327(WCDSnowSurface291 *f,UIViewController *page,UIView *body,UIView *root){
+static BOOL wsIncoming327(WCDSnowSurface291 *f,UIViewController *page,UIView *body,UIView *root,UINavigationBar *bar){
     UIView *v=f.anchor;
     if(!v||v.window!=root.window||f.toast318||v.hidden||v.alpha<.01)return NO;
     if(f.method==1&&f.part&&!f.target.window)return NO;
@@ -19,7 +20,11 @@ static BOOL wsIncoming327(WCDSnowSurface291 *f,UIViewController *page,UIView *bo
             return wsLocalDock328(p)&&(p==v||p==v.superview);
         }
     }else if([v isKindOfClass:UIVisualEffectView.class]&&!((UIVisualEffectView *)v).effect)return NO;
-    return [v isDescendantOfView:body];
+    if([v isDescendantOfView:body])return YES;
+    // Only a verified navigation item of a separate stack may borrow its bar.
+    // A shared push/pop bar still belongs to the active navigation transition.
+    return bar&&f.channel325>=30&&f.channel325<=90&&bar.topItem==page.navigationItem&&
+           !bar.hidden&&bar.window==root.window&&[v isDescendantOfView:bar];
 }
 
 // While the shared bar is tucked away, the incoming page can contain its
@@ -67,10 +72,11 @@ static UIView *wsDockReplica328(WCDSnowTrail327 *t,UIView *body){
         _arrival327=[self shelf327:page route:wsRoute325(page)];
         if(!_arrival327){_pending327=YES;return;}
     }
+    UIView *root=_incomingHost329;
     NSMutableArray *missing=[_arrival327->rims mutableCopy];
     for(WCDSnowTrail327 *t in _trails327){
         t->checked328=NO;
-        if(wsIncoming327(t->face,page,body,self.superview))[missing removeObjectIdenticalTo:t->rest];
+        if(wsIncoming327(t->face,page,body,root,_incomingBar329))[missing removeObjectIdenticalTo:t->rest];
     }
     BOOL live=_arrival327->owner==page&&_arrival327->body==body;
     for(WCDSnowRest325 *r in _arrival327->rims){
@@ -80,15 +86,14 @@ static UIView *wsDockReplica328(WCDSnowTrail327 *t,UIView *body){
         // a hidden carrier or an incomplete composer. Visibility is rechecked
         // on the existing display tick without any further discovery passes.
         if(f.dock328||f.anchor)[self project327:r face:f];
-        if(wsIncoming327(f,page,body,self.superview))[missing removeObjectIdenticalTo:r];
+        if(wsIncoming327(f,page,body,root,_incomingBar329))[missing removeObjectIdenticalTo:r];
     }
     BOOL needsGlass=NO,needsBar=NO;
     for(WCDSnowRest325 *r in missing){
         if(r->lane==1||r->lane==2)needsBar=YES;
-        else if(r->lane&&(r->lane<30||r->lane>90))needsGlass=YES;
+        else if(r->lane&&(_incomingBar329||r->lane<30||r->lane>90))needsGlass=YES;
     }
     if(!needsGlass&&!needsBar){_pending327=NO;return;}
-    UIView *root=self.superview;
     NSArray *custom=[wsCustom291 objectForKey:root];
     NSArray *base=custom?custom:(needsBar?wsDiscover291(root,page):@[]);
     NSArray *glass=custom||!needsGlass?nil:wsGlass292(root,base,page);
@@ -96,7 +101,7 @@ static UIView *wsDockReplica328(WCDSnowTrail327 *t,UIView *body){
     for(NSUInteger i=0;i<base.count+glass.count&&missing.count;i++){
         BOOL primary=i<base.count;
         WCDSnowSurface291 *f=primary?base[i]:glass[i-base.count];
-        if(!wsIncoming327(f,page,body,self.superview))continue;
+        if(!wsIncoming327(f,page,body,root,_incomingBar329))continue;
         NSUInteger lane=wsLane325(f,page,primary?(int)i:2,custom!=nil);
         BOOL rebuilt=NO;
         WCDSnowRest325 *r=wsMatchRest327(missing,f,lane,&rebuilt);
@@ -114,7 +119,20 @@ static UIView *wsDockReplica328(WCDSnowTrail327 *t,UIView *body){
         if(_arrival327)[self finishArrival327];
         return;
     }
+    // A modal may enter in an independent stack. Look up its glass and
+    // dock in that stack, not in the outgoing overlay's current superview.
+    UIView *root=_incomingHost329;
+    if(!root||root.window!=self.window||![body isDescendantOfView:root]){
+        root=[body isDescendantOfView:self.superview]?self.superview:wsHost316(self.window,page);
+        if(!root||![body isDescendantOfView:root])root=body;
+        [self finishArrival327];
+        _incomingHost329=root;
+    }
     _destination327=page;_incomingBody327=body;
+    UINavigationController *nav=page.navigationController;
+    _incomingBar329=root!=self.superview&&nav&&nav!=from.navigationController&&
+        nav.isViewLoaded&&nav.topViewController==page&&!nav.isNavigationBarHidden&&
+        [nav.navigationBar isDescendantOfView:root]?nav.navigationBar:nil;
     if(!_attempt327||(_pending327&&_attempt327==3))[self prepareArrival327:page body:body];
     if(_attempt327<4)_attempt327++;
     if(!_trails327.count)return;
@@ -127,14 +145,16 @@ static UIView *wsDockReplica328(WCDSnowTrail327 *t,UIView *body){
         if(copy){
             v=copy;
             parent=wsLocalDock328(copy)?copy:body;
-        }else if(!wsIncoming327(f,page,body,self.superview)){
+        }else if(!wsIncoming327(f,page,body,root,_incomingBar329)){
             WCDSnowSurface291 *original=t->rest->hint;
-            if(!f.dock328||f==original||!wsIncoming327(original,page,body,self.superview)){
+            if(!f.dock328||f==original||!wsIncoming327(original,page,body,root,_incomingBar329)){
                 t->cap.hidden=YES;continue;
             }
             t->face=f=original;v=f.anchor;parent=f.mount;
         }
-        if(!parent||parent.layer.mask||parent.clipsToBounds||
+        BOOL chrome=_incomingBar329&&!copy&&!f.dock328&&[v isDescendantOfView:_incomingBar329];
+        if(chrome)parent=_incomingBar329;
+        else if(!parent||parent.layer.mask||parent.clipsToBounds||
            (parent!=v&&v.superview!=parent)){
             parent=(!v.clipsToBounds&&!v.layer.mask&&![v isKindOfClass:UIVisualEffectView.class]&&
                     ![v isKindOfClass:UIScrollView.class])?v:body;
@@ -144,7 +164,7 @@ static UIView *wsDockReplica328(WCDSnowTrail327 *t,UIView *body){
         CGRect local=f.part?wsPartRect295(f,v,nil):(CGRectIsNull(f.rect)?v.bounds:f.rect);
         if(!goodRect(local)){t->cap.hidden=YES;continue;}
         CGRect b=parent==v?local:[v convertRect:local toView:parent];
-        CGFloat opacity=parent==v?1:parent==body?wsVisibility293(v,body,cache):v.alpha;
+        CGFloat opacity=parent==v?1:(parent==body||chrome)?wsVisibility293(v,parent,cache):v.alpha;
         if(!goodRect(b)||b.size.width<3||opacity<.02||
            (parent==body&&(!CGRectIntersectsRect(b,body.bounds)||CGRectGetMinY(b)<CGRectGetMinY(body.bounds)))){
             t->cap.hidden=YES;continue;
@@ -163,6 +183,7 @@ static UIView *wsDockReplica328(WCDSnowTrail327 *t,UIView *body){
                 t->cap=[CAShapeLayer layer];t->cap.anchorPoint=CGPointZero;
                 t->cap.lineJoin=kCALineJoinRound;[self tint:t->cap];
                 _early327++;
+                if(root!=self.superview)_returns329++;
             }
             t->width=b.size.width;t->radius=radius;
             t->cap.bounds=CGRectMake(-1,-21,t->width+2,t->radius+23);

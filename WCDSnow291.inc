@@ -323,6 +323,7 @@ static void wsReport291(NSMutableString *out){
     unsigned long saved325=0,restored325=0,rebuilt325=0;
     unsigned long early327=0,probes327=0,rejoins327=0;
     unsigned long dock328=0,twins328=0,wake328=0;
+    unsigned long menus329=0,covers329=0,returns329=0;
     unsigned long direct=0,strip=0,tier=0,attached=0,video=0,skipped=0;
     unsigned long land[WS296_EMOJI]={0},emoji=0,boards=0,boardHits=0;
     unsigned long rain=0,flakes=0,beads=0,rainHits=0,drips=0;
@@ -364,6 +365,7 @@ static void wsReport291(NSMutableString *out){
         saved325+=v->_saved325;restored325+=v->_restored325;rebuilt325+=v->_rebuilt325;
         early327+=v->_early327;probes327+=v->_probes327;rejoins327+=v->_rejoins327;
         dock328+=v->_dock328;twins328+=v->_twins328;wake328+=v->_wake328;
+        menus329+=v->_menus329;covers329+=v->_covers329;returns329+=v->_returns329;
         video+=v->_videoEntries;skipped+=v->_videoSkips;
         hits+=v->_world->hits;
         plans+=v->_plans;flying+=v->_flying;checks+=v->_checks;pauses+=v->_pauses;
@@ -390,6 +392,7 @@ static void wsReport291(NSMutableString *out){
     [out appendFormat:@"return325 saved=%lu restored=%lu rebuilt=%lu\n",saved325,restored325,rebuilt325];
     [out appendFormat:@"snow327 early=%lu probes=%lu joins=%lu\n",early327,probes327,rejoins327];
     [out appendFormat:@"snow328 dock=%lu replica=%lu wake=%lu\n",dock328,twins328,wake328];
+    [out appendFormat:@"snow329 menus=%lu covers=%lu projected=%lu\n",menus329,covers329,returns329];
     [out appendFormat:@"snow316 attached=%lu modal=%lu moves=%lu device=%lu\n",attached316,modal316,moves316,device316];
     [out appendFormat:@"rain298 bursts=%lu active=%lu limited=%lu\n",splashes,active,limited];
 }

@@ -81,6 +81,7 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     unsigned long _saved325,_restored325,_rebuilt325;
     unsigned long _early327,_probes327,_rejoins327;
     unsigned long _dock328,_twins328,_wake328;
+    unsigned long _menus329,_covers329,_returns329;
     double _nextPaint,_nextVideo;
     unsigned long _videoSkips,_videoEntries;
     BOOL _movie;
@@ -103,6 +104,9 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     NSUInteger _lanes325[WSN_SURFACES];
     __weak UIViewController *_destination327;
     __weak UIView *_incomingBody327;
+    __weak UIView *_incomingHost329;
+    __weak UINavigationBar *_incomingBar329;
+    BOOL _menu329,_cover329;
     WCDSnowPage325 *_arrival327;
     NSMutableArray<WCDSnowTrail327 *> *_trails327;
     unsigned _attempt327;
@@ -507,11 +511,67 @@ static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSur
         if(!wsHasCap297(s))_snowClip[k].hidden=YES;
     }
 }
+// Custom tab hosts may not expose a selected controller during dismissal.
+// Only accept a unique attached child of that endpoint, never a sibling
+// from a different tab, an unrelated sheet or a stale route match.
+- (UIViewController *)target329:(UIViewController *)endpoint front:(UIViewController *)front {
+    UIViewController *leaf=wsLeaf329(endpoint,front);
+    if(!leaf||leaf!=endpoint||leaf==front||leaf==_page||!_shelves325.count||
+       !endpoint.childViewControllers.count||!endpoint.viewIfLoaded.window)return leaf;
+    UIViewController *candidate=nil;
+    for(WCDSnowPage325 *entry in _shelves325){
+        UIViewController *owner=entry->owner;
+        UIView *body=entry->body;
+        if(!owner||owner==endpoint||owner==_page||body!=owner.viewIfLoaded||
+           !wsContains329(endpoint,owner)||body.window!=self.window||body.hidden||
+           ![body isDescendantOfView:endpoint.viewIfLoaded])continue;
+        UINavigationController *nav=owner.navigationController;
+        if(nav&&nav.topViewController!=owner)continue;
+        UIViewController *selected=owner.tabBarController.selectedViewController;
+        if(selected&&!wsContains329(selected,owner))continue;
+        if(candidate&&candidate!=owner)return leaf;
+        candidate=owner;
+    }
+    return candidate?:leaf;
+}
+- (void)holdCovered329:(int)k host:(UIView *)host cache:(WSVisibility293 *)cache {
+    WSSurface *s=&_world->surfaces[k];
+    UIView *mount=_faces[k].mount;
+    WCDSnowSurface291 *face=_faces[k];
+    UIView *anchor=face.anchor;
+    BOOL local=mount&&_snowClip[k].superlayer==mount.layer&&
+               (anchor==mount||anchor.superview==mount);
+    if(!anchor||anchor.window!=self.window||![anchor isDescendantOfView:host]||
+       face.toast318||(!local&&_snowClip[k].superlayer!=self.layer)){
+        _snowClip[k].hidden=YES;
+    }else if(local){
+        _snowClip[k].hidden=anchor.hidden||anchor.alpha<.01;
+    }else{
+        CGFloat radius=0,alpha=0;CGRect clip=CGRectNull;
+        CGRect f=wsReadRect291(face,self,nil,cache,NO,&radius,&alpha,&clip);
+        if(CGRectIsNull(f)||fabs(f.size.width-s->width)>1)_snowClip[k].hidden=YES;
+        else [self alignCap:k origin:f.origin clip:clip opacity:alpha];
+    }
+}
 // The snow overlay outlives the pages. During the slide, keep the old
 // field frozen (including any pending edge mass). Move only the existing
 // paths, clipped to the still exposed part of the owner, never over the
 // incoming page. The same field can resume on interactive cancellation.
 - (void)transition:(id<UIViewControllerTransitionCoordinator>)context page:(UIViewController *)page {
+    UIViewController *source=[context viewControllerForKey:UITransitionContextFromViewControllerKey];
+    UIViewController *target=[context viewControllerForKey:UITransitionContextToViewControllerKey];
+    UIViewController *from=context?wsLeaf329(source,_page):nil;
+    UIViewController *to=context?[self target329:target front:page]:nil;
+    // Presenting a menu is not leaving the owner. Keep its regular simulation
+    // running underneath the native popover on both show and dismiss.
+    if(context&&page&&page==_page&&_body313==page.viewIfLoaded&&_body313.window==self.window&&
+       ((to!=page&&wsPartial329(target,to,self.window))||
+        (from!=page&&wsPartial329(source,from,self.window)))){
+        if(!_menu329)_menus329++;
+        _menu329=YES;
+        if(!_transit)return;
+        context=nil;
+    }else _menu329=NO;
     if(context){
         if(!_transit){
             _transit=YES;_pauses++;
@@ -519,8 +579,6 @@ static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSur
             _lastSpan=(WSSpan294){0,self.bounds.size.width};
         }
         if(!_world->config.accumulate)return;
-        UIViewController *from=[context viewControllerForKey:UITransitionContextFromViewControllerKey];
-        UIViewController *to=[context viewControllerForKey:UITransitionContextToViewControllerKey];
         // Back-to-back push and pop can have no idle display tick in between.
         if(_hasPage&&from&&from!=_page&&to==page&&from!=to)_crossed=YES;
         [self arrive327:to from:from];
@@ -534,6 +592,15 @@ static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSur
         CGRect exposed=CGRectNull;
         BOOL measured=NO,leaving=from==_page&&!_crossed;
         BOOL reversing=_crossed&&to==_page&&to.viewIfLoaded==_body313;
+        // A different presentation tree already occludes this whole canvas
+        // (including the dock and navigation). A horizontal exposed span
+        // would be empty for a sheet sliding vertically over the presenter.
+        UIView *host=self.superview,*other=to.viewIfLoaded;
+        BOOL separate=leaving&&host&&_body313&&[_body313 isDescendantOfView:host]&&
+            other&&![other isDescendantOfView:host]&&![host isDescendantOfView:other]&&
+            (other.window==self.window||source.presentingViewController||target.presentingViewController);
+        if(separate&&!_cover329)_covers329++;
+        _cover329=separate;
         WSVisibility293 cache[64]={0};
         for(int k=0;k<WSN_SURFACES;k++){
             WSSurface *s=&_world->surfaces[k];
@@ -541,6 +608,10 @@ static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSur
             // Native page stacking already clips a local layer under the
             // incoming page. Do not replay the last presentation frame.
             UIView *mount=_faces[k].mount;
+            if(separate){
+                [self holdCovered329:k host:host cache:cache];
+                continue;
+            }
             if((leaving||reversing)&&mount&&mount.window==self.window&&_body313&&
                _snowClip[k].superlayer==mount.layer&&[mount isDescendantOfView:_body313]&&
                (_faces[k].anchor==mount||_faces[k].anchor.superview==mount))continue;
@@ -592,7 +663,7 @@ static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSur
         [self take325:page];
     }
     _hasPage=YES;
-    _transit=_crossed=NO;
+    _transit=_crossed=_cover329=NO;
 }
 - (WCDSnowSurface291 *)faceAt:(int)index { return _faces[index]; }
 - (void)hideDeposits {

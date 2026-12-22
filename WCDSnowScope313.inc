@@ -27,11 +27,49 @@ static void wsNoteSearch313(UISearchController *search,BOOL on){
         note.source=owner.navigationController?owner:[wsNavigation292 objectForKey:w].topViewController;
     }
 }
+// A presentation coordinator can report a stack or tab controller even
+// though the snow fields belong to a child. Never follow 'presented' here:
+// that would resolve the presenter and the presented page to the same leaf.
+static BOOL wsContains329(UIViewController *container,UIViewController *leaf){
+    if(!container||!leaf)return NO;
+    for(int i=0;leaf&&i<10;i++,leaf=leaf.parentViewController)
+        if(leaf==container)return YES;
+    return NO;
+}
+static UIViewController *wsLeaf329(UIViewController *container,UIViewController *preferred){
+    if(wsContains329(container,preferred))return preferred;
+    UIViewController *leaf=container;
+    for(int i=0;leaf&&i<6;i++){
+        UIViewController *next=nil;
+        if([leaf isKindOfClass:UINavigationController.class])
+            next=((UINavigationController *)leaf).topViewController;
+        else if([leaf isKindOfClass:UITabBarController.class])
+            next=((UITabBarController *)leaf).selectedViewController;
+        if(!next||next==leaf||!next.isViewLoaded)break;
+        leaf=next;
+    }
+    return leaf;
+}
+static BOOL wsMenu329(UIViewController *page){
+    return page&&([page isKindOfClass:UIAlertController.class]||
+        [NSStringFromClass(page.class) isEqualToString:@"MMAnchoredMenuContentViewController"]);
+}
 static BOOL wsCovers313(UIViewController *page,UIWindow *window){
     UIView *v=page.viewIfLoaded;
-    if(!v||v.window!=window||v.hidden||v.alpha<.01||[page isKindOfClass:UIAlertController.class])return NO;
+    if(!v||v.window!=window||v.hidden||v.alpha<.01||wsMenu329(page))return NO;
     CGSize a=v.bounds.size,b=window.bounds.size;
     return a.width>=.92*b.width&&a.height>=.86*b.height;
+}
+// Only an overlay over the same live owner may bypass the page handoff.
+// A narrow controller being pushed on a navigation stack is still a page.
+static BOOL wsPartial329(UIViewController *endpoint,UIViewController *leaf,UIWindow *window){
+    if(!endpoint)return NO;
+    if(wsMenu329(leaf)||wsMenu329(endpoint))return YES;
+    if(leaf.childViewControllers.count==1&&wsMenu329(leaf.childViewControllers.firstObject))return YES;
+    if(endpoint.modalPresentationStyle==UIModalPresentationPopover&&!wsCovers313(endpoint,window))return YES;
+    UIView *v=endpoint.viewIfLoaded;
+    return endpoint.presentingViewController&&v.window==window&&!CGRectIsEmpty(v.bounds)&&
+           (v.bounds.size.width<.92*window.bounds.size.width||v.bounds.size.height<.86*window.bounds.size.height);
 }
 static UIViewController *wsFront313(UIWindow *window,UIViewController *root,UINavigationController *nav){
     UIViewController *top=nav.topViewController;
