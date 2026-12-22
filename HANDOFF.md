@@ -7,6 +7,8 @@
 - WCDToast318.inc 的成功文案集合精确补入「已添加表情」，保留原写法和失败、加载判断。WCDSnack319.inc 继续借用原控件的布局和生命周期，跳过隐藏的操作标签及箭头。反复写入底色时仅记一次初始 opaque 状态，卸载时还原。未增加钩子、计时器、窗口或业务回调，未改动相册保存提示的底板处理和聊天长按菜单。
 - tests/snack321.py 可用两份旧日志核对计数和控件层级。模拟器复用 testSnack319，按原控件比例构造隐藏右侧操作区的添加表情提示，sticker 六项标志全部通过应为 63。需真机复查连续添加、切到收藏并点击添加标签、关闭操作提示框、重新启用。若异常，查看 snack319 的 seen、mount、other、restore、errors 变化。
 
+- 预检提交 24254df，[Actions 50937884109](https://github.com/EE7117/WCDChatGlassFix/actions/runs/50937884109) 在 iOS 26.2 iPhone 17 Pro 模拟器中通过 12 项 UI 测试。重建的表情提示通过 6 组检查（sticker=63，errors=0），包括原位置、系统材质、隐藏操作区、连续 100 次布局复用、加载和卸载恢复。随后收藏的添加标签点击计数由 0 增至 1。另通过 87 项 Python 检查、17 个 C 测试及 arm64 交叉编译链接。未在真实微信和 iOS 27.0.1 真机上验证。正式发布仅追加此次记录，核对版本 0.5.321、57 个标记和两种表情成功文案。
+
 ## 0.5.320 · 相册保存成功后玻璃背面的灰色底板
 
 从正式提交 17a8c7a 接续，回退到 0.5.319 即可对照。真机 MMImgFullScreenViewController 的上层 MMUIWindow 内，toast318 记录 live=1、mount=3、factory=3、skip=0、errors=0。MMToastView 本身透明，约 146×130 点。其直接子视图中与宿主同尺寸的 UIView 仍有不透明填色和 CAShapeLayer 遮罩，图标、标签的遮罩则是 CALayer。玻璃为单个 176×46 点 WCGlassEffectView，effect 为 UIGlassEffect。原方法给所有子层套空遮罩，不能与微信的圆角遮罩同时生效。日志只证明最终状态，测试须覆盖遮罩先到与后到两种时序。
