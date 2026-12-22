@@ -320,7 +320,7 @@ static void wsReport291(NSMutableString *out){
     unsigned long plans=0,checks=0,flying=0,pauses=0;
     unsigned long hits=0,loads=0,input=0,side=0,tool=0;
     unsigned long swaps=0,resumed=0,grouped=0,bound=0,inputSnow=0,sideSnow=0;
-    unsigned long saved325=0,restored325=0;
+    unsigned long saved325=0,restored325=0,rebuilt325=0;
     unsigned long direct=0,strip=0,tier=0,attached=0,video=0,skipped=0;
     unsigned long land[WS296_EMOJI]={0},emoji=0,boards=0,boardHits=0;
     unsigned long rain=0,flakes=0,beads=0,rainHits=0,drips=0;
@@ -359,7 +359,7 @@ static void wsReport291(NSMutableString *out){
             input+=role==WS293_INPUT;side+=role==WS293_SIDE;tool+=role==WS293_TOOL;
         }
         swaps+=v->_swaps;resumed+=v->_resumed;
-        saved325+=v->_saved325;restored325+=v->_restored325;
+        saved325+=v->_saved325;restored325+=v->_restored325;rebuilt325+=v->_rebuilt325;
         video+=v->_videoEntries;skipped+=v->_videoSkips;
         hits+=v->_world->hits;
         plans+=v->_plans;flying+=v->_flying;checks+=v->_checks;pauses+=v->_pauses;
@@ -383,7 +383,7 @@ static void wsReport291(NSMutableString *out){
     [out appendFormat:@"weather297 mode=%d rain=%lu snow=%lu beads=%lu rainHits=%lu drips=%lu\n",
         wsOptions291.weather,rain,flakes,beads,rainHits,drips];
     [out appendFormat:@"snow313 pages=%lu excluded=%lu\n",wsPages313,wsCovered313];
-    [out appendFormat:@"return325 saved=%lu restored=%lu\n",saved325,restored325];
+    [out appendFormat:@"return325 saved=%lu restored=%lu rebuilt=%lu\n",saved325,restored325,rebuilt325];
     [out appendFormat:@"snow316 attached=%lu modal=%lu moves=%lu device=%lu\n",attached316,modal316,moves316,device316];
     [out appendFormat:@"rain298 bursts=%lu active=%lu limited=%lu\n",splashes,active,limited];
 }

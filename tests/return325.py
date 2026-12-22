@@ -17,12 +17,17 @@ assert apply.index('cardExistingGlass(backHost')<apply.index('else if(home){')<a
 assert 'if(home)[UIView performWithoutAnimation:place]' in body(main,'static UIView *searchMount325(')
 assert 'search325 trims=' in main and 'return325 saved=' in (root/'WCDSnow291.inc').read_text()
 transition=body(snow,'- (void)transition:(id<UIViewControllerTransitionCoordinator>)context page:(UIViewController *)page {')
-assert transition.index('if(changed){')<transition.index('[self park325]')<transition.index('wsLeavePage294(')<transition.index('[_shelves325 objectForKey:page]')
-assert 'NSPointerFunctionsWeakMemory|NSPointerFunctionsObjectPointerPersonality' in snow
+assert transition.index('if(changed){')<transition.index('[self park325]')<transition.index('wsLeavePage294(')<transition.index('[self take325:page]')
+assert 'isDescendantOfView:from.viewIfLoaded' in transition and '_shelves325.count>12' in snow
+scope=(root/'WCDSnowReturn325.inc').read_text()
+assert '__weak UIViewController *owner' in scope and '__weak UIView *anchor' in scope
+assert 'wsHeading325(parent)' in scope and 'isChat(page)' in scope
+assert not any(t in scope for t in ('NSUserDefaults','NSLog(','dispatch_after','NSClassFromString','valueForKey:'))
+assert '[entry->route isEqual:_route325]' in snow and 'r->lane!=_lanes325[k]' in snow
 assert 'f.toast318' in body(snow,'- (void)park325 {')
 assert '_waiting325=nil;_shelves325=nil' in body(snow,'- (void)clearSnow {')
 assert '_waiting325=nil;_shelves325=nil' in body(snow,'- (void)applyWeather:(WSConfig)config {')
-assert 'r->body!=_body313' in snow and 'r->part!=f.part' in snow and 'wsResume325(' in snow
+assert 'entry->body==_body313' in snow and 'r->part!=f.part' in snow and 'wsResume325(' in snow
 assert 'resume325:face' in body(snow,'- (void)bind:(WCDSnowSurface291 *)face slot:(int)k {')
 
 c="""

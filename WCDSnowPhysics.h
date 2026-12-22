@@ -412,7 +412,7 @@ static inline void wsLeavePage294(WSWorld *w){
 // Import only settled snow into a fresh slot. Zero limit forces wsGeometry
 // to rebuild the arc and cap even if the control width hasn't changed.
 static inline bool wsResume325(WSWorld *w,WSSurface *s,double width,const void *heights,size_t bytes){
-    if(s->n||!heights||!isfinite(width)||width<2||width>32768||
+    if(s->loaded||!heights||!isfinite(width)||width<2||width>32768||
        bytes<2*sizeof(double)||bytes>sizeof(s->height)||bytes%sizeof(double))return false;
     s->n=(int)(bytes/sizeof(double));
     s->width=width;s->dx=width/s->n;s->limit=0;

@@ -9,6 +9,48 @@ static double mass325(WSSurface *s){
     for(int i=0;i<s->n;i++)mass+=s->height[i]*s->dx;
     return mass;
 }
+// Re-enter the same child through fresh controllers, with another page
+// using identical input geometry in between. The old UI can disappear
+// before the renderer is told about the pop.
+static unsigned snowReopen325(void){
+    WCDSnowOverlay291 *snow=[[WCDSnowOverlay291 alloc] initWithFrame:CGRectMake(0,0,440,956)];
+    WSWorld *w=snow->_world;
+    wsResize(w,440,956);
+    UIViewController *home=[UIViewController new];
+    home.view.frame=snow.bounds;
+    UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:home];
+    [nav loadViewIfNeeded];
+    [snow transition:nil page:home];
+    unsigned bits=0;
+    for(int i=0;i<5;i++){
+        @autoreleasepool {
+            UIViewController *child=[UIViewController new];
+            child.title=(i==1||i==3)?@"Second":@"First";
+            child.view.frame=snow.bounds;
+            [nav pushViewController:child animated:NO];
+            [snow transition:nil page:child];
+            UIView *input=[[UIView alloc] initWithFrame:CGRectMake(21,680,290,48)];
+            [child.view addSubview:input];
+            WCDSnowSurface291 *face=[WCDSnowSurface291 on:input rect:CGRectNull shape:WCDSnowCapsule291 radius:0];
+            face.part=WS295_MAIN;face.role=WS293_INPUT;face.interior=YES;
+            int slot=3+i;
+            [snow bind:face slot:slot];
+            WSSurface *s=w->surfaces+slot;
+            wsGeometry(w,s,21,680,290,24);
+            double expected=i==2?16:i==3?6:0;
+            if(s->loaded==(expected>0)&&fabs(mass325(s)-expected)<1e-6)bits|=1u<<i;
+            if(i<2)wsDeposit(w,s,102,i==0?16:6,6);
+            [nav popViewControllerAnimated:NO];
+        }
+        [snow transition:nil page:home];
+        if(i==3){
+            WSConfig c=w->config;c.weather=WS297_RAIN;[snow applyWeather:c];
+            c.weather=WS297_SNOW;[snow applyWeather:c];
+        }
+    }
+    if(snow->_rebuilt325==2)bits|=32;
+    return bits;
+}
 static unsigned snowReturn325(WCDSnowOverlay291 *snow,UIViewController *home,UIView *rim){
     WSWorld *w=snow->_world;
     unsigned mask=0;
@@ -154,6 +196,7 @@ static void installSnowFixture316(UIWindow *w){
                         status.text=[NSString stringWithFormat:@"full=%d over=%d back=%d caps=%d tint=%d visible=%d touch=%d reuse=%d clean=%d partial=%d moves=%lu hits=%d paths=%d surfaces=%d count=%d",
                             full,over,back&&resumed,caps,tint,visible,touch,reuse,clean,partial,snow->_moves316,hits,paths,surfaces,count];
                         status.text=[status.text stringByAppendingFormat:@" return325=%u",returned];
+                        status.text=[status.text stringByAppendingFormat:@" reopen325=%u",snowReopen325()];
                         [home.view addSubview:status];
                     }];
                 }];

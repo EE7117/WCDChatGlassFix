@@ -64,19 +64,7 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     return p;
 }
 
-// A sleeping rim owns only its occupied height samples. No screen coordinates,
-// layers, view controllers or per-tick work survive in this record.
-@interface WCDSnowRest325 : NSObject {
-@public
-    __weak UIView *body,*anchor,*carrier;
-    int part,role;
-    BOOL interior;
-    CGRect local;
-    double width;
-    NSData *heights;
-}
-@end
-@implementation WCDSnowRest325 @end
+#import "WCDSnowReturn325.inc"
 
 @interface WCDSnowOverlay291 : UIView {
 @public
@@ -90,7 +78,7 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     double _nextDiscovery,_nextBase,_deferred,_keyboardUntil;
     BOOL _resetFlights,_transit;
     unsigned long _plans,_checks,_flying,_pauses,_swaps,_resumed;
-    unsigned long _saved325,_restored325;
+    unsigned long _saved325,_restored325,_rebuilt325;
     double _nextPaint,_nextVideo;
     unsigned long _videoSkips,_videoEntries;
     BOOL _movie;
@@ -108,7 +96,10 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     CGSize _lastSize;
     __weak UIViewController *_page;
     __weak UIView *_body313;
-    NSMapTable<UIViewController *,NSMutableArray<WCDSnowRest325 *> *> *_shelves325;
+    NSMutableArray<WCDSnowPage325 *> *_shelves325;
+    NSArray *_route325;
+    NSUInteger _lanes325[WSN_SURFACES];
+    BOOL _softStart325[WSN_SURFACES];
     NSMutableArray<WCDSnowRest325 *> *_waiting325;
     BOOL _manual,_hasPage,_crossed;
     WSSpan294 _lastSpan;
@@ -276,18 +267,18 @@ static BOOL wsBoundaries291;
     [box addSublayer:cap];
 }
 // The same navigation bar can serve two controllers. Index by live page
-// identity first, then by its root and verified rim, never by slot or screen x/y.
+// identity first. For a rebuilt controller verify the route and each rim.
 - (void)park325 {
     UIViewController *page=_page;
     UIView *body=_body313;
-    if(!page||!body||body!=page.viewIfLoaded||_world->config.weather==WS297_RAIN)return;
+    if((!_route325&&(!page||!body||body!=page.viewIfLoaded))||_world->config.weather==WS297_RAIN)return;
     NSMutableArray<WCDSnowRest325 *> *rims=nil;
     for(int k=0;k<WSN_SURFACES;k++){
         WSSurface *s=&_world->surfaces[k];
         WCDSnowSurface291 *f=_faces[k];
-        if(!s->loaded||!s->n||!f.anchor||f.toast318)continue;
+        if(!s->loaded||!s->n||!f||f.toast318||(!f.anchor&&!_lanes325[k]))continue;
         WCDSnowRest325 *r=[WCDSnowRest325 new];
-        r->body=body;r->anchor=f.anchor;r->part=f.part;r->role=f.role;
+        r->lane=_lanes325[k];r->anchor=f.anchor;r->part=f.part;r->role=f.role;
         r->interior=f.interior;r->local=f.rect;r->width=s->width;
         if(f.mount&&f.mount!=f.anchor&&f.mount!=body)r->carrier=f.mount;
         r->heights=[NSData dataWithBytes:s->height length:s->n*sizeof(double)];
@@ -297,35 +288,69 @@ static BOOL wsBoundaries291;
     // A second push may precede discovery of a late-mounted return control.
     for(WCDSnowRest325 *r in _waiting325){
         if(rims.count>=WSN_SURFACES)break;
-        if(r->body!=body||(!r->anchor&&!r->carrier))continue;
+        if(!r->lane&&!r->anchor&&!r->carrier)continue;
         if(!rims)rims=[NSMutableArray array];
         [rims addObject:r];
     }
     if(!rims.count)return;
-    if(!_shelves325)_shelves325=[NSMapTable mapTableWithKeyOptions:NSPointerFunctionsWeakMemory|NSPointerFunctionsObjectPointerPersonality
-                                                     valueOptions:NSPointerFunctionsStrongMemory];
-    [_shelves325 setObject:rims forKey:page];
+    WCDSnowPage325 *entry=[WCDSnowPage325 new];
+    entry->owner=page;entry->body=body;entry->route=_route325;entry->rims=rims;
+    if(!_shelves325)_shelves325=[NSMutableArray array];
+    // At most 12 x 24 x 1024 doubles, normally a few KB per page.
+    [_shelves325 addObject:entry];
+    if(_shelves325.count>12)[_shelves325 removeObjectAtIndex:0];
+}
+- (void)take325:(UIViewController *)page {
+    if(!page||!_body313||!_world->config.accumulate||_world->config.weather==WS297_RAIN)return;
+    _route325=wsRoute325(page);
+    if(_waiting325.count)return;
+    NSUInteger match=NSNotFound;
+    for(NSUInteger i=_shelves325.count;i>0;i--){
+        WCDSnowPage325 *entry=_shelves325[i-1];
+        UIViewController *owner=entry->owner;
+        if(owner==page&&entry->body==_body313){match=i-1;break;}
+        // Do not borrow from another live page deeper in the stack.
+        if(match!=NSNotFound||!_route325||![entry->route isEqual:_route325]||
+           (owner!=page&&(owner.viewIfLoaded.window||owner.navigationController.viewIfLoaded.window)))continue;
+        match=i-1;
+    }
+    if(match!=NSNotFound){
+        WCDSnowPage325 *entry=_shelves325[match];
+        _waiting325=entry->rims;
+        [_shelves325 removeObjectAtIndex:match];
+    }
 }
 - (void)resume325:(WCDSnowSurface291 *)f slot:(int)k {
     UIView *v=f.anchor;
     if(!v||f.toast318||!_body313)return;
+    NSUInteger match=NSNotFound;
+    BOOL rebuilt=NO;
     for(NSUInteger i=_waiting325.count;i>0;i--){
         WCDSnowRest325 *r=_waiting325[i-1];
-        UIView *old=r->anchor,*carrier=r->carrier;
-        if(r->body!=_body313||(!old&&!carrier)){[_waiting325 removeObjectAtIndex:i-1];continue;}
-        if(old!=v&&!(carrier&&carrier==f.mount&&v.superview==carrier&&!old.window))continue;
         if(r->part!=f.part||r->role!=f.role||r->interior!=f.interior||
            (!f.part&&!CGRectEqualToRect(r->local,f.rect)))continue;
-        if(wsResume325(_world,&_world->surfaces[k],r->width,r->heights.bytes,r->heights.length))_restored325++;
-        [_waiting325 removeObjectAtIndex:i-1];
-        return;
+        UIView *old=r->anchor,*carrier=r->carrier;
+        if(old==v||(carrier&&carrier==f.mount&&v.superview==carrier&&!old.window)){
+            match=i-1;rebuilt=NO;break;
+        }
+        if(old.window||!r->lane||r->lane!=_lanes325[k])continue;
+        if(match!=NSNotFound)return; // ambiguous reconstructed rim
+        match=i-1;rebuilt=YES;
     }
+    if(match==NSNotFound)return;
+    WCDSnowRest325 *r=_waiting325[match];
+    if(wsResume325(_world,&_world->surfaces[k],r->width,r->heights.bytes,r->heights.length)){
+        _restored325++;_rebuilt325+=rebuilt;_softStart325[k]=YES;
+    }
+    [_waiting325 removeObjectAtIndex:match];
 }
 - (void)bind:(WCDSnowSurface291 *)face slot:(int)k {
     WCDSnowSurface291 *old=_faces[k];
     if(!old&&!face)return;
     if(!face||old.anchor!=face.anchor||old.part!=face.part||old.role!=face.role||
        old.interior!=face.interior||(!face.part&&!CGRectEqualToRect(old.rect,face.rect))){
+        _lanes325[k]=wsLane325(face,_page,k,_manual);
+        _softStart325[k]=NO;
         // This slot can be reassigned while debris from its previous owner
         // is still airborne. Those particles may land on the replacement.
         if(old){
@@ -336,17 +361,19 @@ static BOOL wsBoundaries291;
             for(int j=0;j<previous->water.count;j++)_world->rainOut+=previous->water.beads[j].mass;
             memset(previous,0,sizeof(WSSurface));
             if(_snowClip[k]){
+                [_snowClip[k] removeAnimationForKey:@"snow.resume"];
                 _snowClip[k].hidden=YES; _snow[k].path=nil;
                 _water[k].path=_light[k].path=_splash[k].path=nil;
                 [_snowClip[k] removeFromSuperlayer];
             }
         }
     }
-    if(face&&_waiting325.count&&!_world->surfaces[k].n)[self resume325:face slot:k];
+    if(face&&_waiting325.count&&!_world->surfaces[k].loaded)[self resume325:face slot:k];
     _faces[k]=face;
 }
 - (void)discover:(double)now {
     _checks++;
+    if(!_route325)[self take325:_page];
     UIView *root=self.superview;
     NSArray *custom=[wsCustom291 objectForKey:root];
     if(_manual!=(custom!=nil)){
@@ -466,7 +493,9 @@ static BOOL wsBoundaries291;
             if(!wsHasCap297(s)||!_snowClip[k])continue;
             CGFloat radius=0,alpha=0;
             CGRect clip=CGRectNull,f=CGRectNull;
-            if(!CGRectIsEmpty(exposed)){
+            // A shared bar or a recycled rim can already belong to the
+            // incoming controller. Only the source body can carry a path.
+            if(!CGRectIsEmpty(exposed)&&[_faces[k].anchor isDescendantOfView:from.viewIfLoaded]){
                 f=wsReadRect291(_faces[k],self,canvas,cache,YES,&radius,&alpha,&clip);
                 clip=CGRectIntersection(clip,exposed);
             }
@@ -490,20 +519,24 @@ static BOOL wsBoundaries291;
             // The returning page's snow is consumed once, on real discovery.
             wsLeavePage294(_world);
             [self hideDeposits];
-            _waiting325=page?[_shelves325 objectForKey:page]:nil;
-            if(_waiting325)[_shelves325 removeObjectForKey:page];
+            _waiting325=nil;_route325=nil;
         }
         for(int k=0;k<WSN_SURFACES;k++)_faces[k]=nil;
         _items=nil;
     }else if(_transit&&_hasPage)_resumed++;
     if(changed||_transit)_nextDiscovery=_nextBase=_nextPaint=0;
-    if(!_hasPage||changed){_page=page;_body313=page.viewIfLoaded;wsPages313++;}
+    if(!_hasPage||changed){
+        _page=page;_body313=page.viewIfLoaded;wsPages313++;
+        [self take325:page];
+    }
     _hasPage=YES;
     _transit=_crossed=NO;
 }
 - (WCDSnowSurface291 *)faceAt:(int)index { return _faces[index]; }
 - (void)hideDeposits {
     for(int k=0;k<WSN_SURFACES;k++)if(_snowClip[k]){
+        [_snowClip[k] removeAnimationForKey:@"snow.resume"];
+        _softStart325[k]=NO;
         _snowClip[k].hidden=YES; _snow[k].path=nil;
         _water[k].path=_light[k].path=_splash[k].path=nil;
         [_snowClip[k] removeFromSuperlayer];
@@ -512,7 +545,7 @@ static BOOL wsBoundaries291;
     _nextDiscovery=_nextPaint=0;
 }
 - (void)clearSnow {
-    _waiting325=nil;_shelves325=nil;
+    _waiting325=nil;_shelves325=nil;_route325=nil;
     wsClear293(_world);
     [self hideDeposits];
 }
@@ -520,7 +553,7 @@ static BOOL wsBoundaries291;
     if(_world->config.weather!=config.weather){
         [CATransaction begin];[CATransaction setDisableActions:YES];
         wsWeather297(_world,config.weather);
-        _waiting325=nil;_shelves325=nil;
+        _waiting325=nil;_shelves325=nil;_route325=nil;
         [self hideDeposits];
         for(int i=0;i<WSN_FLAKES;i++)if(_sprites[i]){
             [_sprites[i] removeAllAnimations];_sprites[i].hidden=YES;
@@ -638,6 +671,14 @@ static BOOL wsBoundaries291;
             CGPathRef path=wsSnowPath291(s);
             _snow[k].path=path;
             CGPathRelease(path);
+            if(_softStart325[k]){
+                _softStart325[k]=NO;
+                if(!UIAccessibilityIsReduceMotionEnabled()){
+                    CABasicAnimation *appear=[CABasicAnimation animationWithKeyPath:@"opacity"];
+                    appear.fromValue=@0;appear.toValue=@(_snowClip[k].opacity);appear.duration=.10;
+                    [_snowClip[k] addAnimation:appear forKey:@"snow.resume"];
+                }
+            }
             s->dirty=false;
         }
     }

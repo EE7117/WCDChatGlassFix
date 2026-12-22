@@ -8,6 +8,7 @@ static NSString *const wsGeometryChanged291=@"WCDGlass117.Snow.Geometry";
 @property(nonatomic) CGRect candidate,placement;
 @property(nonatomic) BOOL interior,grouped,toast318;
 @property(nonatomic) int role,part,method;
+@property(nonatomic) NSUInteger channel325;
 @property(nonatomic) CGSize measured;
 @property(nonatomic) CGFloat fieldWidth;
 @property(nonatomic,weak) UIView *mount,*target;
@@ -194,7 +195,7 @@ static WCDSnowSurface291 *wsInclude292(NSMutableArray<WCDSnowSurface291 *> *item
 // A pair may share a single system capsule. Only combine on an actual tight
 // common host; two separate glass buttons retain two independent curves.
 static void wsBarSide292(NSArray<UIBarButtonItem *> *buttons,UIView *root,UINavigationBar *bar,
-                         NSMutableArray *items){
+                         NSMutableArray *items,NSUInteger channel){
     if(buttons.count==2){
         UIView *a=buttons.firstObject.customView,*b=buttons.lastObject.customView;
         if(a&&b&&a!=b&&a.window==root.window&&b.window==root.window){
@@ -204,7 +205,7 @@ static void wsBarSide292(NSArray<UIBarButtonItem *> *buttons,UIView *root,UINavi
                 CGRect f=[v convertRect:v.bounds toView:root];
                 if(f.size.height>=30&&fabs(f.size.width-both.size.width)<2&&
                    fabs(f.size.height-both.size.height)<2&&f.size.width<root.bounds.size.width*.6){
-                    wsInclude292(items,v,root,0);return;
+                    wsInclude292(items,v,root,0).channel325=channel;return;
                 }
                 break;
             }
@@ -212,7 +213,8 @@ static void wsBarSide292(NSArray<UIBarButtonItem *> *buttons,UIView *root,UINavi
     }
     for(UIBarButtonItem *b in buttons){
         UIView *v=b.customView;
-        if(v.bounds.size.height>=28&&[v isDescendantOfView:bar])wsInclude292(items,v,root,0);
+        channel++;
+        if(v.bounds.size.height>=28&&[v isDescendantOfView:bar])wsInclude292(items,v,root,0).channel325=channel;
     }
 }
 // Bar + part owns the field. An individual child only supplies geometry,
@@ -447,11 +449,12 @@ static NSArray<WCDSnowSurface291 *> *wsGlass292(UIView *root,NSArray<WCDSnowSurf
     UINavigationBar *bar=nav.isViewLoaded&&nav.topViewController==page&&
         ![page isKindOfClass:UISearchController.class]?nav.navigationBar:nil;
     if(bar.window==root.window&&!bar.hidden&&sides176()){
-        wsBarSide292(bar.topItem.leftBarButtonItems,root,bar,items);
-        wsBarSide292(bar.topItem.rightBarButtonItems,root,bar,items);
+        wsBarSide292(bar.topItem.leftBarButtonItems,root,bar,items,30);
+        wsBarSide292(bar.topItem.rightBarButtonItems,root,bar,items,60);
     }
     for(WCDTitleSurface289 *title in titleAnchors288.keyEnumerator){
-        if(title.window==root.window&&title.material.effect&&wsOwns313(title,page,root))wsInclude292(items,title.material,root,0);
+        if(title.window==root.window&&title.material.effect&&wsOwns313(title,page,root))
+            wsInclude292(items,title.material,root,0).channel325=90;
     }
     for(UIView *tile in wsDeviceRims316.keyEnumerator){
         if(tile.window==root.window&&wsOwns313(tile,page,root))
