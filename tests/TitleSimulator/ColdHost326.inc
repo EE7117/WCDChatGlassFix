@@ -16,6 +16,70 @@ static void coldResetFixture326(void){
 static void coldNextFixture326(dispatch_block_t work){
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,200*NSEC_PER_MSEC),dispatch_get_main_queue(),work);
 }
+// A UITableView can discard a synthetic contentSize on its next layout. Use
+// the actual table data source and the same post-layout signal as the tweak.
+@interface ColdList326 : MMTableView <UITableViewDataSource>
+@property(nonatomic) NSInteger count326;
+@end
+@implementation ColdList326
+- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
+    return self.count326;
+}
+- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
+    return [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if(coldPending326()&&self.superview==coldOwner326.viewIfLoaded)coldQueue326(coldOwner326);
+}
+@end
+static void coldRowsFixture326(UINavigationController *nav,void (^done)(BOOL,NSString *)){
+    coldResetFixture326();
+    UIViewController *filled=[BaseMsgContentViewController new];
+    BOOL armed=coldBegin326(nav,filled,NO,1,NO);
+    [nav pushViewController:filled animated:NO];
+    filled.navigationItem.titleView=[[UIView alloc] initWithFrame:CGRectMake(0,0,90,32)];
+    ColdList326 *list=[[ColdList326 alloc] initWithFrame:filled.view.bounds style:UITableViewStylePlain];
+    list.dataSource=list;
+    list.rowHeight=65;
+    list.estimatedRowHeight=0;
+    [filled.view addSubview:list];
+    coldNextFixture326(^{
+        coldAppeared326(filled);
+        coldNextFixture326(^{
+            BOOL blank=coldWaiting326(filled)&&cold326.probes>0&&coldResumes326==1;
+            list.count326=2;
+            [list reloadData];
+            [list layoutIfNeeded];
+            coldNextFixture326(^{
+                BOOL rows=armed&&blank&&list.contentSize.height>0&&cold326.content&&!cold326.title&&coldResumes326==2;
+                NSString *detail=[NSString stringWithFormat:@"armed=%d blank=%d height=%.0f checks=%lu",
+                    armed,blank,list.contentSize.height,(unsigned long)cold326.probes];
+                [nav popViewControllerAnimated:NO];
+                coldNextFixture326(^{done(rows,detail);});
+            });
+        });
+    });
+}
+static void coldLeaveFixture326(UINavigationController *nav,NSString *report){
+    coldResetFixture326();
+    UIViewController *leaving=[BaseMsgContentViewController new];
+    BOOL armed=coldBegin326(nav,leaving,NO,1,NO);
+    [nav pushViewController:leaving animated:NO];
+    leaving.navigationItem.title=@"Ready";
+    coldAppeared326(leaving);
+    coldPause326(leaving);
+    [nav popViewControllerAnimated:NO];
+    coldLeave326(leaving);
+    coldNextFixture326(^{
+        BOOL left=armed&&cold326.left&&!coldWaiting326(leaving)&&!coldOwner326&&!coldStack326;
+        UILabel *stats=[[UILabel alloc] initWithFrame:CGRectMake(8,156,300,250)];
+        stats.accessibilityIdentifier=@"coldStats";
+        stats.numberOfLines=0;
+        stats.text=[NSString stringWithFormat:@"%@ leave=%d resumes=%d",report,left,coldResumes326];
+        [nav.topViewController.view addSubview:stats];
+    });
+}
 static void installColdFixture326(UIWindow *window){
     UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:[NewMainFrameViewController new]];
     window.rootViewController=nav;
@@ -56,34 +120,12 @@ static void installColdFixture326(UIWindow *window){
                     coldCheck326(chat);
                     BOOL once=coldResumes326==1&&!coldBegin326(nav,[BaseMsgContentViewController new],NO,2,NO);
                     [nav popViewControllerAnimated:NO];
-                    coldResetFixture326();
-                    UIViewController *filled=[BaseMsgContentViewController new];
-                    BOOL armed=coldBegin326(nav,filled,NO,1,NO);
-                    [nav pushViewController:filled animated:NO];
-                    [filled.view addSubview:table];
-                    filled.navigationItem.titleView=[UIView new];
-                    coldAppeared326(filled);
-                    table.contentSize=CGSizeMake(320,130);
-                    coldCheck326(filled);
-                    BOOL rows=armed&&coldResumes326==2&&cold326.content&&!cold326.title;
-                    [nav popViewControllerAnimated:NO];
-                    coldResetFixture326();
-                    UIViewController *leaving=[BaseMsgContentViewController new];
-                    BOOL armedAgain=coldBegin326(nav,leaving,NO,1,NO);
-                    [nav pushViewController:leaving animated:NO];
-                    leaving.navigationItem.title=@"Ready";
-                    coldAppeared326(leaving);
-                    coldPause326(leaving);
-                    [nav popViewControllerAnimated:NO];
-                    coldLeave326(leaving);
                     coldNextFixture326(^{
-                        BOOL left=armedAgain&&cold326.left&&!coldWaiting326(leaving)&&!coldOwner326&&!coldStack326;
-                        UILabel *stats=[[UILabel alloc] initWithFrame:CGRectMake(8,156,300,190)];
-                        stats.accessibilityIdentifier=@"coldStats";
-                        stats.numberOfLines=0;
-                        stats.text=[NSString stringWithFormat:@"scope=%d untouched=%d empty=%d cancel=%d caption=%d rows=%d leave=%d once=%d resumes=%d",
-                            scope,untouched,empty,cancel,ready,rows,left,once,coldResumes326];
-                        [nav.topViewController.view addSubview:stats];
+                        coldRowsFixture326(nav,^(BOOL rows,NSString *detail){
+                            NSString *report=[NSString stringWithFormat:@"scope=%d untouched=%d empty=%d cancel=%d caption=%d rows=%d once=%d %@",
+                                scope,untouched,empty,cancel,ready,rows,once,detail];
+                            coldLeaveFixture326(nav,report);
+                        });
                     });
                 });
             });
