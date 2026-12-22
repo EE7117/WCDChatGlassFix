@@ -252,9 +252,10 @@ static void historyBaseReport314(NSMutableString *out){
     for(UIView *v in pageBases176.keyEnumerator){
         if(!v.window||v.hidden||v.alpha<.02)continue;
         NSArray *pair=[pageBases176 objectForKey:v];
-        if(pair.count!=2)continue;
+        if(pair.count<2)continue;
         UITraitCollection *traits=v.traitCollection;
-        UIColor *base=[sharedPageBase586(traits) resolvedColorWithTraitCollection:traits];
+        UIColor *base=pair.count==3?UIColor.clearColor:[sharedPageBase586(traits) resolvedColorWithTraitCollection:traits];
+        if([v isKindOfClass:UITableView.class]&&baseCanvas324((id)v))continue;
         owned++;
         if(![[v.backgroundColor resolvedColorWithTraitCollection:traits] isEqual:base])miss++;
     }
@@ -271,6 +272,9 @@ static void historyBaseReport314(NSMutableString *out){
             if(![color isEqual:s.base])drift++;
         }
     }
+    [out appendFormat:@"base324 hot=%lu clear=%lu nested=%lu scope=%lu misses=%lu\n",
+        (unsigned long)baseHot324,(unsigned long)baseClear324,(unsigned long)baseNested324,
+        (unsigned long)scopeMounted324,(unsigned long)scopeMiss324];
     [out appendFormat:@"base323 outer=%lu edges=%lu bands=%lu rows=%lu dates=%lu restored=%lu attached=%lu liveDates=%lu drift=%lu\n",
         (unsigned long)baseOuter323,(unsigned long)baseEdges323,(unsigned long)baseBands323,
         (unsigned long)baseRows323,(unsigned long)baseDates323,(unsigned long)baseRestored323,

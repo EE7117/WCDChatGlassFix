@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.323: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.324: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.323. Read preferences once on the main thread.
+// WCDGlass117 0.5.324. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -244,7 +244,10 @@ static BOOL pluginPage176(UIViewController *page){
 static void restorePageBases176(void){
     for(UIView *v in pageBases176.keyEnumerator.allObjects){
         NSArray *pair=[pageBases176 objectForKey:v];
-        if(pair.count==2&&[v.backgroundColor isEqual:pair[1]])v.backgroundColor=pair[0];
+        if(pair.count>=2&&[v.backgroundColor isEqual:pair[1]]){
+            v.backgroundColor=pair[0];
+            if(pair.count==3&&!v.opaque)v.opaque=[pair[2] boolValue];
+        }
     }
     [pageBases176 removeAllObjects];
 }
@@ -3649,7 +3652,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.323";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.324";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3657,7 +3660,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.323 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.324 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -7288,6 +7291,7 @@ static void groupRoomClearChrome545(WCGSettingsCards530 *state){
     [state.groupRoomChrome removeAllObjects];
 }
 static void homeScrollEdgeRestore585(WCGSettingsCards530 *state);
+static void baseReleaseList324(UITableView *table);
 static void contactCardsClear531(UIViewController *page,const void *key,NSUInteger *restores){
     WCGSettingsCards530 *state=objc_getAssociatedObject(page,key);
     if(!state)return;
@@ -7324,6 +7328,7 @@ static void contactCardsClear531(UIViewController *page,const void *key,NSUInteg
     }
     if(state.profileBackdrop){
         if(objc_getAssociatedObject(table,&ProfileBackdropKey532)==state.profileBackdrop){
+            baseReleaseList324(table);
             objc_setAssociatedObject(table,&ProfileBackdropKey532,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         [state.profileBackdrop removeFromSuperview];
@@ -7781,6 +7786,7 @@ static UIColor *contactCardsBackdropColor572(WCGSettingsCards530 *state){
     }
     return system;
 }
+static void baseMounted324(UITableView *table);
 static void contactDetailsTableFill539(WCGSettingsCards530 *state,UITableView *table,UIView *backdrop){
     BOOL owned=state.surfaces.count&&state.table==table&&profileBackdropBehind532(backdrop,table);
     if(owned){
@@ -7789,12 +7795,15 @@ static void contactDetailsTableFill539(WCGSettingsCards530 *state,UITableView *t
         UIColor *base=contactCardsBackdropColor572(state);
         if(![backdrop.backgroundColor isEqual:base])backdrop.backgroundColor=base;
     }
-    if(!settingsHasFill530(table))return;
-    NSArray *fill=state.originalTableFill;
-    state.originalTableFill=@[table.backgroundColor,fill?fill[1]:@(table.opaque)];
-    if(!owned)backdrop.backgroundColor=state.originalTableFill[0];
-    table.backgroundColor=UIColor.clearColor;
-    table.opaque=NO;
+    if(settingsHasFill530(table)){
+        NSArray *fill=state.originalTableFill;
+        state.originalTableFill=@[table.backgroundColor,fill?fill[1]:@(table.opaque)];
+        if(!owned)backdrop.backgroundColor=state.originalTableFill[0];
+        table.backgroundColor=UIColor.clearColor;
+        table.opaque=NO;
+    }
+    if(owned&&!cardKind(state.page566)&&state.page566.class!=NSClassFromString(@"FTSHomeViewController")&&
+       state.page566.class!=NSClassFromString(@"FTSDetailResultViewController"))baseMounted324(table);
 }
 static CGFloat contactChromeOverlap543(UITableView *table,UIView *chrome){
     UIView *parent=table.superview;
@@ -23542,6 +23551,7 @@ static BOOL directoryRestoreTint635(UIVisualEffectView *visual,UIColor *green);
 }
 - (void)dealloc {[self clear];}
 @end
+#import "WCDSheet324.inc"
 static NSMapTable<UIView *,WCGSettingsPanel592 *> *settingsPanels592(UIViewController *page,BOOL create){
     NSMapTable *panels=objc_getAssociatedObject(page,&SettingsPanelsKey592);
     if(!panels&&create){
@@ -24649,11 +24659,15 @@ static BOOL directSearchPage599(UIViewController *page){
         [name isEqualToString:@"TemplateMsgSearchViewController"];
 }
 static char FTSHistoryKey198;
+static BOOL historyChrome324(UIViewController *page){
+    return page&&(page.class==NSClassFromString(@"FTSMsgScopeViewController")||
+                  objc_getAssociatedObject(page,&FTSHistoryKey198)!=nil);
+}
 static BOOL directSearchOwner599(UIViewController *page,UIView *search){
     UIView *parent=search.superview;
     UIView *root=page.viewIfLoaded;
     NSString *name=NSStringFromClass(page.class);
-    if([name isEqualToString:@"TemplateMsgSearchViewController"]||objc_getAssociatedObject(page,&FTSHistoryKey198))
+    if([name isEqualToString:@"TemplateMsgSearchViewController"]||historyChrome324(page))
         return root&&parent==root&&[NSStringFromClass(search.class) isEqualToString:@"WCSearchBar"];
     if(parent.superview!=root||!root)return NO;
     if([name isEqualToString:@"AddFriendEntryViewController"])
@@ -24863,7 +24877,7 @@ static CGRect noticeSearchActions619(UIViewController *page,UIView *search,UIVie
     WCGSearchActions619 *actions=readerSearchActions619(page);
     CGRect backFrame=readerSearchActionFrame620(field,search.bounds,YES);
     CGRect cancelFrame=readerSearchActionFrame620(field,search.bounds,NO);
-    BOOL history=objc_getAssociatedObject(page,&FTSHistoryKey198)!=nil;
+    BOOL history=historyChrome324(page);
     CGFloat gap=history?4:6;
     if(history){backFrame.origin.x-=3;cancelFrame.origin.x+=3;}
     CGFloat left=CGRectGetMaxX(backFrame)+gap,right=CGRectGetMinX(cancelFrame)-gap;
@@ -24884,6 +24898,7 @@ static void directSearchSync599(UIViewController *page,UIView *search){
     if(search.hidden||!goodRect(search.bounds))return;
     BOOL notices=[NSStringFromClass(page.class) isEqualToString:@"TemplateMsgSearchViewController"];
     BOOL enterprise=[NSStringFromClass(page.class) isEqualToString:@"OpenIMFriendViewController"];
+    BOOL history=historyChrome324(page);
     paintPageBase586(page.viewIfLoaded);
     paintPageBase586(search.superview);
     paintPageBase586(search);
@@ -24896,7 +24911,7 @@ static void directSearchSync599(UIViewController *page,UIView *search){
                 if(child.class!=UIView.class||child.hidden||child.subviews.count||child.layer.mask||child.layer.contents||
                    child.gestureRecognizers.count||child.isAccessibilityElement||
                    !contactCardSameFrame566(child.frame,stack.bounds)||!addressBookNeutral558(child)||
-                   child.bounds.size.width<search.bounds.size.width*(notices?.56:.7)||child.bounds.size.height<30||
+                   child.bounds.size.width<search.bounds.size.width*((notices||history)?.56:.7)||child.bounds.size.height<30||
                    child.bounds.size.height>52||child.layer.cornerRadius<4)continue;
                 if(child!=record.host&&objc_getAssociatedObject(child.layer,&SuppressKey))continue;
                 if(plate)return;
@@ -24908,7 +24923,6 @@ static void directSearchSync599(UIViewController *page,UIView *search){
     CGRect visibleFrame=[plate convertRect:plate.bounds toView:search];
     if(!goodRect(visibleFrame)||!CGRectContainsRect(CGRectInset(search.bounds,-1,-1),visibleFrame))return;
     if(!record&&!groupRoomNoExistingGlass545(search,search,56))return;
-    BOOL history=objc_getAssociatedObject(page,&FTSHistoryKey198)!=nil;
     if(history)paintReaderSearchBase604(page.viewIfLoaded,search);
     UIView *surfaceHost=notices?plate.superview:search;
     CGRect frame=visibleFrame;
@@ -26523,11 +26537,36 @@ static void ftsClear198(UIViewController *page,BOOL leaving){
     }
 }
 static void ftsHeader198(UIViewController *page){
-    if(!objc_getAssociatedObject(page,&FTSHistoryKey198))return;
+    if(!historyChrome324(page))return;
     UIView *bar=remarkChild538(page.viewIfLoaded,@"WCSearchBar");
     WCGCardRecord *record=objc_getAssociatedObject(page,&SettingsRootSearchKey592);
     if(record&&record.searchOwner!=bar)settingsSearchClear592(page);
     if(bar&&groupMemberSearchPlate557(bar))directSearchSync599(page,bar);
+}
+// A scoped conversation has its own bar and no FTSDetailResult history
+// marker. Never run the detail-page row classifier on this nested table.
+static void ftsScopeSync324(UIViewController *page){
+    static __thread BOOL busy;
+    if(busy||!page||page.class!=NSClassFromString(@"FTSMsgScopeViewController")||!NSThread.isMainThread)return;
+    busy=YES;
+    [CATransaction begin];[CATransaction setDisableActions:YES];
+    @try{
+        if(!On176(G_home_search)||!listCardsAllowed592()||!page.viewIfLoaded.window){
+            settingsSearchClear592(page);return;
+        }
+        if(page.isMovingFromParentViewController||page.isBeingDismissed||
+           UIApplication.sharedApplication.applicationState==UIApplicationStateBackground)return;
+        UIView *bar=remarkChild538(page.viewIfLoaded,@"WCSearchBar");
+        UIView *plate=groupMemberSearchPlate557(bar);
+        WCGCardRecord *old=objc_getAssociatedObject(page,&SettingsRootSearchKey592);
+        if(old&&(old.searchOwner!=bar||old.host!=plate))settingsSearchClear592(page);
+        if(!plate)return;
+        UIView *prior=old.glass;
+        directSearchSync599(page,bar);
+        WCGCardRecord *now=objc_getAssociatedObject(page,&SettingsRootSearchKey592);
+        if(now.glass.superview!=bar||now.host!=plate)scopeMiss324++;
+        else if(prior!=now.glass)scopeMounted324++;
+    }@finally{[CATransaction commit];busy=NO;}
 }
 // A detail section starts with a title cell on some builds, and a native
 // section header on others. Never count the title as a search result.
@@ -26737,6 +26776,7 @@ static void ftsResultsSync198(UIViewController *page,UITableView *layoutTable){
     @try{
         BOOL detail=page.class==NSClassFromString(@"FTSDetailResultViewController");
         UITableView *table=layoutTable?:ftsTable198(root);
+        BOOL hadCanvas=On176(G_global_background)&&table&&baseCanvas324(table);
         baseSearch323(page,table);
         WCGSettingsCards530 *prior=objc_getAssociatedObject(page,&FTSResultsKey198);
         if(!On176(G_home_search)||!listCardsAllowed592()){ftsClear198(page,NO);return;}
@@ -26803,6 +26843,9 @@ static void ftsResultsSync198(UIViewController *page,UITableView *layoutTable){
         if(!state.surfaces.count){contactCardsClear531(page,&FTSResultsKey198,&ftsRestores198);return;}
         contactDetailsTableFill539(state,table,host);
         if(!detail)ftsVisibility198(state);
+        // First mount converted the table to a transparent foreground.
+        // Resolve the full-width bands before this same transaction commits.
+        if(!hadCanvas)baseSearch323(page,table);
         state.groupLayoutSignature=signature;
     }@catch(__unused NSException *e){ftsClear198(page,NO);}
     @finally{[CATransaction commit];busy=NO;}
@@ -27272,7 +27315,10 @@ static void webSearchChromeSync567(UIViewController *page){
     @try{
         webSearchChromeApply568(page);
         if(ftsPage198(page))ftsResultsSync198(page,nil);
-        else if(page.class==NSClassFromString(@"FTSMsgScopeViewController"))baseSearch323(page,nil);
+        else if(page.class==NSClassFromString(@"FTSMsgScopeViewController")){
+            baseSearch323(page,nil);
+            ftsScopeSync324(page);
+        }
     }
     @finally{[CATransaction commit];updating=NO;}
 }
@@ -28073,11 +28119,11 @@ static void readerSearchReport604(UIViewController *page,NSMutableString *out){
     }
     BOOL directory=directoryKind633(addressBookKind558(state.page566));
     BOOL enterprise=[NSStringFromClass(page.class) isEqualToString:@"OpenIMFriendViewController"];
-    if(ftsPage198(page)){
+    if(ftsPage198(page)||page.class==NSClassFromString(@"FTSMsgScopeViewController")){
         WCGSettingsCards530 *cards=objc_getAssociatedObject(page,&FTSResultsKey198);
         WCGCardRecord *record=objc_getAssociatedObject(page,&SettingsRootSearchKey592);
         [out appendFormat:@"ftsResults198 detail=%d cards=%lu behind=%d mounts=%lu reused=%lu restored=%lu field=%@ back=%d cancel=%d\n",
-            objc_getAssociatedObject(page,&FTSHistoryKey198)!=nil,(unsigned long)cards.surfaces.count,
+            historyChrome324(page),(unsigned long)cards.surfaces.count,
             cards.profileBackdrop&&profileBackdropBehind532(cards.profileBackdrop,cards.table),
             (unsigned long)ftsMounts198,(unsigned long)ftsReuses198,(unsigned long)ftsRestores198,
             NSStringFromClass((record.glass?:web.roomSearchGlass).class)?:@"-",
@@ -31383,6 +31429,9 @@ static UINavigationBar *badgeItemBar(UIView *view) {
 static void (*originalSettingsTitleLayout596)(UIView *,SEL);
 static void settingsTitleNativeLayout596(UIView *view,SEL selector){
     originalSettingsTitleLayout596(view,selector);
+    if(view.superview&&view.superview.class==NSClassFromString(@"MMPageSheetNavigationBar")){
+        replyTitle324(view.superview);return;
+    }
     if(!view.window||visualBarLayout518)return;
     UINavigationBar *bar=badgeItemBar(view);
     UIViewController *page=navForBar(bar).topViewController;
@@ -33391,9 +33440,11 @@ static void contentTableFirstLayout564(UITableView *table,NSString *name){
     static char checkedKey;
     if(!NSThread.isMainThread||!table.superview)return;
     if(historyBodies314&&[name isEqualToString:@"MMTableView"])historyListLayout314(table);
-    if(On176(G_global_background)&&[name isEqualToString:@"MMTableView"]&&
-       table.superview.class==NSClassFromString(@"FTSMsgScopeView"))
-        baseSearch323(historyPage313(table),table);
+    if([name isEqualToString:@"MMTableView"]&&table.superview.class==NSClassFromString(@"FTSMsgScopeView")){
+        if(On176(G_global_background))baseSearch323(historyPage313(table),table);
+        UIViewController *scope=historyPage313(table);
+        if(!objc_getAssociatedObject(scope,&SettingsRootSearchKey592))ftsScopeSync324(scope);
+    }
     UIViewController *editor=remarkVisiblePage540;
     if(editor&&editor.viewIfLoaded==table.superview&&editor.navigationController.topViewController==editor&&
        table.window&&On176(G_contacts_remark)&&listCardsAllowed592()){
@@ -33567,8 +33618,10 @@ static void directSearchInstall599(void){
                     groupMemberSearchSync557(page);
                 else if(search.window&&objc_getAssociatedObject(page,&FTSHistoryKey198))
                     ftsResultsSync198(page,nil);
-                else if(search.window&&page.class==NSClassFromString(@"FTSMsgScopeViewController"))
-                    baseSearch323(page,nil);
+                else if(page.class==NSClassFromString(@"FTSMsgScopeViewController")){
+                    if(search.window)baseSearch323(page,nil);
+                    ftsScopeSync324(page);
+                }
                 else if(search.window&&(directSearchOwner599(page,search)||
                     [NSStringFromClass(page.class) isEqualToString:@"TemplateSessionViewController"]))
                     settingsGlassSync592(page,nil);
@@ -33774,6 +33827,7 @@ static void libraryReady642(UIView *view,NSString *name){
     BOOL sticker=sheetBar||[name isEqualToString:@"WKWebSearchView"];
     UIView *source=view;
     if(sheetBar){
+        replyTitle324(view);
         // The title and search editor are siblings, with different responders.
         source=nil;
         for(UIView *child in view.superview.subviews){
@@ -34580,6 +34634,8 @@ static void wcgCompleteForeground568(UIWindowScene *onlyScene){
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{
         wcgForegroundRefresh547(nil);
+        for(UIView *bar in replyBars324.allObjects)
+            if(bar.window&&(!onlyScene||bar.window.windowScene==onlyScene))replyTitle324(bar);
         historyForeground314(onlyScene);
         inputIconForeground315(onlyScene,YES);
         UITableView *homeTable=homeState(homeSessionPage561).homeTable;
@@ -36128,6 +36184,7 @@ static BOOL dirt176[G_count];
 static void syncPage176(UIViewController *page,BOOL everything){
     if(!page.isViewLoaded||pluginPage176(page))return;
     BOOL attached=page.viewIfLoaded.window!=nil;
+    if(!attached&&page.class==NSClassFromString(@"FTSMsgScopeViewController"))settingsSearchClear592(page);
     BOOL home=cardKind(page)!=0;
     BOOL relevant=everything||dirt176[G_home]||dirt176[G_global_top];
     if(relevant&&deviceTitlePage195(page)){
@@ -36235,6 +36292,8 @@ static void flush176(void){
             if(all||dirt176[G_actions]||dirt176[G_actions_plus]||dirt176[G_actions_location])
                 for(UIViewController *chat in chats176.allObjects)plusRefresh252(chat);
             BOOL navigation=all||dirt176[G_global_top];
+            if(navigation||dirt176[G_chat]||dirt176[G_chat_top]||dirt176[G_global_title])
+                for(UIView *bar in replyBars324.allObjects)replyTitle324(bar);
             if(navigation||dirt176[G_chat]||dirt176[G_chat_search]||dirt176[G_global_background]){
                 historyRefresh313();
                 if(groupRoomVisibleSearch545.viewIfLoaded.window)groupRoomSearchSync545(groupRoomVisibleSearch545);
@@ -36516,7 +36575,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.323";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.324";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

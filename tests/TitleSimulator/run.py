@@ -65,6 +65,8 @@ def prepare(dest):
     shutil.copy(here/'HistoryHost.inc',dest/'HistoryHost.inc')
     shutil.copy(here/'HistoryBaseHost314.inc',dest/'HistoryBaseHost314.inc')
     shutil.copy(here/'BaseHost323.inc',dest/'BaseHost323.inc')
+    shutil.copy(here/'BaseHost324.inc',dest/'BaseHost324.inc')
+    shutil.copy(root/'WCDSheet324.inc',dest/'WCDSheet324.inc')
     history = function(ee7,'static BOOL MWEnableGlass242(UIVisualEffect *effect){')
     history += src[src.index('static void suppress(UIView *view, NSMutableArray<UIView *> *sources) {'):
                    src.index('static NSUInteger foldVisits,')]
@@ -76,6 +78,7 @@ def prepare(dest):
                 'static BOOL wcgTintEffect635(UIVisualEffect *effect,UIColor *tint){',
                 'static UIView *wcgUIKitMaterial247(CGRect b,CGFloat radius,NSInteger style,UIColor *tint,BOOL interactive){',
                 'static BOOL settingsHasFill530(UIView *view){',
+                'static BOOL profileBackdropBehind532(UIView *host,UITableView *table){',
                 'static void roomSearchImageRestore621(WCGSettingsCards530 *state){',
                 'static void roomSearchFieldSync545(WCGSettingsCards530 *state,UISearchBar *bar,UITextField *field){',
                 'static void restorePageBases176(void){',
@@ -89,6 +92,20 @@ def prepare(dest):
     history += function(src,'static NSMapTable<UIVisualEffectView *,NSNumber *> *wcgRegisteredEffects548(void){')
     history += function(src,'static BOOL cardRealGlass(UIView *v,NSUInteger depth,NSUInteger *budget){')
     (dest/'HistoryFunctions.inc').write_text(history)
+    sheet = src[src.index('@interface WCGSettingsPanel592 :'):src.index('#import "WCDSheet324.inc"')]
+    sheet += src[src.index('@interface WCGSearchAction619 :'):src.index('static CGRect readerSearchActionFrame620(')]
+    sheet += src[src.index('static WCGSearchAction619 *searchActionPlate664('):src.index('static void noticeSearchPrime606(UIViewController *page,BOOL prepareLayout){')]
+    extra = ''
+    for sig in ('static BOOL addressBookNeutral558(UIView *view){',
+                'static BOOL groupRoomNoExistingGlass545(UIView *host,UIView *region,NSUInteger budget){',
+                'static BOOL contactCardSameFrame566(CGRect a,CGRect b){',
+                'static BOOL historyChrome324(UIViewController *page){',
+                'static BOOL directSearchOwner599(UIViewController *page,UIView *search){',
+                'static UIView *groupMemberSearchPlate557(UIView *bar){',
+                'static void paintReaderSearchBase604(UIView *root,UIView *search){'):
+        extra += function(src,sig)
+    (dest/'SheetFunctions324.inc').write_text(extra + sheet +
+        function(src,'static void ftsScopeSync324(UIViewController *page){'))
     (dest/'Shell.inc').write_text(src[src.index('@interface WCGGlassSurface : UIView'):
                                       src.index('static WCGGlassSurface *newGlass(')])
     for name in ('WCDTitleLift306.inc','WCDTitleButton305.inc','WCDTitle288.inc','WCDTitlePolicy303.h','WCDTitleRoute303.inc'):

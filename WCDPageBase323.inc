@@ -2,6 +2,53 @@
 // pageBases176's reversible colour ownership. Never traverse content subtrees.
 static NSUInteger baseOuter323,baseEdges323,baseBands323,baseRows323,baseDates323,baseRestored323;
 static char BaseListRoot323;
+static char BaseClearRows324;
+static NSUInteger baseHot324,baseClear324,baseNested324,scopeMounted324,scopeMiss324;
+// Only release paint still owned by this table. A later native selection,
+// theme, or another plugin's colour always wins.
+static void baseReleaseList324(UITableView *table){
+    NSHashTable *views=objc_getAssociatedObject(table,&BaseClearRows324);
+    if(!views)return;
+    for(UIView *v in views){
+        NSArray *pair=[pageBases176 objectForKey:v];
+        if(pair.count!=3)continue;
+        if([v.backgroundColor isEqual:pair[1]]){
+            v.backgroundColor=pair[0];
+            if(!v.opaque)v.opaque=[pair[2] boolValue];
+        }
+        [pageBases176 removeObjectForKey:v];
+    }
+    objc_setAssociatedObject(table,&BaseClearRows324,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+static BOOL baseCanvas324(UITableView *table){
+    UIView *canvas=objc_getAssociatedObject(table,&ProfileBackdropKey532);
+    if(!canvas||canvas.hidden||canvas.alpha<.99||table.backgroundView||settingsHasFill530(table)||
+       !profileBackdropBehind532(canvas,table))return NO;
+    UIColor *paint=canvas.backgroundColor;
+    return paint&&CGColorGetAlpha(paint.CGColor)>=.99;
+}
+// Solid paint of exactly the same RGB still cuts off native glass shadows.
+// Let a verified, opaque, plugin-owned backing show through these strips.
+static void baseStrip324(UIView *v,UITableView *table){
+    UIColor *current=v.backgroundColor;
+    if(!current||v.layer.contents||v.layer.mask||v.layer.cornerRadius>.5)return;
+    CGFloat r,g,b,a;
+    if(![[current resolvedColorWithTraitCollection:v.traitCollection] getRed:&r green:&g blue:&b alpha:&a]||
+       a<.99||MAX(r,MAX(g,b))-MIN(r,MIN(g,b))>.09)return;
+    NSHashTable *views=objc_getAssociatedObject(table,&BaseClearRows324);
+    if(!views){
+        views=[NSHashTable weakObjectsHashTable];
+        objc_setAssociatedObject(table,&BaseClearRows324,views,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if(!pageBases176)pageBases176=[NSMapTable weakToStrongObjectsMapTable];
+    NSArray *old=[pageBases176 objectForKey:v];
+    UIColor *source=old.count==2&&[current isEqual:old[1]]?old[0]:current;
+    NSNumber *opaque=old.count==3?old[2]:@(v.opaque);
+    [pageBases176 setObject:@[source,UIColor.clearColor,opaque] forKey:v];
+    [views addObject:v];
+    [UIView performWithoutAnimation:^{v.backgroundColor=UIColor.clearColor;v.opaque=NO;}];
+    baseClear324++;
+}
 static BOOL baseWide323(UIView *v,UIView *parent){
     return v&&parent&&v.superview==parent&&!v.hidden&&v.alpha>.98&&v.tag!=CardTag&&
         !v.layer.mask&&!v.layer.contents&&v.layer.cornerRadius<.5&&
@@ -37,8 +84,19 @@ static void baseList323(UITableView *table){
     UIView *bg=table.backgroundView;
     if(bg&&(bg.class!=UIView.class||bg.subviews.count||bg.layer.contents||bg.layer.mask))return;
     UIViewController *owner=[root.nextResponder isKindOfClass:UIViewController.class]?(id)root.nextResponder:nil;
+    UIView *outer=root.superview;
+    UIViewController *outerPage=nil;
+    if(!owner&&outer.class==UIView.class&&baseWide323(root,outer)&&
+       root.bounds.size.height>=outer.bounds.size.height*.55&&
+       [outer.nextResponder isKindOfClass:UIViewController.class]&&!outer.layer.mask&&!outer.layer.contents&&
+       outer.tag!=CardTag&&root.layer.cornerRadius<.5){
+        outerPage=(id)outer.nextResponder;
+        if(outerPage.viewIfLoaded!=outer||isChat(outerPage))return;
+        basePaint323(outer,&baseNested324);
+        baseHeader323(outer,CGRectGetMinY(root.frame),0);
+    }
     if(owner&&isChat(owner))return;
-    if(owner||[pageBases176 objectForKey:root]){
+    if(owner||outerPage||[pageBases176 objectForKey:root]){
         basePaint323(root,&baseOuter323);
         if(!objc_getAssociatedObject(root,&BaseListRoot323)&&
            [root.backgroundColor isEqual:sharedPageBase586(root.traitCollection)])
@@ -51,14 +109,26 @@ static void baseList323(UITableView *table){
     // Direct section plates only, never cells or their selected backgrounds.
     Class headerClass=NSClassFromString(@"MMTableSectionHeaderView");
     NSArray *attached=table.subviews;
-    if(!headerClass||attached.count>96)return;
+    if(attached.count>96)return;
+    BOOL canvas=baseCanvas324(table);
     for(UIView *item in attached){
+        if(canvas&&item.class==UIView.class&&item.bounds.size.height>=2&&item.bounds.size.height<=16&&
+           CGRectIntersectsRect(item.frame,table.bounds)&&baseEmpty323(item,table)){
+            baseStrip324(item,table);continue;
+        }
         if(item.class!=headerClass||item.hidden||item.bounds.size.height>96||
            !CGRectIntersectsRect(item.frame,table.bounds)||!baseWide323(item,table))continue;
         basePaint323(item,&baseBands323);
         for(UIView *v in item.subviews)
             if(v.bounds.size.height>=2&&baseEmpty323(v,item))basePaint323(v,&baseBands323);
     }
+}
+static void baseMounted324(UITableView *table){
+    if(!On176(G_global_background)||!table.window||table.hidden||table.backgroundView)return;
+    UIView *root=table.superview;
+    if(root.class!=UIView.class)return;
+    // Do not repaint a table the card renderer has just made transparent.
+    baseList323(table);
 }
 static void baseSearchShell323(UISearchBar *bar){
     if(!On176(G_global_background)||!bar.window||bar.hidden)return;
@@ -83,6 +153,23 @@ static void baseSearch323(UIViewController *page,UITableView *table){
         basePaint323(bar,&baseBands323);
         baseHeader323(root,CGRectGetMaxY(bar.frame),32);
     }
+    // Initial history and a cleared query do not use the MMTableView. Both
+    // states have a full-width shell below WCWebSearchBar, sometimes mounted
+    // simultaneously with the hidden results table.
+    if(!scope&&page.class==NSClassFromString(@"FTSHomeViewController")){
+        for(UIView *shell in root.subviews){
+            if(shell.class!=UIView.class||!baseWide323(shell,root)||shell.subviews.count>24||
+               shell.bounds.size.height<root.bounds.size.height*.5)continue;
+            UIView *hot=remarkChild538(shell,@"WeChat.WSNativeHotListContainerView");
+            if(!baseWide323(hot,shell))continue;
+            UIView *list=remarkChild538(hot,@"WeChat.WSNativeHotListTableView");
+            if(!baseWide323(list,hot))continue;
+            basePaint323(shell,&baseHot324);
+            basePaint323(hot,&baseHot324);
+            basePaint323(list,&baseHot324);
+            baseHeader323(root,CGRectGetMinY(shell.frame),0);
+        }
+    }
     if(scope&&!table){
         for(UIView *v in root.subviews){
             if(v.class!=UIView.class||!baseWide323(v,root))continue;
@@ -96,7 +183,15 @@ static void baseSearch323(UIViewController *page,UITableView *table){
        (scope&&(parent.class!=NSClassFromString(@"FTSMsgScopeView")||!baseWide323(parent,body))))return;
     basePaint323(body,&baseOuter323);
     if(scope)basePaint323(parent,&baseOuter323);
-    basePaint323(table,&baseOuter323);
+    BOOL canvas=baseCanvas324(table);
+    if(canvas){
+        UIView *backdrop=objc_getAssociatedObject(table,&ProfileBackdropKey532);
+        UIColor *base=sharedPageBase586(table.traitCollection);
+        if(![backdrop.backgroundColor isEqual:base])backdrop.backgroundColor=base;
+    }else{
+        baseReleaseList324(table);
+        basePaint323(table,&baseOuter323);
+    }
     if(!bar)baseHeader323(root,CGRectGetMinY(body.frame),0);
     // Do not ask a table that is in layout to materialize visibleCells.
     unsigned budget=96;
@@ -104,7 +199,8 @@ static void baseSearch323(UIViewController *page,UITableView *table){
         if(!budget--)break;
         if(v.hidden||!CGRectIntersectsRect(v.frame,table.bounds)||!baseWide323(v,table))continue;
         if(v.class==UIView.class&&v.bounds.size.height>=2&&v.bounds.size.height<=16&&baseEmpty323(v,table)){
-            basePaint323(v,&baseBands323);continue;
+            if(canvas)baseStrip324(v,table);else basePaint323(v,&baseBands323);
+            continue;
         }
         if(![v isKindOfClass:UITableViewCell.class])continue;
         UITableViewCell *cell=(id)v;
@@ -112,8 +208,15 @@ static void baseSearch323(UIViewController *page,UITableView *table){
         NSString *kind=NSStringFromClass(v.class);
         if([kind isEqualToString:@"FTSSearchCell"]||[kind isEqualToString:@"FTSFirstTitleCell"]||
            [kind isEqualToString:@"WeChat.FTSWebSearchTitleCell"]){
-            basePaint323(cell,&baseRows323);
-            if(baseWide323(cell.contentView,cell))basePaint323(cell.contentView,&baseRows323);
+            if(canvas){
+                baseStrip324(cell,table);
+                if(baseWide323(cell.contentView,cell))baseStrip324(cell.contentView,table);
+                UIView *bg=cell.backgroundView;
+                if(baseEmpty323(bg,cell))baseStrip324(bg,table);
+            }else{
+                basePaint323(cell,&baseRows323);
+                if(baseWide323(cell.contentView,cell))basePaint323(cell.contentView,&baseRows323);
+            }
         }
     }
 }

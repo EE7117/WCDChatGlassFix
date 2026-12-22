@@ -1,5 +1,17 @@
 # WCDGlass117 技术交接
 
+## 0.5.324 · 搜索、最近聊天与弹窗昵称
+
+接续 `fix/profile-272-continuity` 上的 5a36d16。0.5.323 的五份真机诊断、录屏与浅深色截图给出了以下结构。未提交原始素材、文字或联系人。
+
+- 初始搜索的 135pt 分界下是 `WeChat.WSNativeHotListContainerView` 和独立历史表，原逻辑只找结果表。结果页有不透明的全宽 `FTSSearchCell`，与截图中卡片阴影在 y≈788pt 突然截止的位置相符。即便 RGB 相同，前景实色也会挡住阴影。WCDPageBase323.inc 按层级管理初始页、回到历史、全宽列表外壳及顶板。只在确认插件底板在透明表格后方时清空指定的中性分隔带与搜索辅助行。保存原色与 opaque，卸载或禁用时恢复，跳过选中、高亮、图像、遮罩、非中性颜色。不全局改写 UIView。
+- `FTSMsgScopeViewController` 的 WCSearchBar 直接在根视图上，MMTagTextField 与左右原按钮同属一行。沿用 directSearchSync599 和 noticeSearchActions619，独立于 FTSDetailResult 的消息分组标记。沿用首页搜索开关。
+- 录屏中最近聊天吸顶后只剩文字和按钮。原实现依赖外层 UIView 内的相邻玻璃。WCDSheet324.inc 把同一块材质放进真实标题行，和原控件一起滚动、换父视图及回落，保持滚动和按钮事件由微信响应。最近转发的横滑遮罩保持不变。
+- 第 5 份诊断里 BaseMsgContentViewController 弹窗的 MMPageSheetNavigationBar 与输入区同属一个容器，MMTitleView 只有 1pt，MMUILabel 实宽 33pt。使用真实标签和两侧 UIStackView 的空间，复用 titleBacking288 和现有触摸路由。只检测同层聊天输入区，不处理底层导航栏、转发和表情搜索标题。未单独采集点击消息横幅后的层级，需要核实该入口是否使用同一结构。
+- 新诊断 `base324` 记录历史背景、透明处理、外壳、范围搜索挂载与未命中次数。`sheet324` 的 following 和 reply 分别是当前跟随标题行的胶囊数和弹窗标题数。tests/base324.py 可传入五份 0.5.323 诊断所在目录。UIKit 合成测试随 testHistoryBackground314 运行。
+
+真机回归重点包括深浅色搜索初始页、输入与清空、快速返回、选中与取消、网络行上沿、键盘收放、滚动吸顶与回弹、点通知打开另一会话后拖动和关闭、切换前后台、长昵称、关闭各开关。保留原生材质及原有低功耗和辅助功能限制。
+
 ## 0.5.323 · 搜索外层、日期条与通用列表底色
 
 预检提交 `1ed1335`，[Actions 50957720355](https://github.com/EE7117/WCDChatGlassFix/actions/runs/50957720355) 在 iOS 26.2 的 iPhone 17 Pro 模拟器通过全部 12 项 UI 测试。独立 UIKit 测试程序使用插件原函数和合成视图树。浅深色均为 `base323=1023 date323=31 mask=255 errors=0`，覆盖同色像素取样、日期条 100 次布局与回收、层级切换、原图与遮罩保护、原色恢复。非微信真机实测。正式构建提交与预检之间只有本段文档差异。

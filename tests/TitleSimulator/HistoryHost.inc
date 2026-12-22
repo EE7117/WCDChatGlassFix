@@ -13,6 +13,7 @@ static UIUserInterfaceLevel homeLevel323[2];
 static void baseList323(UITableView *table);
 static void baseSearchShell323(UISearchBar *bar);
 static NSMapTable *pageBases176;
+static char ContactBackdropOrderKey543,ProfileBackdropKey532;
 @interface WCGSettingsCards530 : NSObject
 @property(nonatomic,weak) UIViewController *page566;
 @property(nonatomic,weak) UISearchBar *roomSearchBar;

@@ -16,6 +16,7 @@ static NSHashTable *forwardOwners212;
 @property(nonatomic,strong) NSMapTable<UIView *,WCGSettingsPanel592 *> *panels;
 @property(nonatomic,strong) NSIndexPath *recent;
 @property(nonatomic,strong) WCDCardFade285 *recentFade;
+@property(nonatomic,weak) UIView *header324;
 @property(nonatomic) BOOL flat;
 @property(nonatomic,strong) UIView *note;
 @property(nonatomic,weak) UIView *noteImage;
@@ -372,16 +373,9 @@ static void forwardPanels212(WCDForwardView212 *s,UITableView *table,BOOL enable
             if(fresh&&[kept containsObject:panel])forwardSearches212++;
             break;
         }
-        // The compact header can float; its glass must move with it.
-        for(UIView *v in table.subviews){
-            if(v.class!=UIView.class||v.hidden||v.bounds.size.height<34||v.bounds.size.height>64)continue;
-            UIView *plate=remarkChild538(v,@"UIView");
-            if(!plate||!remarkChild538(plate,@"MMUILabel")||plate.bounds.size.width<table.bounds.size.width*.8)continue;
-            BOOL action=NO;
-            for(UIView *item in plate.subviews)if([item isKindOfClass:UIButton.class]){action=YES;break;}
-            if(action)settingsPanelSync592(plate,v,plate.frame,@[plate],s.panels,kept);
-        }
-    }
+        s.header324=recentHeader324(table,s.header324);
+        recentMount324(s.header324,s.panels,kept);
+    }else s.header324=nil;
     for(UIView *v in s.panels.keyEnumerator.allObjects)if(![kept containsObject:v]){
         [[s.panels objectForKey:v] clear];
         [s.panels removeObjectForKey:v];
@@ -596,6 +590,11 @@ static void forwardRefresh212(void){
 }
 static void forwardReport212(NSMutableString *out){
     NSUInteger record=0,picker=0,panels=0,notes=0,clips=0;
+    NSUInteger following=0,reply=0;
+    for(UIView *bar in replyBars324.allObjects){
+        UIView *glass=objc_getAssociatedObject(bar,&ReplyGlass324);
+        if(glass.window&&glass.superview.superview==bar)reply++;
+    }
     NSUInteger clearRows=0,covered=0,tails=0,inner=0;
     for(id owner in forwardOwners212.allObjects){
         WCDForwardView212 *s=objc_getAssociatedObject(owner,&ForwardViewKey212);
@@ -615,8 +614,14 @@ static void forwardReport212(NSMutableString *out){
                 if(v.bounds.size.width+12<v.superview.bounds.size.width)inner++;
         }
         else picker+=state.surfaces.count;
+        UIView *header=s.header324;
+        UIView *glass=header?[s.panels objectForKey:header].surface:nil;
+        if(header.window&&glass.superview==header&&CGRectEqualToRect(glass.frame,header.bounds))following++;
         panels+=s.panels.count;notes+=s.note.window!=nil;clips+=s.clips.count;
     }
+    [out appendFormat:@"sheet324 following=%lu mounts=%lu attached=%lu reply=%lu built=%lu restored=%lu\n",
+        (unsigned long)following,(unsigned long)forwardMounts324,(unsigned long)forwardMoves324,
+        (unsigned long)reply,(unsigned long)replyMounts324,(unsigned long)replyRestores324];
     [out appendFormat:@"record216 clearRows=%lu opaqueRows=%lu clearTails=%lu innerClips=%lu\n",
         (unsigned long)clearRows,(unsigned long)covered,(unsigned long)tails,(unsigned long)inner];
     [out appendFormat:@"forward212 record=%lu picker=%lu panels=%lu notes=%lu clips=%lu mounts=%lu restores=%lu clipMounts=%lu searches=%lu noteMounts=%lu fallbacks=%lu\n",
