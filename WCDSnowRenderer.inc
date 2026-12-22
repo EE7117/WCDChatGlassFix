@@ -64,6 +64,20 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     return p;
 }
 
+// A sleeping rim owns only its occupied height samples. No screen coordinates,
+// layers, view controllers or per-tick work survive in this record.
+@interface WCDSnowRest325 : NSObject {
+@public
+    __weak UIView *body,*anchor,*carrier;
+    int part,role;
+    BOOL interior;
+    CGRect local;
+    double width;
+    NSData *heights;
+}
+@end
+@implementation WCDSnowRest325 @end
+
 @interface WCDSnowOverlay291 : UIView {
 @public
     WSWorld *_world;
@@ -76,6 +90,7 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     double _nextDiscovery,_nextBase,_deferred,_keyboardUntil;
     BOOL _resetFlights,_transit;
     unsigned long _plans,_checks,_flying,_pauses,_swaps,_resumed;
+    unsigned long _saved325,_restored325;
     double _nextPaint,_nextVideo;
     unsigned long _videoSkips,_videoEntries;
     BOOL _movie;
@@ -93,6 +108,8 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     CGSize _lastSize;
     __weak UIViewController *_page;
     __weak UIView *_body313;
+    NSMapTable<UIViewController *,NSMutableArray<WCDSnowRest325 *> *> *_shelves325;
+    NSMutableArray<WCDSnowRest325 *> *_waiting325;
     BOOL _manual,_hasPage,_crossed;
     WSSpan294 _lastSpan;
     unsigned _batch;
@@ -175,7 +192,7 @@ static BOOL wsBoundaries291;
     if(!host)return NO;
     if(self.superview!=host){
         // The old field must never be drawn at its former coordinates in
-        // the first frame of a new host. Retire deposits, not falling flakes.
+        // the first frame of a new host. Switch owners before moving the canvas.
         _crossed=YES;
         [self transition:nil page:front];
         _moving316=YES;
@@ -258,6 +275,52 @@ static BOOL wsBoundaries291;
     [self tint:cap];
     [box addSublayer:cap];
 }
+// The same navigation bar can serve two controllers. Index by live page
+// identity first, then by its root and verified rim, never by slot or screen x/y.
+- (void)park325 {
+    UIViewController *page=_page;
+    UIView *body=_body313;
+    if(!page||!body||body!=page.viewIfLoaded||_world->config.weather==WS297_RAIN)return;
+    NSMutableArray<WCDSnowRest325 *> *rims=nil;
+    for(int k=0;k<WSN_SURFACES;k++){
+        WSSurface *s=&_world->surfaces[k];
+        WCDSnowSurface291 *f=_faces[k];
+        if(!s->loaded||!s->n||!f.anchor||f.toast318)continue;
+        WCDSnowRest325 *r=[WCDSnowRest325 new];
+        r->body=body;r->anchor=f.anchor;r->part=f.part;r->role=f.role;
+        r->interior=f.interior;r->local=f.rect;r->width=s->width;
+        if(f.mount&&f.mount!=f.anchor&&f.mount!=body)r->carrier=f.mount;
+        r->heights=[NSData dataWithBytes:s->height length:s->n*sizeof(double)];
+        if(!rims)rims=[NSMutableArray array];
+        [rims addObject:r];_saved325++;
+    }
+    // A second push may precede discovery of a late-mounted return control.
+    for(WCDSnowRest325 *r in _waiting325){
+        if(rims.count>=WSN_SURFACES)break;
+        if(r->body!=body||(!r->anchor&&!r->carrier))continue;
+        if(!rims)rims=[NSMutableArray array];
+        [rims addObject:r];
+    }
+    if(!rims.count)return;
+    if(!_shelves325)_shelves325=[NSMapTable mapTableWithKeyOptions:NSPointerFunctionsWeakMemory|NSPointerFunctionsObjectPointerPersonality
+                                                     valueOptions:NSPointerFunctionsStrongMemory];
+    [_shelves325 setObject:rims forKey:page];
+}
+- (void)resume325:(WCDSnowSurface291 *)f slot:(int)k {
+    UIView *v=f.anchor;
+    if(!v||f.toast318||!_body313)return;
+    for(NSUInteger i=_waiting325.count;i>0;i--){
+        WCDSnowRest325 *r=_waiting325[i-1];
+        UIView *old=r->anchor,*carrier=r->carrier;
+        if(r->body!=_body313||(!old&&!carrier)){[_waiting325 removeObjectAtIndex:i-1];continue;}
+        if(old!=v&&!(carrier&&carrier==f.mount&&v.superview==carrier&&!old.window))continue;
+        if(r->part!=f.part||r->role!=f.role||r->interior!=f.interior||
+           (!f.part&&!CGRectEqualToRect(r->local,f.rect)))continue;
+        if(wsResume325(_world,&_world->surfaces[k],r->width,r->heights.bytes,r->heights.length))_restored325++;
+        [_waiting325 removeObjectAtIndex:i-1];
+        return;
+    }
+}
 - (void)bind:(WCDSnowSurface291 *)face slot:(int)k {
     WCDSnowSurface291 *old=_faces[k];
     if(!old&&!face)return;
@@ -279,6 +342,7 @@ static BOOL wsBoundaries291;
             }
         }
     }
+    if(face&&_waiting325.count&&!_world->surfaces[k].n)[self resume325:face slot:k];
     _faces[k]=face;
 }
 - (void)discover:(double)now {
@@ -421,8 +485,13 @@ static BOOL wsBoundaries291;
         // A shared navigation item can have exactly the same view identity.
         _swaps++;
         if(_world->config.accumulate){
+            [self park325];
+            // Release only the shared solver slots and transient runoff.
+            // The returning page's snow is consumed once, on real discovery.
             wsLeavePage294(_world);
             [self hideDeposits];
+            _waiting325=page?[_shelves325 objectForKey:page]:nil;
+            if(_waiting325)[_shelves325 removeObjectForKey:page];
         }
         for(int k=0;k<WSN_SURFACES;k++)_faces[k]=nil;
         _items=nil;
@@ -443,6 +512,7 @@ static BOOL wsBoundaries291;
     _nextDiscovery=_nextPaint=0;
 }
 - (void)clearSnow {
+    _waiting325=nil;_shelves325=nil;
     wsClear293(_world);
     [self hideDeposits];
 }
@@ -450,6 +520,7 @@ static BOOL wsBoundaries291;
     if(_world->config.weather!=config.weather){
         [CATransaction begin];[CATransaction setDisableActions:YES];
         wsWeather297(_world,config.weather);
+        _waiting325=nil;_shelves325=nil;
         [self hideDeposits];
         for(int i=0;i<WSN_FLAKES;i++)if(_sprites[i]){
             [_sprites[i] removeAllAnimations];_sprites[i].hidden=YES;

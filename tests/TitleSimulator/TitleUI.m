@@ -155,6 +155,7 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     for(NSString *key in @[@"full",@"over",@"back",@"caps",@"tint",@"visible",@"touch",@"reuse",@"clean",@"partial"])
         XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
     XCTAssertEqual([v[@"moves"] intValue],4);
+    XCTAssertEqual([v[@"return325"] intValue],63,@"per-page snow %@",v);
     [app terminate];
 }
 - (void)testInputIcons315 {
@@ -190,6 +191,7 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
         XCTAssertEqual([v[@"base323"] intValue],1023,@"page backings %@",v);
         XCTAssertEqual([v[@"date323"] intValue],31,@"date plate %@",v);
         XCTAssertEqual([v[@"base324"] intValue],4095,@"initial, results, scope and sheets %@",v);
+        XCTAssertEqual([v[@"rim325"] intValue],15,@"stable search rim %@",v);
         [app terminate];
     }
 }

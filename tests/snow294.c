@@ -131,12 +131,42 @@ static void roundTrips(void){
         assert(world.hits==(unsigned long)hop+1);
         wsAdvance(&world,1./30,.4);
     }
-    puts("PASS 100 push/pop cycles: no carryover of snow, shedding or chips, continuous flake state");
+    puts("PASS 100 workspace changes: no cross-page snow, shedding or chips, continuous flake state");
+}
+static void resumes325(void){
+    wsInit(&world,325,wsDefaults());
+    wsResize(&world,440,956);
+    WSSurface *s=&world.surfaces[3];
+    wsGeometry(&world,s,40,211,320,20);
+    wsDeposit(&world,s,110,16,6);
+    double sample[WSN_BINS];
+    const size_t bytes=s->n*sizeof(double);
+    memcpy(sample,s->height,bytes);
+    for(int i=0;i<100;i++){
+        wsLeavePage294(&world);
+        assert(!wsResume325(&world,s,320,sample,sizeof(sample)+1));
+        assert(!wsResume325(&world,s,320,sample,0));
+        assert(wsResume325(&world,s,320,sample,bytes));
+        assert(!s->visible&&s->dirty&&s->loaded&&!s->water.count);
+        assert(!wsResume325(&world,s,320,sample,bytes));
+        double width=i%3==0?320:i%3==1?220:500;
+        wsGeometry(&world,s,20,143,width,24);
+        assert(s->visible&&s->x==20&&s->y==143&&s->radius==24&&s->base[0]>0);
+        if(width==320)assert(!memcmp(s->height,sample,bytes));
+        double total=s->pending[0]+s->pending[1];
+        for(int j=0;j<s->n;j++){
+            assert(s->height[j]>=0&&s->height[j]<=s->limit);
+            total+=s->height[j]*s->dx;
+        }
+        assert(fabs(total-16)<1e-7&&fabs(world.landed-total)<1e-7);
+    }
+    puts("PASS 100 snow restores: same contour, resize, mass, duplicate and invalid payloads");
 }
 int main(void){
     siblings();
     slides();
     impacts();
     roundTrips();
+    resumes325();
     return 0;
 }

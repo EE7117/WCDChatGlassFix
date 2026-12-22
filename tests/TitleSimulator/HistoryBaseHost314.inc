@@ -30,6 +30,39 @@ static uint32_t sample314(UIView *view,CGFloat x,CGFloat y){
 }
 #import "BaseHost323.inc"
 #import "BaseHost324.inc"
+static unsigned searchFixture325(UIView *root){
+    UIView *bar=[[UIView alloc] initWithFrame:CGRectMake(0,54,440,65)];
+    [root addSubview:bar];
+    UIButton *mic=[[UIButton alloc] initWithFrame:CGRectMake(375,15,45,45)];
+    [bar addSubview:mic];
+    CGRect target=CGRectMake(16,10,408,55);
+    __block UIView *glass=nil;
+    __block unsigned result=0;
+    [UIView animateWithDuration:.28 animations:^{
+        UIView *first=nil;
+        for(int i=0;i<120;i++){
+            CGRect raw=target;
+            raw.size.width+=(i%4==3?0:8);
+            CGRect rim=searchRim325(bar.bounds,raw,UIEdgeInsetsZero);
+            glass=searchMount325(bar,glass,rim,YES);
+            if(!i)first=glass;
+            if(!glass||glass!=first||!CGRectEqualToRect(glass.frame,target))return;
+        }
+        result|=1;
+        if(bar.subviews.count==2&&bar.subviews.firstObject==glass&&
+           [bar hitTest:mic.center withEvent:nil]==mic&&!glass.userInteractionEnabled)result|=2;
+        CGRect small=CGRectMake(12,10,336,55);
+        bar.bounds=CGRectMake(0,0,360,65);
+        if(searchMount325(bar,glass,searchRim325(bar.bounds,small,UIEdgeInsetsZero),YES)==first&&
+           CGRectEqualToRect(glass.frame,small)&&![glass.layer animationForKey:@"bounds.size"]&&
+           ![glass.layer animationForKey:@"bounds"])result|=4;
+        CGRect field=CGRectMake(49,10,303,55);
+        if(CGRectEqualToRect(searchRim325(bar.bounds,field,UIEdgeInsetsZero),field)&&
+           CGRectEqualToRect(searchRim325(bar.bounds,small,UIEdgeInsetsMake(0,30,0,0)),small))result|=8;
+    }];
+    [bar removeFromSuperview];
+    return result;
+}
 static void installHistoryBaseFixture314(UIWindow *w){
     BOOL dark=[NSProcessInfo.processInfo.arguments containsObject:@"-DarkFixture"];
     w.overrideUserInterfaceStyle=dark?UIUserInterfaceStyleDark:UIUserInterfaceStyleLight;
@@ -154,5 +187,6 @@ static void installHistoryBaseFixture314(UIWindow *w){
         blank,populated,pixels,guard,stable,resume,restore,gridOK,emoji,restored,raw,originals,(unsigned long)historyErrors313];
     result.text=[result.text stringByAppendingFormat:@" base323=%u date323=%u",match323,dates323];
     result.text=[result.text stringByAppendingFormat:@" base324=%u",match324];
+    result.text=[result.text stringByAppendingFormat:@" rim325=%u",searchFixture325(root)];
     [root addSubview:result];
 }

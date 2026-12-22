@@ -396,8 +396,9 @@ static inline bool wsLand(WSWorld *w,WSParticle *p){
     return wsContact293(w,p,true,UINT32_MAX>>(32-WSN_SURFACES));
 }
 
-// Push and pop retire the entire old page, including queued and already
-// shed fragments. Keep the airborne flakes, simulation clock, tilt and RNG.
+// Release the shared workspace after the renderer has parked the page's
+// settled snow. Fragments, pending runoff and water never cross page owners.
+// Keep the airborne flakes, simulation clock, tilt and RNG.
 // Reset only the used height fields, without a debris scan per slot.
 static inline void wsLeavePage294(WSWorld *w){
     for(int i=WSN_FLAKES;i<WSN_COUNT;i++)w->particles[i].active=false;
@@ -407,6 +408,18 @@ static inline void wsLeavePage294(WSWorld *w){
     }
     w->landed=w->escaped=0;
     w->rainIn=w->rainOut=0;
+}
+// Import only settled snow into a fresh slot. Zero limit forces wsGeometry
+// to rebuild the arc and cap even if the control width hasn't changed.
+static inline bool wsResume325(WSWorld *w,WSSurface *s,double width,const void *heights,size_t bytes){
+    if(s->n||!heights||!isfinite(width)||width<2||width>32768||
+       bytes<2*sizeof(double)||bytes>sizeof(s->height)||bytes%sizeof(double))return false;
+    s->n=(int)(bytes/sizeof(double));
+    s->width=width;s->dx=width/s->n;s->limit=0;
+    memcpy(s->height,heights,bytes);
+    for(int j=0;j<s->n;j++)w->landed+=s->height[j]*s->dx;
+    s->loaded=s->dirty=true;
+    return true;
 }
 static inline void wsClear293(WSWorld *w){
     wsLeavePage294(w);

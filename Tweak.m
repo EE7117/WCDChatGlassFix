@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.324: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.325: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.324. Read preferences once on the main thread.
+// WCDGlass117 0.5.325. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -339,6 +339,8 @@ static BOOL homeLaunchDone565,homeLaunchCached565;
 static NSUInteger homeLaunchCardCount565,profileStableHolds565,profileCardResizes565;
 static NSUInteger homeLaunchAdoptions566,cardTransitionRetains566,cardInPlaceReuses566;
 static NSUInteger tableFillGuards567,tableFillRepairs567,webSearchMounts567;
+static NSUInteger searchTrim325;
+static CGFloat searchMaxTrim325;
 static NSUInteger webSearchReturns568,foregroundHandoffs568,homeGeometryHolds568;
 static NSUInteger categoryReturns199,categorySettled199,categoryCancelled199,categoryDeclined199;
 static NSUInteger categoryBinds201,categoryTabStarts201,categoryOuter201,categoryNoMotion201;
@@ -3652,7 +3654,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.324";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.325";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3660,7 +3662,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.324 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.325 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3758,6 +3760,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
         (unsigned long)homeLaunchAdoptions566,(unsigned long)cardInPlaceReuses566,(unsigned long)cardTransitionRetains566];
     [out appendFormat:@"searchContinuity567 tablePaintGuards=%lu layoutRepairs=%lu webSearchMounts=%lu\n",
         (unsigned long)tableFillGuards567,(unsigned long)tableFillRepairs567,(unsigned long)webSearchMounts567];
+    [out appendFormat:@"search325 trims=%lu maxTrim=%.2f\n",(unsigned long)searchTrim325,searchMaxTrim325];
     [out appendFormat:@"glassHandoffs568 searchReturns=%lu homeGeometryHolds=%lu sceneHandoffs=%lu\n",
         (unsigned long)webSearchReturns568,(unsigned long)homeGeometryHolds568,(unsigned long)foregroundHandoffs568];
     WCGCardState *miniHome=objc_getAssociatedObject(homeSessionPage561,&CardStateKey);
@@ -27160,6 +27163,31 @@ static CGRect brandActions633(UIViewController *page,UIView *bar,UIView *plate,C
     }
     return frame;
 }
+// Only FTSHome's combined row has equal outer margins. During entry
+// the right rim can still overshoot after the microphone has stopped.
+// Work in bar coordinates, independent of the slide in the window.
+static CGRect searchRim325(CGRect bounds,CGRect combined,UIEdgeInsets safe){
+    CGFloat left=CGRectGetMinX(combined)-CGRectGetMinX(bounds);
+    CGFloat right=CGRectGetMaxX(bounds)-CGRectGetMaxX(combined);
+    CGFloat excess=left-right;
+    if(!goodRect(bounds)||!goodRect(combined)||fabs(safe.left-safe.right)>.5||
+       left<=0||left>combined.size.height*.5||right<0||excess<=0||
+       combined.size.width<bounds.size.width*.8)return combined;
+    combined.size.width-=excess;
+    return combined;
+}
+static UIView *searchMount325(UIView *bar,UIView *glass,CGRect frame,BOOL home){
+    if(glass&&CGRectEqualToRect(glass.frame,frame))return glass;
+    __block UIView *surface=glass;
+    void (^place)(void)=^{
+        if(!surface)surface=contactCardsNewGlass531(frame,frame.size.height*.5);
+        if(!surface)return;
+        surface.frame=frame;
+        if(!glass)[bar insertSubview:surface atIndex:0];
+    };
+    if(home)[UIView performWithoutAnimation:place];else place();
+    return surface;
+}
 static void webSearchChromeApply568(UIViewController *page){
     if(!page.isViewLoaded)return;
     NSString *name=NSStringFromClass(page.class);
@@ -27241,6 +27269,14 @@ static void webSearchChromeApply568(UIViewController *page){
     if(backHost&&!CGRectEqualToRect(frame,fieldFrame)){
         NSUInteger budget=24;
         if(cardExistingGlass(backHost,0,&budget))frame=fieldFrame;
+        else if(home){
+            CGRect rim=searchRim325(bar.bounds,frame,bar.safeAreaInsets);
+            if(rim.size.width<frame.size.width){
+                searchTrim325++;
+                searchMaxTrim325=MAX(searchMaxTrim325,frame.size.width-rim.size.width);
+                frame=rim;
+            }
+        }
     }
     if(!goodRect(frame))return;
     if(state.roomSearchGlass&&state.roomSearchGlass.superview!=bar)commonRoomSearchClear542(state);
@@ -27262,16 +27298,11 @@ static void webSearchChromeApply568(UIViewController *page){
         state.roomPaintedSearchField=nil;
         state.roomSearchFieldFill=nil;
     }
-    if(!state.roomSearchGlass){
-        if(!groupRoomNoExistingGlass545(plate,plate,24)){if(standalone)brandActionsClear633(page);return;}
-        UIView *glass=contactCardsNewGlass531(frame,frame.size.height*.5);
-        if(!glass){if(standalone)brandActionsClear633(page);return;}
-        glass.frame=frame;
-        [bar insertSubview:glass atIndex:0];
-        state.roomSearchGlass=glass;
-        webSearchMounts567++;
-    }
-    if(!CGRectEqualToRect(state.roomSearchGlass.frame,frame))state.roomSearchGlass.frame=frame;
+    UIView *existing=state.roomSearchGlass;
+    if(!existing&&!groupRoomNoExistingGlass545(plate,plate,24)){if(standalone)brandActionsClear633(page);return;}
+    UIView *glass=searchMount325(bar,existing,frame,home);
+    if(!glass){if(standalone)brandActionsClear633(page);return;}
+    if(!existing){state.roomSearchGlass=glass;webSearchMounts567++;}
     if(home)webBackAlign622(state,bar,CGRectEqualToRect(frame,fieldFrame)?nil:back,frame);
     if(standalone){
         // The old six-point shell draws a half-point border independently
@@ -36575,7 +36606,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.324";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.325";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

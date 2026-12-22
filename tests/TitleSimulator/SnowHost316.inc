@@ -4,6 +4,55 @@
 static char WCGSnapshotRadiusKey551;
 #import "WCDSnow291.inc"
 
+static double mass325(WSSurface *s){
+    double mass=0;
+    for(int i=0;i<s->n;i++)mass+=s->height[i]*s->dx;
+    return mass;
+}
+static unsigned snowReturn325(WCDSnowOverlay291 *snow,UIViewController *home,UIView *rim){
+    WSWorld *w=snow->_world;
+    unsigned mask=0;
+    WSSurface *a=&w->surfaces[0],*b=&w->surfaces[1];
+    // First attachment after dismiss, at a new location and width.
+    [snow updateSurfaces:CACurrentMediaTime()];
+    if(a->visible&&a->loaded&&a->dirty&&a->width==216&&fabs(mass325(a)-16)<1e-6)mask|=1;
+    [snow placeSnow:CACurrentMediaTime()];
+    if(!a->dirty&&a->loaded&&fabs(w->landed-16)<1e-6)mask|=2;
+    // Shared control on a different page must get a separate field.
+    UIViewController *other=[UIViewController new];
+    other.view.frame=home.view.bounds;
+    WCDSnowSurface291 *original=[snow faceAt:0];
+    [snow transition:nil page:other];
+    [snow bind:original slot:0];
+    wsGeometry(w,a,32,212,216,22);
+    if(!a->loaded&&mass325(a)==0)mask|=4;
+    wsDeposit(w,a,90,4,4);
+    [snow transition:nil page:home];
+    UIView *wrong=[[UIView alloc] initWithFrame:rim.frame];
+    [snow bind:[WCDSnowSurface291 on:wrong rect:CGRectNull shape:WCDSnowCapsule291 radius:0] slot:0];
+    if(!a->loaded&&mass325(a)==0)mask|=8;
+    // Leave again before the original control is rediscovered, then
+    // restore into a different slot. Neither page may gain mass.
+    BOOL stable=YES;
+    for(int pass=0;pass<40;pass++){
+        [snow transition:nil page:other];
+        [snow bind:original slot:0];wsGeometry(w,a,32,212,216,22);
+        if(!a->loaded||fabs(mass325(a)-4)>1e-6)stable=NO;
+        [snow transition:nil page:home];
+        [snow bind:original slot:1];wsGeometry(w,b,32,212,216,22);
+        if(!b->loaded||fabs(mass325(b)-16)>1e-6)stable=NO;
+    }
+    if(stable)mask|=16;
+    WSConfig c=w->config;c.accumulate=false;
+    [snow applyWeather:c];c.accumulate=true;[snow applyWeather:c];
+    [snow transition:nil page:other];[snow bind:original slot:0];
+    if(!a->loaded&&!b->loaded&&mass325(a)==0&&mass325(b)==0)mask|=32;
+    [snow transition:nil page:home];
+    [WCDSnowSurface291 setSurfaces:nil forRoot:snow.superview];
+    [rim removeFromSuperview];
+    return mask;
+}
+
 static void installSnowFixture316(UIWindow *w){
     UIViewController *home=[UIViewController new];
     UINavigationController *root=[[UINavigationController alloc] initWithRootViewController:home];
@@ -16,8 +65,14 @@ static void installSnowFixture316(UIWindow *w){
         WSWorld *world=snow->_world;
         WSConfig cfg=wsDefaults();cfg.enabled=true;cfg.gravity=false;
         wsInit(world,316,cfg);
+        UIView *rim=[[UIView alloc] initWithFrame:CGRectMake(42,245,160,44)];
+        [home.view addSubview:rim];
+        [WCDSnowSurface291 setSurfaces:@[[WCDSnowSurface291 on:rim rect:CGRectNull shape:WCDSnowCapsule291 radius:0]]
+                               forRoot:root.view];
         [snow transition:nil page:home];
         [snow render:CACurrentMediaTime() elapsed:WSN_DT gravity:0 shake:0];
+        wsDeposit(world,&world->surfaces[0],110,16,5);
+        [snow placeSnow:CACurrentMediaTime()];
         double clock=world->time;
         int count=world->count;
         UIViewController *shortPage=[UIViewController new];
@@ -76,6 +131,7 @@ static void installSnowFixture316(UIWindow *w){
                 }
             }
             BOOL caps=surfaces==2&&hits==2&&paths>=2;
+            rim.frame=CGRectMake(32,212,216,44);
             [nav dismissViewControllerAnimated:NO completion:^{
                 UIViewController *under=wsFront313(w,root,root);
                 BOOL back=under==home&&[snow follow316:under moving:NO]&&snow.superview==root.view;
@@ -92,10 +148,12 @@ static void installSnowFixture316(UIWindow *w){
                     [another dismissViewControllerAnimated:NO completion:^{
                         BOOL resumed=[snow follow316:wsFront313(w,root,root) moving:NO]&&snow.superview==root.view;
                         BOOL reuse=contiguous&&world==snow->_world&&count==world->count&&world->time>clock;
+                        unsigned returned=snowReturn325(snow,home,rim);
                         UILabel *status=[[UILabel alloc] initWithFrame:CGRectMake(12,170,w.bounds.size.width-24,280)];
                         status.numberOfLines=0;status.accessibilityIdentifier=@"snowStats";
                         status.text=[NSString stringWithFormat:@"full=%d over=%d back=%d caps=%d tint=%d visible=%d touch=%d reuse=%d clean=%d partial=%d moves=%lu hits=%d paths=%d surfaces=%d count=%d",
                             full,over,back&&resumed,caps,tint,visible,touch,reuse,clean,partial,snow->_moves316,hits,paths,surfaces,count];
+                        status.text=[status.text stringByAppendingFormat:@" return325=%u",returned];
                         [home.view addSubview:status];
                     }];
                 }];

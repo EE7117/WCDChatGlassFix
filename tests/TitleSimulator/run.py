@@ -91,6 +91,8 @@ def prepare(dest):
         history += function(src,sig)
     history += function(src,'static NSMapTable<UIVisualEffectView *,NSNumber *> *wcgRegisteredEffects548(void){')
     history += function(src,'static BOOL cardRealGlass(UIView *v,NSUInteger depth,NSUInteger *budget){')
+    history += function(src,'static CGRect searchRim325(')
+    history += function(src,'static UIView *searchMount325(')
     (dest/'HistoryFunctions.inc').write_text(history)
     sheet = src[src.index('@interface WCGSettingsPanel592 :'):src.index('#import "WCDSheet324.inc"')]
     sheet += src[src.index('@interface WCGSearchAction619 :'):src.index('static CGRect readerSearchActionFrame620(')]
