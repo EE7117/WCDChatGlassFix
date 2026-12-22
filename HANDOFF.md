@@ -2,6 +2,10 @@
 
 ## 0.5.331 · 右侧返回、分割线、头像和语音飞入
 
+按维护者最新要求，改回 Codex 本地编译和直接交付。源码 `8d1f5f6`，本地 96 项 Python 检查、17 项 C 测试通过。10 万组头像、分割线和侧滑几何输入在 ASan 与 UBSan 下通过。iOS 模拟器测试宿主通过 ARC 语法检查。交付时远端预检仍在排队，未据此宣称模拟器或真机通过。后续优先使用本地编译，推送时用 `[skip ci]` 避免额外构建。保留原远端工作流供需要时使用。
+
+本地工具为 Clang 与 ld64.lld 19.1.7、iPhoneOS 18.5 SDK、arm64 iOS 15.0。Linux 交叉工具缺少可用性检查内建函数，使用同版本 [LLVM compiler-rt 的 os_version_check.c](https://github.com/llvm/llvm-project/blob/llvmorg-19.1.7/compiler-rt/lib/builtins/os_version_check.c) 按相同目标和 `-O2 -fvisibility=hidden` 单独编译并链接，未跳过系统版本判断。已验证唯一内部版本、69 个功能标记、arm64 架构和 ZIP 内容，动态依赖与安装名和 330 一致。交付文件 `WCDGlass117-0.5.331-8d1f5f6-local.dylib` 的 SHA-256 为 `5dcc0d725385329ea2b91a8e637542065fa458ff1a339aff6d353d129042489f`。
+
 基线为 0.5.330 的 `78833fd`，继续使用 `fix/profile-272-continuity`，保留 328 积雪与 330 顶部渐变。未将用户提供的二进制、原始日志、视频或聊天内容入库。
 
 - 在聊天信息进入「查找聊天内容」后，左侧可横向退出，右侧约第 154 至 179 帧先收起搜索内容与键盘，再出现上一页。两份 330 诊断均为 `bound=0 interactive=0 release=29 mode=control`，累计值不能相加。此前搜索命中后跳过普通导航分支，松手才设置 active。现在 `WCDSearchPan331.inc` 校验当前窗口、聊天信息页、活动搜索与处理器身份和签名，仅对本次右侧手势转交微信现有的拖动处理器，按窗口镜像位置、位移、速度，reset 精确解绑。不能核实时仅关闭这一层搜索。保留左侧原手势、普通导航、编辑和其他取消控件。观察 `right331 search/moves/cancelled/fallback` 与 `rightPath661`，绑定数和收到 changed 次数不等于实际完成次数。
