@@ -44,7 +44,18 @@ static void directoryTouch336(UIWindow *window,UITouch *touch){
         if([weak owned]&&!weak.buttons)[weak restore];
     });
 }
-static void searchReport336(NSMutableString *out){
+static void searchReport336(NSMutableString *out,UIViewController *page){
+    UIView *bar=page.class==NSClassFromString(@"SettingSearchViewController")?remarkChild538(page.viewIfLoaded,@"WCSearchBar"):nil;
+    WCDDirect336 *entry=bar?objc_getAssociatedObject(bar,&DirectBar336):nil;
+    WCDHeaderBase336 *header=objc_getAssociatedObject(page,&HeaderBase336);
+    UIView *leaf=header.shared?header.muted.firstObject:nil;
+    [out appendFormat:@"search337 settings=%lu reuse=%lu restored=%lu field=%@ cancel=%@ canvases=%lu bands=%lu released=%lu shared=%d clear=%d muted=%d\n",
+        (unsigned long)settingsMount337,(unsigned long)settingsReuse337,(unsigned long)settingsRestore337,
+        entry.field.window?NSStringFromClass(entry.field.class):@"-",
+        entry.cancel.surface.window?NSStringFromClass(entry.cancel.surface.class):@"-",
+        (unsigned long)canvas337,(unsigned long)bandHits337,(unsigned long)canvasRestores337,header.shared,
+        header.shared&&[header.bar.backgroundColor isEqual:UIColor.clearColor]&&[header.shell.backgroundColor isEqual:UIColor.clearColor],
+        leaf.window&&leaf.layer.opacity==0];
     [out appendFormat:@"amount336 pads=%lu keys=%lu unavailable=%lu restored=%lu\n",
         (unsigned long)padViews336,(unsigned long)padKeys336,(unsigned long)padMiss336,(unsigned long)padRestores336];
     [out appendFormat:@"search336 directory=%lu taps=%lu menus=%lu selected=%lu categories=%lu settings=%lu held=%lu favorites=%lu\n",

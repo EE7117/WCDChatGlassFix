@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.336: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.337: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.336. Read preferences once on the main thread.
+// WCDGlass117 0.5.337. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -192,7 +192,7 @@ static void bannerEvent317(UIWindow *window,UITouch *touch);
 static void inputIconReport315(NSMutableString *out);
 static void multiForwardReport310(NSMutableString *out);
 static void directoryTouch336(UIWindow *window,UITouch *touch);
-static void searchReport336(NSMutableString *out);
+static void searchReport336(NSMutableString *out,UIViewController *page);
 static BOOL multiForwardObserve310(UIWindow *window);
 static void multiForwardClosed310(UIWindow *window);
 static void multiForwardWillHide312(UIWindow *window);
@@ -3676,7 +3676,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.336";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.337";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3684,7 +3684,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.336 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.337 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3725,7 +3725,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"search333 full=%lu clipped=%lu snapshot=%lu\n",searchFull333,searchClipped333,searchSnapshot333];
     toastReport318(out);
     multiForwardReport310(out);
-    searchReport336(out);
+    searchReport336(out,vc);
     [out appendFormat:@"settings176 master=%d top=%d chat=%d palette=%d%d%d%d generation=%lu\n",On176(G_master),On176(G_global_top),On176(G_bubble),!!palette176[0],!!palette176[1],!!palette176[2],!!palette176[3],(unsigned long)revision176];
     [out appendFormat:@"bubble322 clear=%d built=%lu unavailable=%lu\n",clearBubble322,clearBuilt322,clearUnavailable322];
     [out appendFormat:@"edgeBack657 began=%lu left=%lu right=%lu cancelled=%lu\n",
@@ -27206,6 +27206,8 @@ static BOOL brandSearchPage598(UIViewController *page,UIView *bar){
     return YES;
 }
 static void brandSearchBase598(UIViewController *page,UIView *root,UIView *bar,BOOL headerOnly){
+    if(headerOnly&&objc_getAssociatedObject(page,&BrandSearchWebKey598))brandSearchClear598(page);
+    if(!headerOnly)headerClear336(page);
     if(headerOnly)categoryHeader336(page,root,bar);
     if(headerOnly)return;
     CGRect frame=[bar convertRect:bar.bounds toView:root];
@@ -27379,9 +27381,9 @@ static void webSearchChromeApply568(UIViewController *page){
     if(!On176((home||category)?G_home_search:feed?G_moments_feedsearch:G_contacts_search)){
         webSearchClear567(page);return;
     }
-    // Even when a hint also matches the directory, the four FTS routes
-    // share one content colour and must not override the WebKit underlay.
-    BOOL headerOnly=category;
+    // Both entrances meet the same web canvas. Keep the separate feed's
+    // underlay policy out of the directory, even when it has a close button.
+    BOOL headerOnly=category||directory;
     if(!headerOnly){
         paintPageBase586(root);
         paintListBase586(pageMainTable586(root));
@@ -36151,6 +36153,9 @@ static void installSpecialHooks(void) {
         install(detail,@selector(viewDidLayoutSubviews),(IMP)ftsDetailLayout198,(IMP *)&originalFTSLayout198);
         badgeInstallLife(detail,@selector(viewDidDisappear:),(IMP)ftsDetailGone198,(IMP *)&originalFTSGone198);
     }
+    Class settingsSearch=NSClassFromString(@"SettingSearchViewController");
+    if(settingsSearch&&[settingsSearch isSubclassOfClass:UIViewController.class])
+        install(settingsSearch,@selector(viewDidLayoutSubviews),(IMP)settingsLayout337,(IMP *)&originalSettingsLayout337);
     Class brandSearch=NSClassFromString(@"WCWebSearchViewControllerNewH5");
     if(brandSearch&&[brandSearch isSubclassOfClass:UIViewController.class]){
         install(brandSearch,@selector(viewDidLayoutSubviews),(IMP)brandLayout336,(IMP *)&originalBrandLayout336);
@@ -36507,6 +36512,7 @@ static NSDictionary *routeMap176(void){
         void (^set)(WCGOption176,NSArray *)=^(WCGOption176 k,NSArray *names){
             for(NSString *name in names)if(name.length)map[name]=@(k);
         };
+        set(G_me_settings,@[@"SettingSearchViewController"]);
         set(G_me_security,@[@"SettingMyAccountInfoViewController",@"SettingMyAccountMoreViewController",
             @"WCAccountLoginUsersViewController",@"WCAccountSetPasswordViewController",@"SetDeviceSafeViewController",
             @"LoginDeviceInfoViewController",@"SetTrustedFriendsViewController",@"SettingModifyQQViewController",@"MultiSelectContactsViewController"]);
@@ -36677,7 +36683,8 @@ static void syncPage176(UIViewController *page,BOOL everything){
             if(!On176(G_master)||!On176(G_contacts_search))listOverlaySearchClear604(search,&ReaderSearchState604);
             if(attached&&search.active)listOverlaySearchSync604(search);
         }
-        if(attached)webSearchChromeSync567(page);
+        if(attached&&page.class==NSClassFromString(@"SettingSearchViewController"))settingsPage337(page);
+        else if(attached)webSearchChromeSync567(page);
     }
     if(attached)[page.viewIfLoaded setNeedsLayout];
     UINavigationController *nav=page.navigationController;
@@ -36996,7 +37003,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.336";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.337";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
