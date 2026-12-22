@@ -2,6 +2,8 @@
 
 ## 0.5.326 · 冷启动首次直达聊天
 
+预检提交 `640844a`，[Actions 50978714662](https://github.com/EE7117/WCDChatGlassFix/actions/runs/50978714662) 在 iOS 26.2 的 iPhone 17 Pro 模拟器上通过 13 项 UIKit 测试，零失败。首次预检中手写表格高度并在推入后同步检查，未观察到恢复。仅修正测试，改用真实表格数据源和异步布局，结果为 `empty=1 cancel=1 caption=1 rows=1 once=1 blank=1 height=130 checks=2 leave=1 resumes=2`，两个独立场景各恢复一次。其余回归含浅深色搜索和积雪双向恢复。本地 92 项 Python 检查、17 项 C 测试、0.5.325 脱敏结构断言、ARC 语法和 arm64 交叉链接通过。正式构建只补充此段。仍需用真机确认通知冷启动及好友和历史消息显示。
+
 基线 `d1cb268`。用户从锁屏点开通知后，微信显示非好友且没有聊天记录。从首页再次进入即正常。0.5.325 的异常页是 `BaseMsgContentViewController`，直接子表内容高度为 0，`MMTitleView` 中的标签尺寸为 0×0。首页真实行及卡片尚无挂载记录，`badgeEntryPushHits=1 rightEntryStarts=0 emptyEntryPrimes=1 emptyPageActive=1`。可确认美化已按空会话挂载，推测入口为首次非动画推入。不能据此判断微信联系人初始化状态，也不能证明插件导致异常。
 
 - `WCDColdChat326.inc` 只判断本进程首次聊天推入。在启动前 15 秒内、首页真实行和卡片均未观察到、栈顶为首页根控制器、无动画推入普通聊天时才接管美化时序。15 秒是识别入口的上限，不会推迟微信导航。既不拦截系统通知，也不读取通知、账号或聊天内容。
