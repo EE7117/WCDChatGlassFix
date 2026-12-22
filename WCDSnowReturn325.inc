@@ -33,6 +33,9 @@
     WCDSnowSurface291 *face;
     CAShapeLayer *cap;
     CGFloat width,radius;
+    __weak UIView *replica328;
+    NSUInteger childCount328;
+    BOOL checked328;
 }
 @end
 @implementation WCDSnowTrail327 @end

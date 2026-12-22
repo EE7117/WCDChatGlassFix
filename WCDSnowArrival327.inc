@@ -6,21 +6,54 @@
     _attempt327=0;_pending327=NO;
 }
 
-static BOOL wsIncoming327(WCDSnowSurface291 *f,UIViewController *page,UIView *body,UIWindow *window){
+static BOOL wsIncoming327(WCDSnowSurface291 *f,UIViewController *page,UIView *body,UIView *root){
     UIView *v=f.anchor;
-    if(!v||v.window!=window||f.toast318||v.hidden||v.alpha<.01)return NO;
-    if([v isKindOfClass:UIVisualEffectView.class]&&!((UIVisualEffectView *)v).effect)return NO;
-    if([v isDescendantOfView:body])return YES;
-    // Never put a destination's snow on a shared navigation bar. A real
-    // tab bar can carry its own rim when it slides back with the root.
-    UITabBarController *tabs=page.tabBarController;
-    return !f.interior&&tabs.isViewLoaded&&!page.hidesBottomBarWhenPushed&&
-           !tabs.tabBar.hidden&&[v isDescendantOfView:tabs.tabBar]&&
-           !v.clipsToBounds&&!v.layer.mask&&![v isKindOfClass:UIVisualEffectView.class];
+    if(!v||v.window!=root.window||f.toast318||v.hidden||v.alpha<.01)return NO;
+    if(f.method==1&&f.part&&!f.target.window)return NO;
+    if(f.dock328){
+        if(!wsDockOwned328(v,page,root))return NO;
+        // A shared material may itself have no effect (outer container).
+        // Its verified local parent, never the page canvas, owns the path.
+        if(![v isDescendantOfView:body]){
+            UIView *p=f.mount;
+            return wsLocalDock328(p)&&(p==v||p==v.superview);
+        }
+    }else if([v isKindOfClass:UIVisualEffectView.class]&&!((UIVisualEffectView *)v).effect)return NO;
+    return [v isDescendantOfView:body];
+}
+
+// While the shared bar is tucked away, the incoming page can contain its
+// own moving copy. Require the same non-generic shell, rim size and bottom
+// position. Never paint at an old window coordinate or follow a tab lens.
+static UIView *wsDockReplica328(WCDSnowTrail327 *t,UIView *body){
+    Class type=t->rest->hint.dockClass328;
+    if(!type||[body isKindOfClass:UIScrollView.class])return nil;
+    UIView *copy=t->replica328;
+    NSUInteger count=body.subviews.count;
+    if(!t->checked328||count!=t->childCount328||(copy&&copy.superview!=body)){
+        t->childCount328=count;t->checked328=YES;
+        copy=nil;
+        if(count<=40)for(UIView *child in body.subviews){
+            if(child.class!=type||child==t->face.anchor)continue;
+            if(copy){copy=nil;break;}
+            copy=child;
+        }
+        t->replica328=copy;
+    }
+    if(!copy||copy.hidden||copy.alpha<.01||copy.window!=body.window)return nil;
+    CGSize z=copy.bounds.size;
+    CGFloat gap=CGRectGetMaxY(body.bounds)-CGRectGetMaxY(copy.frame);
+    if(z.height<30||z.height>110||fabs(z.width-t->rest->width)>MAX(3,.1*t->rest->width)||
+       gap>body.safeAreaInsets.bottom+z.height||gap< -z.height)return nil;
+    return copy;
 }
 - (void)project327:(WCDSnowRest325 *)r face:(WCDSnowSurface291 *)f {
     for(WCDSnowTrail327 *t in _trails327){
-        if(t->rest==r||(t->face.anchor==f.anchor&&t->face.part==f.part))return;
+        if(t->rest==r){
+            if(t->face!=f){t->face=f;t->checked328=NO;}
+            return;
+        }
+        if(f.anchor&&t->face.anchor==f.anchor&&t->face.part==f.part)return;
     }
     if(!_trails327)_trails327=[NSMutableArray array];
     WCDSnowTrail327 *t=[WCDSnowTrail327 new];
@@ -35,14 +68,19 @@ static BOOL wsIncoming327(WCDSnowSurface291 *f,UIViewController *page,UIView *bo
         if(!_arrival327){_pending327=YES;return;}
     }
     NSMutableArray *missing=[_arrival327->rims mutableCopy];
-    for(WCDSnowTrail327 *t in _trails327)[missing removeObjectIdenticalTo:t->rest];
+    for(WCDSnowTrail327 *t in _trails327){
+        t->checked328=NO;
+        if(wsIncoming327(t->face,page,body,self.superview))[missing removeObjectIdenticalTo:t->rest];
+    }
     BOOL live=_arrival327->owner==page&&_arrival327->body==body;
     for(WCDSnowRest325 *r in _arrival327->rims){
         WCDSnowSurface291 *f=r->hint;
-        if(!live||!wsIncoming327(f,page,body,self.window))continue;
-        if(f.method==1&&f.part&&!f.target.window)continue;
-        [self project327:r face:f];
-        [missing removeObjectIdenticalTo:r];
+        if(!live||![missing containsObject:r])continue;
+        // Keep a weak watch even when the first two probes see no window,
+        // a hidden carrier or an incomplete composer. Visibility is rechecked
+        // on the existing display tick without any further discovery passes.
+        if(f.dock328||f.anchor)[self project327:r face:f];
+        if(wsIncoming327(f,page,body,self.superview))[missing removeObjectIdenticalTo:r];
     }
     BOOL needsGlass=NO,needsBar=NO;
     for(WCDSnowRest325 *r in missing){
@@ -58,7 +96,7 @@ static BOOL wsIncoming327(WCDSnowSurface291 *f,UIViewController *page,UIView *bo
     for(NSUInteger i=0;i<base.count+glass.count&&missing.count;i++){
         BOOL primary=i<base.count;
         WCDSnowSurface291 *f=primary?base[i]:glass[i-base.count];
-        if(!wsIncoming327(f,page,body,self.window))continue;
+        if(!wsIncoming327(f,page,body,self.superview))continue;
         NSUInteger lane=wsLane325(f,page,primary?(int)i:2,custom!=nil);
         BOOL rebuilt=NO;
         WCDSnowRest325 *r=wsMatchRest327(missing,f,lane,&rebuilt);
@@ -85,7 +123,17 @@ static BOOL wsIncoming327(WCDSnowSurface291 *f,UIViewController *page,UIView *bo
     for(WCDSnowTrail327 *t in _trails327){
         WCDSnowSurface291 *f=t->face;
         UIView *v=f.anchor,*parent=f.mount;
-        if(!wsIncoming327(f,page,body,self.window)){t->cap.hidden=YES;continue;}
+        UIView *copy=f.dock328&&!page.hidesBottomBarWhenPushed?wsDockReplica328(t,body):nil;
+        if(copy){
+            v=copy;
+            parent=wsLocalDock328(copy)?copy:body;
+        }else if(!wsIncoming327(f,page,body,self.superview)){
+            WCDSnowSurface291 *original=t->rest->hint;
+            if(!f.dock328||f==original||!wsIncoming327(original,page,body,self.superview)){
+                t->cap.hidden=YES;continue;
+            }
+            t->face=f=original;v=f.anchor;parent=f.mount;
+        }
         if(!parent||parent.layer.mask||parent.clipsToBounds||
            (parent!=v&&v.superview!=parent)){
             parent=(!v.clipsToBounds&&!v.layer.mask&&![v isKindOfClass:UIVisualEffectView.class]&&
@@ -124,7 +172,10 @@ static BOOL wsIncoming327(WCDSnowSurface291 *f,UIViewController *page,UIView *bo
         CGPoint position=CGPointMake(b.origin.x-1,b.origin.y-21);
         if(!CGPointEqualToPoint(t->cap.position,position))t->cap.position=position;
         if(fabs(t->cap.opacity-opacity)>.001)t->cap.opacity=opacity;
-        if(t->cap.superlayer!=parent.layer)[parent.layer addSublayer:t->cap];
+        if(t->cap.superlayer!=parent.layer){
+            [parent.layer addSublayer:t->cap];
+            if(f.dock328){_dock328++;if(copy)_twins328++;}
+        }
         if(t->cap.hidden)t->cap.hidden=NO;
     }
     free(scratch);

@@ -80,6 +80,7 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     unsigned long _plans,_checks,_flying,_pauses,_swaps,_resumed;
     unsigned long _saved325,_restored325,_rebuilt325;
     unsigned long _early327,_probes327,_rejoins327;
+    unsigned long _dock328,_twins328,_wake328;
     double _nextPaint,_nextVideo;
     unsigned long _videoSkips,_videoEntries;
     BOOL _movie;
@@ -107,6 +108,7 @@ static CGPathRef wsSnowPath291(const WSSurface *s){
     unsigned _attempt327;
     BOOL _pending327;
     NSMutableArray<WCDSnowRest325 *> *_waiting325;
+    __weak WCDSnowRest325 *_lateDock328[2];
     BOOL _manual,_hasPage,_crossed;
     WSSpan294 _lastSpan;
     unsigned _batch;
@@ -329,6 +331,9 @@ static BOOL wsBoundaries291;
     WCDSnowPage325 *entry=[self shelf327:page route:_route325];
     if(entry){
         _waiting325=entry->rims;
+        for(WCDSnowRest325 *r in _waiting325){
+            if(r->lane>=1&&r->lane<=2&&r->hint.dock328)_lateDock328[r->lane-1]=r;
+        }
         [_shelves325 removeObjectIdenticalTo:entry];
     }
 }
@@ -345,7 +350,11 @@ static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSur
         if(old==v||(carrier&&carrier==f.mount&&v.superview==carrier&&!old.window)){
             *rebuilt=NO;return r;
         }
-        if(old.window||!r->lane||r->lane!=lane)continue;
+        if(!r->lane||r->lane!=lane)continue;
+        // A replaced container can still be attached behind the visible one.
+        // Only the two dedicated, uniquely discovered dock roles may switch.
+        if(old.window&&!(lane<=2&&f.dock328&&r->hint.dock328&&
+           f.dockClass328&&f.dockClass328==r->hint.dockClass328&&v.window==old.window))continue;
         if(match)ambiguous=YES;
         match=r;
     }
@@ -360,12 +369,15 @@ static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSur
     if(wsResume325(_world,&_world->surfaces[k],r->width,r->heights.bytes,r->heights.length)){
         _restored325++;_rebuilt325+=rebuilt;
     }
+    if(r->lane>=1&&r->lane<=2)_lateDock328[r->lane-1]=nil;
     [_waiting325 removeObjectIdenticalTo:r];
 }
 - (void)bind:(WCDSnowSurface291 *)face slot:(int)k {
     WCDSnowSurface291 *old=_faces[k];
     if(!old&&!face)return;
-    if(!face||old.anchor!=face.anchor||old.part!=face.part||old.role!=face.role||
+    BOOL sameDock=k<2&&old.dock328&&face.dock328&&old.dockClass328&&
+                  old.dockClass328==face.dockClass328&&old.shape==face.shape;
+    if(!face||(!sameDock&&old.anchor!=face.anchor)||old.part!=face.part||old.role!=face.role||
        old.interior!=face.interior||(!face.part&&!CGRectEqualToRect(old.rect,face.rect))){
         _lanes325[k]=wsLane325(face,_page,k,_manual);
         // This slot can be reassigned while debris from its previous owner
@@ -554,7 +566,9 @@ static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSur
         }
         return;
     }
-    if(_trails327.count&&page==_destination327)_rejoins327++;
+    if(page==_destination327)for(WCDSnowTrail327 *t in _trails327){
+        if(t->cap.superlayer&&!t->cap.hidden){_rejoins327++;break;}
+    }
     BOOL changed=_hasPage&&(_crossed||page!=_page||_body313!=page.viewIfLoaded);
     if(changed){
         // Also handles an unanimated switch or two pushes between ticks.
@@ -583,6 +597,7 @@ static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSur
 - (WCDSnowSurface291 *)faceAt:(int)index { return _faces[index]; }
 - (void)hideDeposits {
     [self finishArrival327];
+    _lateDock328[0]=nil;_lateDock328[1]=nil;
     for(int k=0;k<WSN_SURFACES;k++)if(_snowClip[k]){
         _snowClip[k].hidden=YES; _snow[k].path=nil;
         _water[k].path=_light[k].path=_splash[k].path=nil;
@@ -642,6 +657,25 @@ static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSur
 - (void)updateSurfaces:(double)now {
     WSWorld *w=_world;
     if(!w->config.accumulate||_transit)return;
+    // UIKit may unhide/reinsert the real dock *after* the coordinator leaves.
+    // Watch at most two known rims until the next scheduled base scan. Wake
+    // discovery once on actual visibility, not every tick or after a timeout.
+    if(_waiting325.count&&_nextBase>0){
+        for(int k=0;k<2;k++){
+            WCDSnowRest325 *r=_lateDock328[k];
+            if(!r)continue;
+            UIView *v=r->anchor;
+            if(!v||now>=_nextBase){_lateDock328[k]=nil;continue;}
+            if(v.hidden||!v.window||v.alpha<.015||CGRectIsEmpty(v.bounds)||
+               !wsDockOwned328(v,_page,self.superview))continue;
+            UIView *p=v.superview;
+            while(p&&p!=self.superview&&!p.hidden&&p.alpha>=.015)p=p.superview;
+            if(p!=self.superview||!CGRectIntersectsRect([v convertRect:v.bounds toView:self],self.bounds))continue;
+            _lateDock328[k]=nil;
+            _nextBase=_nextDiscovery=0;_wake328++;
+            break;
+        }
+    }
     if(now>=_nextDiscovery)[self discover:now];
     BOOL movingKeyboard=now<_keyboardUntil;
     CGRect keyboard=!movingKeyboard?self.superview.keyboardLayoutGuide.layoutFrame:CGRectZero;
@@ -650,6 +684,7 @@ static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSur
     CALayer *canvas=self.layer.presentationLayer;
     for(int k=0;k<WSN_SURFACES;k++){
         WSSurface *s=&w->surfaces[k];
+        BOOL entering=!s->visible;
         s->visible=false;
         WCDSnowSurface291 *face=_faces[k];
         if(!face)continue;
@@ -669,7 +704,10 @@ static WCDSnowRest325 *wsMatchRest327(NSArray<WCDSnowRest325 *> *rims,WCDSnowSur
                 fabs(field.bounds.size.width-face.fieldWidth)>.5*face.rect.size.height);
             if(replaced||!CGSizeEqualToSize(face.measured,face.anchor.bounds.size))_nextDiscovery=0;
         }
-        CGRect f=wsReadRect291(face,self,canvas,cache,moving,&radius,&alpha,&clip);
+        // On handoff the presentation tree can still be parked offscreen.
+        // A local cap inherits the real animation, so start from model space.
+        BOOL localEntry=entering&&face.dock328&&face.mount&&s->loaded;
+        CGRect f=wsReadRect291(face,self,localEntry?nil:canvas,cache,moving,&radius,&alpha,&clip);
         if(CGRectIsNull(f)||(raised&&CGRectContainsPoint(keyboard,CGPointMake(CGRectGetMidX(f),CGRectGetMinY(f))))){
             _snowClip[k].hidden=YES; continue;
         }

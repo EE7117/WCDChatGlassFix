@@ -28,6 +28,97 @@ static CAShapeLayer *snowPath327(UIView *host){
     }
     return nil;
 }
+// The logged dock is outside the page, above a full-size effect and four
+// adjacent item views. UIKit's test host supplies both that tree and an
+// optional moving, page-owned shell, without using any private UIKit views.
+@interface WCLiquidGlassTabBarView : UIView @end
+@implementation WCLiquidGlassTabBarView @end
+static UIView *snowBar328(UIView *stage,CGRect b,BOOL main){
+    UIView *shell=[[WCLiquidGlassTabBarView alloc] initWithFrame:b];
+    [stage addSubview:shell];
+    UIView *carrier=[[UIView alloc] initWithFrame:shell.bounds];[shell addSubview:carrier];
+    UIVisualEffectView *effect=[[UIVisualEffectView alloc] initWithEffect:
+        [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
+    effect.frame=carrier.bounds;effect.clipsToBounds=YES;
+    [carrier addSubview:effect];
+    if(main)for(int k=0;k<4;k++){
+        CGFloat width=b.size.width*.25;
+        [carrier addSubview:[[UIView alloc] initWithFrame:CGRectMake(width*k,4,width,b.size.height-8)]];
+    }
+    return carrier;
+}
+static unsigned snowDock328(UIView *root){
+    UIView *stage=[[UIView alloc] initWithFrame:root.bounds];[root addSubview:stage];
+    UIViewController *a=[UIViewController new],*b=[UIViewController new];
+    a.title=@"Dock A";b.title=@"Dock B";
+    UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:a];
+    nav.view.frame=stage.bounds;[stage addSubview:nav.view];[nav.view layoutIfNeeded];
+    if(!a.view.window){a.view.frame=stage.bounds;[nav.view addSubview:a.view];}
+    b.view.frame=stage.bounds;[stage addSubview:b.view];
+    CGRect bar=CGRectMake(18,stage.bounds.size.height-85,stage.bounds.size.width-110,60);
+    UIView *carrier=snowBar328(stage,bar,YES);
+    UIView *side=snowBar328(stage,CGRectMake(CGRectGetMaxX(bar)+10,bar.origin.y,60,60),NO);
+    UIView *rim=carrier.subviews.firstObject,*button=side.subviews.firstObject;
+    WCDSnowOverlay291 *snow=[[WCDSnowOverlay291 alloc] initWithFrame:stage.bounds];
+    [stage addSubview:snow];snow->_baseWindow=root.window;
+    WSWorld *w=snow->_world;
+    wsResize(w,stage.bounds.size.width,stage.bounds.size.height);
+    [snow prepareAtlas];[snow transition:nil page:a];[snow updateSurfaces:1];
+    unsigned bits=0;
+    if([snow faceAt:0].anchor==rim&&[snow faceAt:1].anchor==button&&
+       [snow faceAt:0].mount==carrier&&[snow faceAt:1].mount==side)bits|=1;
+    wsDeposit(w,w->surfaces,CGRectGetMaxX(bar)-28,19,5);
+    wsDeposit(w,w->surfaces+1,CGRectGetMaxX(bar)+40,6,4);[snow placeSnow:1];
+    if(snowPath327(carrier)&&snowPath327(side)&&[snow locallyAttached:0]&&[snow locallyAttached:1])bits|=2;
+    [snow transition:nil page:b];
+    SnowPair327 *pair=[SnowPair327 new];pair.from=b;pair.to=a;
+    [snow transition:(id)pair page:a];
+    CAShapeLayer *early=snowPath327(carrier),*round=snowPath327(side);
+    if(early&&round&&early.superlayer==carrier.layer&&round.superlayer==side.layer&&
+       !w->landed&&!snow->_restored325&&!wsDockOwned328(rim,b,stage))bits|=4;
+    BOOL follows=early!=nil&&round!=nil;
+    for(int i=0;i<48;i++){
+        carrier.superview.transform=CGAffineTransformMakeTranslation(-48+i,6);
+        side.superview.transform=CGAffineTransformMakeTranslation(i-48,-4);
+        [snow transition:(id)pair page:a];
+        CGPoint x=[early convertPoint:CGPointZero toLayer:stage.layer];
+        CGPoint y=[rim convertPoint:CGPointZero toView:stage];
+        if(early!=snowPath327(carrier)||round!=snowPath327(side)||fabs(x.x-y.x)>.01||fabs(x.y-y.y)>.01)follows=NO;
+    }
+    if(follows&&snow->_probes327==0)bits|=8;
+    [snow transition:nil page:b]; // cancelled
+    if(!early.superlayer&&!round.superlayer&&!snow->_restored325&&!w->landed)bits|=16;
+    carrier.superview.transform=side.superview.transform=CGAffineTransformIdentity;
+    UIView *outer=carrier.superview;
+    [outer removeFromSuperview];button.hidden=YES;
+    for(int i=0;i<12;i++)[snow transition:(id)pair page:a];
+    unsigned long probes=snow->_probes327;
+    UIView *copy=[[WCLiquidGlassTabBarView alloc] initWithFrame:bar];[a.view addSubview:copy];
+    [snow transition:(id)pair page:a];
+    CAShapeLayer *twin=snowPath327(copy);
+    if(twin&&twin.superlayer==copy.layer&&!snowPath327(carrier)&&!snowPath327(side)&&
+       snow->_twins328==1&&probes<=2&&!w->landed)bits|=32;
+    [copy removeFromSuperview];[stage addSubview:outer];button.hidden=NO;
+    [snow transition:(id)pair page:a];
+    if(twin&&twin==snowPath327(carrier)&&!snowPath327(copy)&&snowPath327(side)&&
+       snow->_probes327==probes)bits|=64;
+    [snow transition:nil page:a];[snow updateSurfaces:2];[snow placeSnow:2];
+    if(!twin.superlayer&&snowPath327(carrier)&&snowPath327(side)&&snow->_restored325==2&&
+       fabs(w->landed-25)<1e-6&&fabs(mass325(w->surfaces)-19)<1e-6)bits|=128;
+    [snow transition:nil page:b];outer.hidden=YES;side.superview.hidden=YES;
+    [snow transition:nil page:a];[snow updateSurfaces:3];[snow placeSnow:3];
+    BOOL clean=!snowPath327(carrier)&&!snowPath327(side)&&!w->landed;
+    outer.hidden=NO;side.superview.hidden=NO;
+    [snow updateSurfaces:3.016];[snow placeSnow:3.016];
+    if(clean&&snowPath327(carrier)&&snowPath327(side)&&snow->_wake328==1&&
+       snow->_restored325==4&&fabs(w->landed-25)<1e-6)bits|=256;
+    [snow transition:nil page:b];[snow transition:(id)pair page:a];
+    [snow clearSnow];[snow transition:(id)pair page:a];
+    if(!snowPath327(carrier)&&!snowPath327(side)&&!w->landed)bits|=512;
+    [stage removeFromSuperview];
+    return bits;
+}
+
 static unsigned snowArrival327(UIView *root){
     UIView *stage=[[UIView alloc] initWithFrame:root.bounds];[root addSubview:stage];
     UIViewController *a=[UIViewController new],*b=[UIViewController new];
@@ -282,6 +373,7 @@ static void installSnowFixture316(UIWindow *w){
                         status.text=[status.text stringByAppendingFormat:@" return325=%u",returned];
                         status.text=[status.text stringByAppendingFormat:@" reopen325=%u",snowReopen325()];
                         status.text=[status.text stringByAppendingFormat:@" arrival327=%u",snowArrival327(root.view)];
+                        status.text=[status.text stringByAppendingFormat:@" dock328=%u",snowDock328(root.view)];
                         [home.view addSubview:status];
                     }];
                 }];

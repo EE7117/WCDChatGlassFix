@@ -13,6 +13,9 @@ static NSString *const wsGeometryChanged291=@"WCDGlass117.Snow.Geometry";
 @property(nonatomic) CGFloat fieldWidth;
 @property(nonatomic,weak) UIView *mount,*target;
 @property(nonatomic,weak) UIView *viewport;
+// Remember the kind of the enclosing dock, never its last screen frame.
+@property(nonatomic,assign) Class dockClass328;
+@property(nonatomic) BOOL dock328;
 @end
 
 // The registries observe only buttons built by this project, and navigation
@@ -102,6 +105,47 @@ static BOOL wsItemRow291(UIView *back,CGFloat width,CGFloat height){
     }
     return NO;
 }
+static BOOL wsLocalDock328(UIView *v){
+    return v&&!v.clipsToBounds&&!v.layer.mask&&![v isKindOfClass:UIVisualEffectView.class]&&
+           ![v isKindOfClass:UIScrollView.class];
+}
+// For a material whose parent moves with it, draw beside the material. Never
+// put snow inside an effect's subtree or unmask a clipped glass view.
+static void wsDockCarrier328(WCDSnowSurface291 *f,UIView *root){
+    UIView *v=f.anchor,*shell=v;
+    f.dock328=YES;
+    f.mount=wsLocalDock328(v)?v:nil;
+    CGSize z=v.bounds.size;
+    for(int i=0;i<2;i++){
+        UIView *p=shell.superview;
+        if(!p||p==root)break;
+        if(shell==v&&!f.mount&&[p isKindOfClass:UITabBar.class]&&wsLocalDock328(p))f.mount=p;
+        if(fabs(p.bounds.size.width-z.width)>2||fabs(p.bounds.size.height-z.height)>2)break;
+        if(shell==v&&!f.mount&&wsLocalDock328(p))f.mount=p;
+        shell=p;
+    }
+    if(shell.class!=UIView.class&&![shell isKindOfClass:UIVisualEffectView.class]&&
+       ![shell isKindOfClass:UIControl.class]&&![shell isKindOfClass:UIScrollView.class])
+        f.dockClass328=shell.class;
+}
+static BOOL wsDockOwned328(UIView *v,UIViewController *page,UIView *root){
+    UIView *body=page.viewIfLoaded;
+    if(!v||!body||!root.window||body.window!=root.window||v.window!=root.window||
+       ![v isDescendantOfView:root])return NO;
+    if([v isDescendantOfView:body])return YES;
+    if(page.hidesBottomBarWhenPushed||[page isKindOfClass:UISearchController.class])return NO;
+    UITabBarController *tabs=page.tabBarController;
+    UINavigationController *nav=page.navigationController;
+    UIViewController *selected=tabs.selectedViewController;
+    if(selected&&selected!=page&&selected!=nav&&![body isDescendantOfView:selected.viewIfLoaded])return NO;
+    if(tabs.isViewLoaded&&!tabs.tabBar.hidden&&[v isDescendantOfView:tabs.tabBar])return YES;
+    // Some hosts expose the real bar as a sibling of the navigation stack
+    // instead of UITabBar. Only a verified item row on the root page qualifies.
+    if(nav.viewControllers.firstObject!=page||![nav.viewIfLoaded isDescendantOfView:root])return NO;
+    UIView *outer=v;
+    for(int i=0;i<2&&outer.superview!=root;i++)outer=outer.superview;
+    return outer.superview==root&&[NSStringFromClass(outer.class) isEqualToString:@"WCLiquidGlassTabBarView"];
+}
 static void wsFind291(UIView *node,UIView *root,NSMutableArray<UIView *> *bars,
                       NSMutableArray<UIView *> *circles,int depth,int *budget){
     if(depth>6||*budget<=0||node.hidden||node.alpha<.015)return;
@@ -138,7 +182,7 @@ static NSArray<WCDSnowSurface291 *> *wsDiscover291(UIView *root,UIViewController
     wsFind291(root,root,bars,circles,0,&budget);
     UIView *main=nil;
     for(UIView *v in bars){
-        if(!wsOwns313(v,page,root))continue;
+        if(!wsDockOwned328(v,page,root))continue;
         if(!main||([main isKindOfClass:UITabBar.class]&&[v isDescendantOfView:main]))main=v;
     }
     if(!main)return @[];
@@ -147,18 +191,17 @@ static NSArray<WCDSnowSurface291 *> *wsDiscover291(UIView *root,UIViewController
     WCDSnowShape291 shape=radius>0||tab?WCDSnowRounded291:WCDSnowCapsule291;
     NSMutableArray *items=[NSMutableArray arrayWithObject:
         [WCDSnowSurface291 on:main rect:CGRectNull shape:shape radius:radius]];
-    if(!main.clipsToBounds&&!main.layer.mask&&![main isKindOfClass:UIVisualEffectView.class])
-        ((WCDSnowSurface291 *)items.firstObject).mount=main;
+    wsDockCarrier328(items.firstObject,root);
     CGRect bar=[main convertRect:main.bounds toView:root];
     for(UIView *v in circles){
-        if(!wsOwns313(v,page,root))continue;
+        if(!wsDockOwned328(v,page,root))continue;
         CGRect r=[v convertRect:v.bounds toView:root];
         if(fabs(CGRectGetMidY(bar)-CGRectGetMidY(r))>.36*bar.size.height||
            r.size.height<.62*bar.size.height||r.size.height>1.5*bar.size.height||
            CGRectIntersectsRect(bar,r)||CGRectGetMinX(r)<CGRectGetMaxX(bar)||
            CGRectGetMinX(r)-CGRectGetMaxX(bar)>1.5*bar.size.height)continue;
         WCDSnowSurface291 *side=[WCDSnowSurface291 on:v rect:CGRectNull shape:WCDSnowCircle291 radius:0];
-        if(!v.clipsToBounds&&!v.layer.mask&&![v isKindOfClass:UIVisualEffectView.class])side.mount=v;
+        wsDockCarrier328(side,root);
         [items addObject:side];
         break;
     }
