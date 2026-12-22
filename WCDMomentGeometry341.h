@@ -39,3 +39,27 @@ static CGRect momentJoin341(CGRect prior,CGRect panel,CGRect row){
        fabs(CGRectGetMaxY(prior)-CGRectGetMinY(panel))>1.5)return CGRectZero;
     return CGRectUnion(prior,panel);
 }
+
+// Keep the native rows fixed. Cut a 4 pt gutter only at a shared edge.
+// Rows that have already scrolled off the card cannot shrink the other box.
+typedef struct { CGRect likes,comments; } WCDMomentRegions342;
+static CGRect momentClip342(CGRect panel,CGRect card){
+    if(!goodRect(panel)||!goodRect(card))return CGRectZero;
+    CGRect f=CGRectIntersection(panel,card);
+    return goodRect(f)&&f.size.width>=20&&f.size.height>=20?f:CGRectZero;
+}
+static WCDMomentRegions342 momentRegions342(CGRect likes,CGRect comments,CGRect card){
+    WCDMomentRegions342 boxes={momentClip342(likes,card),momentClip342(comments,card)};
+    if(!goodRect(boxes.likes)||!goodRect(boxes.comments))return boxes;
+    CGFloat gap=CGRectGetMinY(boxes.comments)-CGRectGetMaxY(boxes.likes);
+    if(gap>=4)return boxes;
+    if(gap< -1.5){
+        boxes.comments=CGRectZero;
+        return boxes;
+    }
+    CGFloat inset=MIN((4-gap)*.5,MIN(boxes.likes.size.height-20,boxes.comments.size.height-20));
+    boxes.likes.size.height-=inset;
+    boxes.comments.origin.y+=inset;
+    boxes.comments.size.height-=inset;
+    return boxes;
+}

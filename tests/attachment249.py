@@ -8,7 +8,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 src = (root / 'Tweak.m').read_text()
 menu = (root / 'WCDAttachment249.inc').read_text()
-assert 'WCDGlass117 0.5.341 diagnostic' in src
+assert 'WCDGlass117 0.5.342 diagnostic' in src
 assert src.count('#import "WCDAttachment249.inc"') == 1
 assert src.count('attachmentInstall250();') == 2
 assert src.count('attachmentStop249(self);') == src.count('attachmentReport249(out);') == 1

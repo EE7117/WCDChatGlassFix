@@ -1,7 +1,7 @@
 // Timeline-only decorations. The source views retain their hit regions,
 // images, accessibility and actions. The existing feed owns their lifetime.
 typedef NS_ENUM(NSUInteger,WCDMomentKind341){
-    MomentTag341=1,MomentShare341,MomentDots341,MomentReplies341
+    MomentTag341=1,MomentShare341,MomentDots341,MomentReplies341,MomentLikes342
 };
 @interface WCDMomentPiece341 : WCGSettingsPanel592
 @property(nonatomic) WCDMomentKind341 kind;
@@ -47,7 +47,8 @@ static void momentPiece341(WCGSettingsCards530 *state,NSMutableSet<UIView *> *ke
         else [host addSubview:glass];
     }
     if(!CGRectEqualToRect(glass.frame,frame))glass.frame=frame;
-    piece.cell341=below?contactSelectionCell560(below):nil;
+    UIView *owner=kind==MomentLikes342?key:below;
+    piece.cell341=owner?contactSelectionCell560(owner):nil;
     [piece updatePlates642:fills protect:YES];
     [kept addObject:key];
 }
@@ -110,76 +111,33 @@ static void momentPost341(WCGSettingsCards530 *state,UIView *post,NSMutableSet<U
         }
     }
 }
-// A post can have a like cell and many independent comment cells. Composite
-// one bounded glass above the post card and below the table, with the same
-// content origin as its scroll viewport. Never place text inside the glass.
+// Likes follow their own cell. Adjacent comments share a separate piece
+// keyed by the post, so recycling the like row leaves the comments intact.
 static void momentReactions341(WCGSettingsCards530 *state,WCGSettingsGroup530 *group,
     UIView *outer,NSMutableSet<UIView *> *kept){
     WCGGroupBackdrop546 *back=(WCGGroupBackdrop546 *)state.profileBackdrop;
-    if(![back isKindOfClass:WCGGroupBackdrop546.class]||group.split341||!goodRect(group.reactions341))return;
-    CGRect frame=CGRectIntersection(group.reactions341,group.frame);
-    if(!goodRect(frame)||frame.size.height<20||!CGRectIntersectsRect(frame,state.table.bounds))return;
+    if(![back isKindOfClass:WCGGroupBackdrop546.class])return;
+    UIView *like=group.momentsLikePanels589.count==1?group.momentsLikePanels589.firstObject:nil;
+    UIView *rich=remarkChild538(like,@"RichTextView");
+    CGRect likes=rich&&addressBookNeutral558(rich)?[like convertRect:like.bounds toView:state.table]:CGRectZero;
+    WCDMomentRegions342 boxes=momentRegions342(likes,group.brokenComments342?CGRectZero:group.comments342,group.frame);
+    BOOL showLikes=goodRect(boxes.likes)&&CGRectIntersectsRect(boxes.likes,state.table.bounds);
+    BOOL showComments=goodRect(boxes.comments)&&CGRectIntersectsRect(boxes.comments,state.table.bounds);
+    if(!showLikes&&!showComments)return;
     if(!back.reactionPlane341){
         UIView *plane=[[UIView alloc] initWithFrame:(CGRect){CGPointZero,state.table.bounds.size}];
         plane.bounds=state.table.bounds;plane.clipsToBounds=YES;plane.opaque=NO;
         plane.accessibilityElementsHidden=YES;plane.userInteractionEnabled=NO;
         [back addSubview:plane];back.reactionPlane341=plane;
     }
-    NSMutableArray<UIView *> *fills=[NSMutableArray array];
-    for(UIView *like in group.momentsLikePanels589){
-        UIView *rich=remarkChild538(like,@"RichTextView");
-        if(!rich||!addressBookNeutral558(rich))return;
-        [fills addObject:like];[fills addObject:rich];
-    }
-    momentPiece341(state,kept,MomentReplies341,outer,back.reactionPlane341,nil,
-        frame,MIN(14,frame.size.height*.5),fills);
-}
-static void momentMenu341(WCGSettingsCards530 *state,UIView *menu){
-    BOOL eligible=menu&&menu.superview==state.table&&!menu.hidden&&menu.alpha>.01&&
-        goodRect(menu.bounds)&&menu.bounds.size.width>=76&&menu.bounds.size.width<=state.table.bounds.size.width&&
-        menu.bounds.size.height>=32&&menu.bounds.size.height<=70&&On176(G_moments_reply)&&
-        listCardsAllowed592()&&!flatListMaterials592();
-    // WCOperateFloatView can already supply a full Regular glass. Preserve
-    // the native expand/collapse animation and the variable number of actions.
-    state.nativeMenu341=eligible&&!groupRoomNoExistingGlass545(menu,menu,48);
-    if(!eligible||state.nativeMenu341||!addressBookNeutral558(menu)){
-        [state.menu341 clear];state.menu341=nil;return;
-    }
-    WCGSettingsPanel592 *record=state.menu341;
-    if(record.surface.superview!=menu||fabs(record.surface.bounds.size.height-menu.bounds.size.height)>.25){
-        [record clear];state.menu341=nil;
-        UIView *glass=momentGlass341(menu.bounds,menu.bounds.size.height/2);
-        if(!glass)return;
-        glass.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-        record=[WCGSettingsPanel592 new];record.fills=[NSMapTable weakToStrongObjectsMapTable];
-        record.surface=glass;state.menu341=record;
-        [menu insertSubview:glass atIndex:0];
-    }
-    if(!CGRectEqualToRect(record.surface.frame,menu.bounds))record.surface.frame=menu.bounds;
-    NSMutableArray *fills=[NSMutableArray arrayWithObject:menu];
-    for(UIView *v in menu.subviews){
-        if((v.class==UIView.class||v.class==UIImageView.class)&&!v.layer.contents&&
-            !cardOwned(v)&&contactCardSameFrame566(v.frame,menu.bounds)&&addressBookNeutral558(v))[fills addObject:v];
-    }
-    [record updatePlates642:fills protect:YES];
-}
-static IMP priorMomentFloat341;
-static void momentFloatLayout341(UIView *menu,SEL cmd){
-    ((void(*)(id,SEL))priorMomentFloat341)(menu,cmd);
-    static __thread BOOL busy;
-    if(busy||!NSThread.isMainThread||menu.superview.class!=NSClassFromString(@"WCTimelineTableView"))return;
-    UITableView *table=(UITableView *)menu.superview;
-    UIViewController *page=[addressBookOwners558 objectForKey:table];
-    WCGSettingsCards530 *state=objc_getAssociatedObject(page,&AddressBookStateKey558);
-    if(!page||state.table!=table||!momentsFeedKind626(addressBookKind558(page)))return;
-    busy=YES;
-    @try{[UIView performWithoutAnimation:^{momentMenu341(state,menu);}];}
-    @finally{busy=NO;}
+    if(showLikes)momentPiece341(state,kept,MomentLikes342,like,back.reactionPlane341,nil,
+        boxes.likes,MIN(14,boxes.likes.size.height*.5),@[like,rich]);
+    if(showComments)momentPiece341(state,kept,MomentReplies341,outer,back.reactionPlane341,nil,
+        boxes.comments,MIN(14,boxes.comments.size.height*.5),@[]);
 }
 static void momentsClear341(WCGSettingsCards530 *state){
     for(WCDMomentPiece341 *piece in state.pieces341.objectEnumerator)[piece clear];
     state.pieces341=nil;
-    [state.menu341 clear];state.menu341=nil;state.nativeMenu341=NO;
     WCGGroupBackdrop546 *back=(WCGGroupBackdrop546 *)state.profileBackdrop;
     if([back isKindOfClass:WCGGroupBackdrop546.class]){
         [back.reactionPlane341 removeFromSuperview];back.reactionPlane341=nil;
@@ -207,7 +165,6 @@ static void momentsSync341(WCGSettingsCards530 *state,NSArray<WCGSettingsGroup53
     if([back isKindOfClass:WCGGroupBackdrop546.class]&&!back.reactionPlane341.subviews.count){
         [back.reactionPlane341 removeFromSuperview];back.reactionPlane341=nil;
     }
-    momentMenu341(state,replies?remarkChild538(state.table,@"WCOperateFloatView"):nil);
 }
 static void momentReuse341(WCGSettingsCards530 *state,UITableViewCell *cell){
     for(UIView *key in state.pieces341.keyEnumerator.allObjects){
@@ -217,11 +174,11 @@ static void momentReuse341(WCGSettingsCards530 *state,UITableViewCell *cell){
     }
 }
 static void momentsReport341(WCGSettingsCards530 *state,NSMutableString *out){
-    NSUInteger counts[5]={0};
+    NSUInteger counts[MomentLikes342+1]={0};
     for(WCDMomentPiece341 *part in state.pieces341.objectEnumerator){
-        if(part.surface.superview&&part.kind>=1&&part.kind<=4)counts[part.kind]++;
+        if(part.surface.superview&&part.kind>=MomentTag341&&part.kind<=MomentLikes342)counts[part.kind]++;
     }
-    [out appendFormat:@"moments341 tags=%lu shares=%lu dots=%lu reactions=%lu nativeMenu=%d menu=%d\n",
-        (unsigned long)counts[1],(unsigned long)counts[2],(unsigned long)counts[3],(unsigned long)counts[4],
-        state.nativeMenu341,state.menu341.surface.superview!=nil];
+    [out appendFormat:@"moments342 tags=%lu shares=%lu dots=%lu likes=%lu comments=%lu\n",
+        (unsigned long)counts[MomentTag341],(unsigned long)counts[MomentShare341],(unsigned long)counts[MomentDots341],
+        (unsigned long)counts[MomentLikes342],(unsigned long)counts[MomentReplies341]];
 }

@@ -5,16 +5,19 @@ root=Path(__file__).resolve().parents[1]
 main=(root/'Tweak.m').read_text()
 mom=(root/'WCDMoments341.inc').read_text()
 sticker=(root/'WCDSticker340.inc').read_text()
-for marker in ['sticker341 hidden=', 'moments341 tags=', 'momentJoin341(card.reactions341,panel,row)',
+for marker in ['sticker341 hidden=', 'moments342 tags=', 'momentJoin341(card.comments342,part,row)',
                'momentsSync341(state,backdrop?groups:nil)', 'plane.bounds=supportBounds',
-               'momentReuse341(state,cell)', '[capsule bind341:web.scrollView]', 'WCOperateFloatView']:
+               'momentReuse341(state,cell)', '[capsule bind341:web.scrollView]', 'card.brokenComments342=!goodRect(card.comments342)']:
     assert marker in main+mom,marker
 for marker in ['momentTag341(', 'momentDots341(', 'momentShareSize341(', 'WCContentItemViewTemplateNews',
                'Music', 'Fav', 'Image', 'Grid', 'Video', 'Finder', 'WCTimeLineOperateButtonView',
-               'RichTextView', 'if(!outer.superview', 'groupRoomNoExistingGlass545(menu,menu,48)',
-               'momentsFeedKind626', 'listCardsAllowed592()', 'On176(G_moments_reply)',
-               'updatePlates642:', 'removeObjectForKey:', 'momentMenu341(state,menu)', 'momentsClear341(state)']:
+               'RichTextView', 'if(!outer.superview', 'groupRoomNoExistingGlass545(action,icon,16)',
+               'MomentLikes342,like,back.reactionPlane341', 'MomentReplies341,outer,back.reactionPlane341', 'On176(G_moments_reply)',
+               'updatePlates642:', 'removeObjectForKey:', 'momentRegions342(likes,group.brokenComments342?', 'momentsClear341(state)']:
     assert marker in mom,marker
+for retired in ['WCOperateFloatView', 'momentMenu341', 'momentFloatLayout341', 'priorMomentFloat341',
+                'menu341', 'nativeMenu341', 'reactions341', 'split341']:
+    assert retired not in main+mom,retired
 for marker in ['UIKeyboardWillHideNotification', 'UIKeyboardDidHideNotification','UIGestureRecognizerStateBegan',
                'UIGestureRecognizerStateEnded','UIGestureRecognizerStateCancelled','[self track341:nil]',
                'material.layer.cornerRadius=radius','[self bind341:nil]','v.hidden=YES', 'old.hidden=NO']:
@@ -76,6 +79,30 @@ int main(void){
         assert(!goodRect(momentJoin341(prior,R(76,62,w-100,30),row)));
         assert(!goodRect(momentJoin341(prior,R(92,58,w-115,30),row)));
         assert(momentJoin341(prior,R(76,58,w-100,35),row).size.height==73);
+        CGRect card=R(15,0,w-30,250),replies=R(76,58,w-100,104);
+        WCDMomentRegions342 b=momentRegions342(prior,replies,card);
+        assert(b.likes.size.height==36 && b.comments.size.height==102);
+        assert(b.likes.origin.y==20 && CGRectGetMaxY(b.comments)==162);
+        assert(b.comments.origin.y-CGRectGetMaxY(b.likes)==4);
+        assert(b.likes.origin.x==76 && b.comments.size.width==w-100);
+        b=momentRegions342(prior,CGRectZero,card);
+        assert(b.likes.size.height==38 && !goodRect(b.comments));
+        b=momentRegions342(CGRectZero,replies,card);
+        assert(!goodRect(b.likes) && b.comments.size.height==104);
+        b=momentRegions342(prior,R(76,66,w-100,104),card);
+        assert(b.likes.size.height==38 && b.comments.size.height==104);
+        b=momentRegions342(prior,R(76,57.5,w-100,104),card);
+        assert(b.comments.origin.y-CGRectGetMaxY(b.likes)==4);
+        b=momentRegions342(prior,R(76,42,w-100,104),card);
+        assert(goodRect(b.likes) && !goodRect(b.comments));
+        b=momentRegions342(prior,replies,R(15,72,w-30,60));
+        assert(!goodRect(b.likes) && b.comments.origin.y==72 && b.comments.size.height==60);
+        b=momentRegions342(prior,replies,R(15,0,w-30,68));
+        assert(b.likes.size.height==38 && !goodRect(b.comments));
+        b=momentRegions342(R(76,NAN,w-100,38),replies,card);
+        assert(!goodRect(b.likes) && b.comments.size.height==104);
+        b=momentRegions342(prior,replies,CGRectZero);
+        assert(!goodRect(b.likes) && !goodRect(b.comments));
     }
     assert(!goodRect(momentDots341(R(0,0,44,44),R(NAN,12,32,20))));
 '''
@@ -98,7 +125,7 @@ for path in sys.argv[1:]:
         return 'R('+','.join(map(str,r))+')'
     def kids(i):
         return [(j,n,r) for j,(p,n,r) in nodes.items() if p==i]
-    counts=[0,0,0,0]
+    counts=[0,0,0,0,0]
     comments=[]
     for i,(par,n,r) in nodes.items():
         if n=='WCTimeLineCellView':
@@ -121,23 +148,42 @@ for path in sys.argv[1:]:
         if n=='WCTimeLineCommentCellView':
             for j,cls,b in kids(i):
                 if cls=='WCCommentViewFB' or any(k=='RichTextView' for _,k,_ in kids(j)):
-                    comments.append((b[1],r,b))
-    c+='{ CGRect merged=CGRectZero; (void)merged;\n'
+                    comments.append((b[1],r,b,cls!='WCCommentViewFB'))
+    groups=[]
     last=-10000
-    for y,r,b in sorted(comments):
-        if abs(y-last)>1.5:
-            counts[3]+=1
-            c+='merged=CGRectZero;\n'
-        c+=f'merged=momentJoin341(merged,{rect(b)},{rect(r)});assert(goodRect(merged));\n'
+    for y,r,b,is_like in sorted(comments):
+        if not groups or is_like or abs(y-last)>1.5:
+            groups.append([])
+        groups[-1].append((r,b,is_like))
         last=y+b[3]
-    if len(comments)==5:
-        assert counts[3]==2
-        c+='assert(fabs(merged.size.height-142)<.1);\n'
-    c+='}\n'
-    print('device dots, labels, shares, joined areas',counts)
+    for group in groups:
+        has_like=group[0][2]
+        has_comments=not group[-1][2]
+        counts[3]+=has_like
+        counts[4]+=has_comments
+        c+='{ CGRect likes=CGRectZero,merged=CGRectZero;\n'
+        for r,b,is_like in group:
+            kind='likes' if is_like else 'merged'
+            c+=f'{kind}=momentJoin341({kind},{rect(b)},{rect(r)});assert(goodRect({kind}));\n'
+        c+='WCDMomentRegions342 boxes=momentRegions342(likes,merged,R(-5000,-50000,10000,100000));\n'
+        c+=f'assert(goodRect(boxes.likes)=={int(has_like)} && goodRect(boxes.comments)=={int(has_comments)});\n'
+        if has_like and has_comments:
+            c+='assert(fabs(CGRectGetMinY(boxes.comments)-CGRectGetMaxY(boxes.likes)-4)<.001);\n'
+            c+='assert(fabs(CGRectGetMaxY(boxes.comments)-CGRectGetMaxY(merged))<.001);\n'
+        else:
+            c+='assert(boxes.likes.size.height==likes.size.height && boxes.comments.size.height==merged.size.height);\n'
+        if 'reactions=2 nativeMenu=1 menu=0' in log and len(group)==4:
+            c+='assert(fabs(boxes.likes.size.height-36)<.01 && fabs(boxes.comments.size.height-102)<.01);\n'
+        c+='}\n'
+    if 'reactions=2 nativeMenu=1 menu=0' in log:
+        assert counts[3:]==[2,1] and sorted(map(len,groups))==[1,4]
+        assert any(k=='WCGlassEffectView' and abs(box[2]-r[2])<1 and abs(box[3]-r[3])<1
+                   for i,(_,n,r) in nodes.items() if n=='WCOperateFloatView'
+                   for j,cls,_ in kids(i) if cls=='UIImageView' for _,k,box in kids(j))
+    print('device dots, labels, shares, likes, comments',counts)
 c+='}\n'
 with tempfile.TemporaryDirectory() as tmp:
     exe=str(Path(tmp)/'moments341')
     subprocess.run([os.environ.get('CC','cc'),'-std=c11','-Wall','-Werror','-I',str(root),'-x','c','-','-lm','-o',exe],input=c,text=True,check=True)
     subprocess.run([exe],check=True)
-print('PASS 341 sticker first pan, duplicate lifecycle, timeline guards, 705 widths and captures',len(sys.argv)-1)
+print('PASS 342 sticker first pan, native menu, separate likes and comments, 705 widths and captures',len(sys.argv)-1)
