@@ -179,8 +179,11 @@ static void installSnackFixture319(UIWindow *w){
             [root addSubview:bar];[bar applyLayout];
             SnackStats319 *status=[[SnackStats319 alloc] initWithFrame:CGRectMake(12,250,width-24,260)];
             status.accessibilityIdentifier=@"snackStats";status.numberOfLines=0;
+            NSString *checks=[NSString stringWithFormat:@"style=%d pristine=%d fill=%d layer=%d tint=%d native=%d clearObject=%d",
+                styleOK322,systemTint322,glassFill322,layerFill322,tintAlpha322,refAlpha322,clearObject322];
             status.text=[NSString stringWithFormat:@"save=%d loading=%d custom=%d fallback=%d ready=%d material=%d pass=%d stable=%d follow=%d clean=%d guard=%d off=%d back=%d hide=%d sticker=%lu adding=%lu clear=%lu errors=%lu",
                 save,loading,custom,fallback,ready,material,pass,stable,follow,clean,guard,off,back,hide,(unsigned long)sticker,(unsigned long)adding,(unsigned long)clear,toastErrors318+snackErrors319];
+            status.text=[status.text stringByAppendingFormat:@" %@",checks];
             [root addSubview:status];
         });
     });

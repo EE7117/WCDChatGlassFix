@@ -53,14 +53,27 @@ static UIView *messageMaterial610(CGRect frame,CGFloat radius,BOOL flat){
 - (BOOL)isDragging {return YES;}
 @end
 
+static int styleOK322,systemTint322,glassFill322,layerFill322,tintAlpha322,refAlpha322,clearObject322;
+static int alpha322(UIColor *color){
+    return color?(int)lround(CGColorGetAlpha(color.CGColor)*1000):-1;
+}
 static NSUInteger bubbleFixture322(UIView *root){
     NSUInteger flags=0;
     CGRect b=CGRectMake(0,0,112,36);
     Class cls=NSClassFromString(@"UIGlassEffect");
     clearBubble322=YES;
     UIVisualEffectView *v=(id)bubbleMaterial322(b,17,NO);
-    if(v&&wcgEffectHasStyle566(v.effect,cls,wcgGlassStyle548(YES))&&
-       ![(id)v.effect valueForKey:@"tintColor"]&&[v.backgroundColor isEqual:UIColor.clearColor])flags|=1;
+    // Compare to a pristine UIKit Clear effect on the same runtime. A
+    // transparent view may expose nil instead of a specific UIColor object.
+    UIVisualEffect *native=wcgUIKitEffect247(wcgGlassStyle548(YES),YES);
+    UIColor *original=[native valueForKey:@"tintColor"],*tint=[v.effect valueForKey:@"tintColor"];
+    styleOK322=wcgGlassStyle548(YES)!=wcgGlassStyle548(NO)&&wcgEffectHasStyle566(v.effect,cls,wcgGlassStyle548(YES));
+    tintAlpha322=alpha322(tint);refAlpha322=alpha322(original);
+    systemTint322=native&&(original==tint||[original isEqual:tint]||(tintAlpha322<=0&&refAlpha322<=0));
+    glassFill322=alpha322(v.backgroundColor);
+    layerFill322=v.layer.backgroundColor?(int)lround(CGColorGetAlpha(v.layer.backgroundColor)*1000):-1;
+    clearObject322=[v.backgroundColor isEqual:UIColor.clearColor];
+    if(v&&styleOK322&&systemTint322&&glassFill322<=0&&layerFill322<=0)flags|=1;
     if(v&&!v.userInteractionEnabled&&v.accessibilityElementsHidden&&v.tag==CardTag&&
        [objc_getAssociatedObject(v,&ContactSelectionRadius560) integerValue]==17&&
        objc_getAssociatedObject(v,&WCGNativeCardKey578))flags|=2;
