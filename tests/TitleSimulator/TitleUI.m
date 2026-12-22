@@ -14,6 +14,26 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
 
 @interface TitleUI : XCTestCase @end
 @implementation TitleUI
+- (void)testLooks331 {
+    XCUIApplication *app=[XCUIApplication new];
+    app.launchArguments=@[@"-Looks331"];
+    [app launch];
+    XCUIElement *status=app.staticTexts[@"looksStats"];
+    XCTAssertTrue([status waitForExistenceWithTimeout:15]);
+    NSDictionary *v=readStats(status,@"looks331");
+    for(NSString *key in @[@"cold",@"initial",@"swap",@"badge",@"percent",@"lines",@"reuse",@"restore",@"live",@"scope",@"voice"])
+        XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
+    XCUICoordinate *start=[app coordinateWithNormalizedOffset:CGVectorMake(.96,.72)];
+    XCUICoordinate *end=[app coordinateWithNormalizedOffset:CGVectorMake(.4,.72)];
+    for(int i=1;i<=2;i++){
+        [start pressForDuration:.1 thenDragToCoordinate:end];
+        NSDictionary *pan=readStats(app.staticTexts[@"panStats"],@"right331");
+        for(NSString *key in @[@"starts",@"ends",@"points"])XCTAssertEqual([pan[key] intValue],i);
+        XCTAssertGreaterThan([pan[@"moves"] intValue],0);
+        XCTAssertEqual([pan[@"reset"] intValue],1);
+    }
+    [app terminate];
+}
 - (void)testHomeEdge330 {
     XCUIApplication *app=[XCUIApplication new];
     app.launchArguments=@[@"-Home330"];

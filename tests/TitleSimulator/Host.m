@@ -30,6 +30,7 @@ static void wsRememberButton292(UIButton *button, CGFloat radius);
 @interface WCCustomNavigationBar : UINavigationBar @end
 @implementation WCCustomNavigationBar @end
 #import "HomeHost330.inc"
+#import "AppearanceHost331.inc"
 @interface MMTitleView : UIView @end
 @implementation MMTitleView @end
 static int pixelsDuring=-1,pixelsRestored=-1;
@@ -175,6 +176,10 @@ static void installTitles(UIView *root){
         return YES;
     }
     self.window=[[TestWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    if([NSProcessInfo.processInfo.arguments containsObject:@"-Looks331"]){
+        installAppearanceFixture331(self.window);
+        return YES;
+    }
     if([NSProcessInfo.processInfo.arguments containsObject:@"-Home330"]){
         installHomeFixture330(self.window);
         return YES;

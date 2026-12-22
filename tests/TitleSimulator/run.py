@@ -42,6 +42,16 @@ def prepare(dest):
     shutil.copy(here/'MultiHost.inc',dest/'MultiHost.inc')
     shutil.copy(root/'WCDColdChat326.inc',dest/'WCDColdChat326.inc')
     shutil.copy(here/'ColdHost326.inc',dest/'ColdHost326.inc')
+    shutil.copy(root/'WCDVoice331.inc',dest/'WCDVoice331.inc')
+    shutil.copy(here/'VoiceHost331.inc',dest/'VoiceHost331.inc')
+    (dest/'FlightFunctions331.inc').write_text(
+        function(src,'static NSUInteger voiceFlightPose624(') +
+        function(src,'static CGImageRef readerSourceImage599(') +
+        function(src,'static UIImage *messageBackdropImage608('))
+    shutil.copy(here/'AppearanceHost331.inc',dest/'AppearanceHost331.inc')
+    for name in ('WCDAppearance331.inc','WCDSearchPan331.inc'):
+        shutil.copy(root/name,dest/name)
+    (dest/'RightPan331.inc').write_text(src[src.index('#import "WCDSearchPan331.inc"'):src.index('@interface WCGEdgeBack657')])
     shutil.copy(here/'HomeHost330.inc',dest/'HomeHost330.inc')
     shutil.copy(root/'WCDHomeEdge330.inc',dest/'WCDHomeEdge330.inc')
     (dest/'HomeFunctions330.inc').write_text(
@@ -153,7 +163,7 @@ def run(dest):
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
             for line in extra.stdout.splitlines():
                 record(line)
-    if result.returncode or 'testHomeEdge330' not in output or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output or 'testHistoryBackground314' not in output or 'testInputIcons315' not in output or 'testCold326' not in output or 'testSnow316' not in output or 'testBanner317' not in output or 'testToast318' not in output or 'testSnack319' not in output or 'testToastPlate320' not in output:
+    if result.returncode or 'testLooks331' not in output or 'testHomeEdge330' not in output or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output or 'testHistoryBackground314' not in output or 'testInputIcons315' not in output or 'testCold326' not in output or 'testSnow316' not in output or 'testBanner317' not in output or 'testToast318' not in output or 'testSnack319' not in output or 'testToastPlate320' not in output:
         print('\n'.join(line[:600] for line in lines[-22:]))
         raise SystemExit('Title simulator check did not complete successfully')
 

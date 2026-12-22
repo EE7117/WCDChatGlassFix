@@ -18,18 +18,18 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.330: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.331: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.330. Read preferences once on the main thread.
+// WCDGlass117 0.5.331. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
-    G_global_background, G_global_press, G_global_tabs, G_global_banner, G_global_toast, G_home, G_home_pinned,
+    G_global_background, G_global_press, G_global_tabs, G_global_banner, G_global_toast, G_global_lines, G_global_avatar, G_home, G_home_pinned,
     G_home_sessions, G_home_fold, G_home_device, G_home_search, G_home_plus,
     G_home_slide, G_bubble, G_bubble_incoming, G_bubble_outgoing, G_bubble_voice,
     G_bubble_transcript, G_bubble_translate, G_bubble_quote, G_bubble_record, G_bubble_article,
@@ -49,8 +49,8 @@ typedef NS_ENUM(NSUInteger,WCGOption176){
     G_actions_edge, G_actions_plus, G_actions_location, G_actions_call, G_actions_clear,
     G_actions_more, G_actions_photo, G_actions_publish, G_actions_multi, G_count
 };
-static const unsigned char parent176[G_count]={0,0,1,1,1,1,1,1,1,1,0,10,10,10,10,10,10,10,0,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,0,34,34,34,34,34,34,34,34,0,43,43,43,43,43,43,43,43,0,52,52,52,52,52,52,52,52,52,52,0,63,63,63,63,63,63,63,63,63,63,0,74,74,74,74,74,74,74,74,74,0,84,84,84,84,84,84,84,0,92,92,92,92,92,92,92,92,92};
-static const unsigned char groups176[]={1,10,18,34,43,52,63,74,84,92,102};
+static const unsigned char parent176[G_count]={0,0,1,1,1,1,1,1,1,1,1,1,0,12,12,12,12,12,12,12,0,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,0,36,36,36,36,36,36,36,36,0,45,45,45,45,45,45,45,45,0,54,54,54,54,54,54,54,54,54,54,0,65,65,65,65,65,65,65,65,65,65,0,76,76,76,76,76,76,76,76,76,0,86,86,86,86,86,86,86,0,94,94,94,94,94,94,94,94,94};
+static const unsigned char groups176[]={1,12,20,36,45,54,65,76,86,94,104};
 static const uint32_t icons176[]={0x537cf2,0x0bbb75,0x279ffd,0x7860ec,0xf18b2f,0x168ebf,0x10b6a0,0x5673db,0x10b86a,0xe85e88};
 static NSArray<NSArray<NSString *> *> *catalog176(void){
     static NSArray *catalog;
@@ -66,6 +66,8 @@ static NSArray<NSArray<NSString *> *> *catalog176(void){
         @[@"global_tabs",@"分栏选中效果",@"淡绿色滑动胶囊",@""],
         @[@"global_banner",@"App 内消息通知",@"仅美化微信前台的新消息横幅，保留微信的通知和预览设置",@""],
         @[@"global_toast",@"操作提示框",@"保存、复制、收藏和添加表情时显示玻璃提示，保留添加标签等操作",@""],
+        @[@"global_lines",@"去除分割线",@"隐藏列表行之间的分隔线，保留卡片边框",@""],
+        @[@"global_avatar",@"头像圆角",@"统一微信头像和启动占位图的圆角",@""],
         @[@"home",@"微信首页",@"",@"house.fill"],
         @[@"home_pinned",@"置顶会话",@"",@""],
         @[@"home_sessions",@"普通会话",@"",@""],
@@ -204,8 +206,11 @@ static NSString *colorKey176(NSUInteger i){
 static UIColor *rgb176(uint32_t rgb){
     return [UIColor colorWithRed:((rgb>>16)&255)/255. green:((rgb>>8)&255)/255. blue:(rgb&255)/255. alpha:1];
 }
+static NSInteger avatarPercent331;
+static const NSInteger AvatarRow331=-331;
 static BOOL raw176(NSUInteger i){
     id value=prefs176[key176(i)];
+    if(i==G_global_lines||i==G_global_avatar)return [value isKindOfClass:NSNumber.class]&&[value boolValue];
     return ![value isKindOfClass:NSNumber.class]||[value boolValue];
 }
 static void recompute176(void){
@@ -219,6 +224,9 @@ static void recompute176(void){
         palette176[i]=[value isKindOfClass:NSNumber.class]?rgb176([value unsignedIntValue]):nil;
         glassTint176[i]=[palette176[i] colorWithAlphaComponent:i>=2?.82:.90];
     }
+    id radius=prefs176[@"avatar.percent"];
+    NSInteger percent=[radius isKindOfClass:NSNumber.class]?[radius integerValue]:0;
+    avatarPercent331=percent>=1&&percent<=100?percent:100;
     id clear=prefs176[clearBubbleKey322];
     clearBubble322=[clear isKindOfClass:NSNumber.class]&&[clear boolValue];
 }
@@ -3655,11 +3663,13 @@ static NSUInteger edgeStarts657,edgeLeft657,edgeRight657,edgeCancels657;
 static NSUInteger edgeMask658(UIWindow *win);
 static NSUInteger edgeCandidates658[2],edgeRepairs658;
 static NSUInteger rightBound660,rightObserved660,rightRelease660,rightInterrupt660;
+#import "WCDAppearance331.inc"
+static NSUInteger searchBinds331,searchReleases331,searchMoves331,searchCancels331;
 static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.330";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.331";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3667,7 +3677,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.330 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.331 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3716,6 +3726,11 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"rightNative660 bound=%lu interactive=%lu interrupted=%lu release=%lu mode=%@ delegate=%@\n",
         (unsigned long)rightBound660,(unsigned long)rightObserved660,(unsigned long)rightInterrupt660,
         (unsigned long)rightRelease660,rightMode660?:@"-",rightDelegate660?:@"-"];
+    [out appendFormat:@"looks331 lines=%d avatar=%d percent=%ld hooks=%lu heads=%lu tables=%lu strips=%lu\n",
+        On176(G_global_lines),On176(G_global_avatar),(long)avatarPercent331,(unsigned long)installed331,
+        (unsigned long)headWrites331,(unsigned long)tableWrites331,(unsigned long)lineWrites331];
+    [out appendFormat:@"right331 search=%lu moves=%lu cancelled=%lu fallback=%lu\n",
+        (unsigned long)searchBinds331,(unsigned long)searchMoves331,(unsigned long)searchCancels331,(unsigned long)searchReleases331];
     [out appendFormat:@"rightPath661 source=%@ handler=%@ edgeEnabled=%d contentEnabled=%d cancelled=%lu finished=%lu releaseReversals=%lu\n",
         rightSource661?:@"-",rightHandler661?:@"-",rightEdgeEnabled661,rightContentEnabled661,
         (unsigned long)rightCancel661,(unsigned long)rightFinish661,(unsigned long)rightReverse661];
@@ -20283,7 +20298,11 @@ static UIView *messageMediaSync609(UITableViewCell *cell,UITableView *table,UIVi
 // The empty green tile that flies out of the recorder is separate from
 // the chat bubble. Dress only that short-lived paint, on its own carrier.
 // Never move the message, drive the transition or copy the recording UI.
+@class WCDFlightPlate331;
 @interface WCGVoiceFlight624 : NSObject
+@property(nonatomic,weak) UIView *info331;
+@property(nonatomic,strong) WCDFlightPlate331 *plate331;
+@property(nonatomic) CFTimeInterval nextProbe331;
 @property(nonatomic,weak) UIView *tile;
 @property(nonatomic,strong) UIView *cover;
 @property(nonatomic,strong) WCGMessageClip610 *clip;
@@ -20361,29 +20380,37 @@ static NSUInteger voiceFlightPose624(CGRect frame,CGRect window){
     CGFloat y=CGRectGetMidY(frame)-CGRectGetMinY(window);
     if(y<window.size.height*.35||y>window.size.height-62)return 0;
     if(gap>=40&&gap<=84&&frame.size.height<=58)return 2;
-    return y>window.size.height*.515&&gap>40&&gap<window.size.width*.36&&
+    return y>window.size.height*.506&&gap>40&&gap<window.size.width*.36&&
         fabs(CGRectGetMidX(frame)-CGRectGetMidX(window))<window.size.width*.32;
 }
 
-static BOOL voiceTileGreen624(UIColor *color){
-    CGFloat r=0,g=0,b=0,a=0;
-    return [color getRed:&r green:&g blue:&b alpha:&a]&&a>.78&&g>.63&&g-r>.19&&g-b>.25&&fabs(r-b)<.32;
-}
+#import "WCDVoice331.inc"
 
-static BOOL voiceFlightPaint624(CALayer *layer,UIView *view){
-    if(layer.backgroundColor&&voiceTileGreen624([UIColor colorWithCGColor:layer.backgroundColor]))return YES;
-    if([layer isKindOfClass:CAShapeLayer.class]){
-        CGColorRef fill=((CAShapeLayer *)layer).fillColor;
-        if(fill&&voiceTileGreen624([UIColor colorWithCGColor:fill]))return YES;
-    }
-    UIImage *image=layer==view.layer?messageBackdropImage608(view):nil;
-    if(image.renderingMode==UIImageRenderingModeAlwaysTemplate)return voiceTileGreen624(view.tintColor);
-    if(!image){
-        CGImageRef bitmap=readerSourceImage599(layer.contents);
-        if(bitmap&&CGImageGetWidth(bitmap)<=1200&&CGImageGetHeight(bitmap)<=400)
-            image=[UIImage imageWithCGImage:bitmap scale:view.traitCollection.displayScale orientation:UIImageOrientationUp];
-    }
-    return image&&voiceTileGreen624(messageImageTone608(image,YES));
+static UIView *voiceCover331(CGSize size,UITraitCollection *traits){
+    CGFloat radius=messageRadius610(WCGMessageVoice610,size);
+    CGRect bounds=(CGRect){CGPointZero,size};
+    UIView *material=bubbleMaterial322(bounds,radius,messageNeedsFlat610());
+    if(!material)return nil;
+    if(!clearBubble322)messageApplyTint608(material,voiceTint678(NO,traits));
+    UIView *cover=messageContainedMaterial616(material,bounds,radius);
+    cover.tag=CardTag;cover.userInteractionEnabled=NO;cover.accessibilityElementsHidden=YES;
+    cover.backgroundColor=sharedPageBase586(traits);
+    return cover;
+}
+static BOOL voiceAttach331(WCGVoiceFlight624 *flight,CALayer *layer,UIWindow *source){
+    UIView *host=flightCarrier331(layer,source);
+    if(!host)return NO;
+    UIView *cover=voiceCover331(layer.frame.size,host.traitCollection);
+    if(!cover)return NO;
+    WCDFlightPlate331 *plate=[WCDFlightPlate331 new];
+    flight.plate331=plate;
+    plate.source=layer;plate.glass=cover;
+    [host addSubview:cover];
+    if(![plate align]){[plate detach];flight.plate331=nil;return NO;}
+    plate.owned=[CALayer layer];
+    layer.mask=plate.owned;
+    voiceLayers331++;voiceFlights624++;
+    return YES;
 }
 
 static UIView *voiceFlightTile624(UIView *view,UIWindow *window,NSUInteger depth,NSUInteger *budget){
@@ -20394,6 +20421,10 @@ static UIView *voiceFlightTile624(UIView *view,UIWindow *window,NSUInteger depth
        [view isKindOfClass:UIVisualEffectView.class]||[view isKindOfClass:UITableViewCell.class])return nil;
     if(view.bounds.size.width>=48&&view.bounds.size.height>=24&&view.bounds.size.height<=130){
         CGRect frame=[view convertRect:view.bounds toView:window];
+        if(!voiceFlightPose624(frame,window.bounds)&&view.layer.animationKeys.count){
+            CALayer *live=view.layer.presentationLayer,*root=window.layer.presentationLayer;
+            if(live&&root)frame=[live convertRect:live.bounds toLayer:root];
+        }
         if(voiceFlightPose624(frame,window.bounds)){
             if(voiceFlightPaint624(view.layer,view))return view;
             if(!view.subviews.count&&view.layer.sublayers.count<=6)for(CALayer *fill in view.layer.sublayers){
@@ -20413,6 +20444,7 @@ static UIView *voiceFlightTile624(UIView *view,UIWindow *window,NSUInteger depth
 static void voiceEndFlight624(WCGVoiceWatch623 *watch){
     WCGVoiceFlight624 *flight=watch.flight;
     watch.flight=nil;
+    [flight.plate331 detach];
     [flight.cover removeFromSuperview];
     [flight.clip restore];
 }
@@ -20425,43 +20457,53 @@ static void voiceUpdateFlight624(WCGVoiceWatch623 *watch,BOOL active){
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{
         if(!active||!source||CACurrentMediaTime()>=flight.deadline){voiceEndFlight624(watch);return;}
+        if(flight.plate331){
+            if(![flight.plate331 align]){voiceEndFlight624(watch);return;}
+            UIView *glass=flight.plate331.glass;
+            CGRect frame=[glass convertRect:glass.bounds toView:glass.window];
+            if(!flight.landed&&voiceFlightPose624(frame,glass.window.bounds)==2){
+                flight.landed=YES;voiceLandings624++;
+            }
+            return;
+        }
         UIView *tile=flight.tile;
         if(flight.cover&&(!tile.window||tile.hidden||tile.alpha<.02||flight.cover.superview!=tile||isWithin(tile,watch.table))){
             [flight.cover removeFromSuperview];
             [flight.clip restore];
             flight.clip=nil;flight.cover=nil;flight.tile=nil;tile=nil;
             if(flight.landed)flight.probes=MIN(flight.probes,1);
+            flight.nextProbe331=0;
             flight.landed=NO;
         }
         if(!tile){
-            if(!flight.probes){voiceEndFlight624(watch);return;}
+            // 原始动画可能到下一次事务才建立，优先读当前录音面板，限制全窗回退次数。
+            UIView *info=flight.info331;
+            CFTimeInterval now=CACurrentMediaTime();
+            if(now<flight.nextProbe331)return;
+            CALayer *layer=info?recordLayer331(info):nil;
+            if(layer&&voiceAttach331(flight,layer,source))return;
+            if(!flight.probes){voiceMiss331++;voiceEndFlight624(watch);return;}
             flight.probes--;
+            flight.nextProbe331=now+(flight.probes>=8?1./120:1./35);
             NSUInteger budget=96;
-            tile=voiceFlightTile624(source,source,16,&budget);
+            if(info.window&&info.window.windowScene==source.windowScene)
+                tile=voiceFlightTile624(info,info.window,10,&budget);
+            if(!tile)tile=voiceFlightTile624(source,source,23,&budget);
             if(!tile){
                 budget=48;
                 for(UIWindow *window in source.windowScene.windows.reverseObjectEnumerator){
-                    if(window==source||!budget)break;
+                    if(!budget)break;
+                    if(window==source)continue;
                     if(window.hidden||window.alpha<.02||named(window,@"Keyboard")||named(window,@"TextEffects")||
                        window.windowLevel>=UIWindowLevelAlert||!CGSizeEqualToSize(window.bounds.size,source.bounds.size))continue;
                     tile=voiceFlightTile624(window,window,10,&budget);
                     if(tile)break;
                 }
             }
-            if(!tile){
-                if(!flight.probes)voiceEndFlight624(watch);
-                return;
-            }
+            if(!tile)return;
             CGFloat radius=messageRadius610(WCGMessageVoice610,tile.bounds.size);
-            CGRect bounds=(CGRect){CGPointZero,tile.bounds.size};
-            UIView *material=bubbleMaterial322(bounds,radius,messageNeedsFlat610());
-            if(!material){voiceEndFlight624(watch);return;}
-            if(!clearBubble322)messageApplyTint608(material,voiceTint678(NO,tile.traitCollection));
-            UIView *cover=messageContainedMaterial616(material,bounds,radius);
-            cover.tag=CardTag;
-            cover.userInteractionEnabled=NO;
-            cover.accessibilityElementsHidden=YES;
-            cover.backgroundColor=sharedPageBase586(tile.traitCollection);
+            UIView *cover=voiceCover331(tile.bounds.size,tile.traitCollection);
+            if(!cover){voiceEndFlight624(watch);return;}
             cover.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
             cover.frame=tile.bounds;
             flight.tile=tile;
@@ -20904,9 +20946,9 @@ static void messageFinishVoices623(UITableView *table);
         BOOL active=table.window&&globalGlassEnabled544()&&
             UIApplication.sharedApplication.applicationState!=UIApplicationStateBackground;
         if(self.flight){
-            UIView *cover=self.flight.cover;
+            UIView *cover=self.flight.cover?:self.flight.plate331.glass;
             voiceUpdateFlight624(self,active);
-            handedOff=active&&cover&&cover!=self.flight.cover;
+            handedOff=active&&cover&&cover!=(self.flight.cover?:self.flight.plate331.glass);
         }
         for(UITableViewCell *cell in self.pending.allObjects){
             WCGVoiceTarget623 *target=objc_getAssociatedObject(cell,&VoiceTargetKey623);
@@ -21469,6 +21511,8 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
     [out appendFormat:@"voicePass623 watching=%d active=%d ready=%lu eligible=%lu incomplete=%lu table=%lu frames=%lu expired=%lu\n",
         watch!=nil,watch.link!=nil,(unsigned long)voiceReady,(unsigned long)voiceEligible,(unsigned long)voiceMissingPlate,
         (unsigned long)voiceTableRepairs623,(unsigned long)voiceFrameRepairs623,(unsigned long)voiceExpired623];
+    [out appendFormat:@"voice331 info=%lu layers=%lu images=%lu misses=%lu\n",
+        (unsigned long)voiceInfo331,(unsigned long)voiceLayers331,(unsigned long)voiceBitmap331,(unsigned long)voiceMiss331];
     [out appendFormat:@"voiceFirst624 early=%lu window=%lu releases=%lu flights=%lu landings=%lu\n",
         (unsigned long)voiceEarly624,(unsigned long)voiceWindow624,(unsigned long)voiceReleases624,
         (unsigned long)voiceFlights624,(unsigned long)voiceLandings624];
@@ -22525,13 +22569,14 @@ static void messageInstallMediaTouch615(void){
             @try{press=pressTouch650(window,touch);}@catch(__unused NSException *exception){}
         }
         WCGVoiceWatch623 *voice=nil;
+        UIView *info331=nil;
         if(hadView&&touch.phase==UITouchPhaseEnded){
             if(inspect&&wcgDiagnosticHost583.hidden)@try{diagReveal664(window,touch);}@catch(__unused NSException *exception){}
             if(inspect)@try{callTouch652(window,touch);}@catch(__unused NSException *exception){}
             if(inspect)@try{deviceTouch194(window,touch);}@catch(__unused NSException *exception){}
             if(inspect)@try{homeDeviceTouch673(window,touch);}@catch(__unused NSException *exception){}
             @try{webSearchTouch627(window,touch);}@catch(__unused NSException *exception){}
-            @try{voice=voiceRelease624(touch);}@catch(__unused NSException *exception){}
+            @try{voice=voiceRelease624(touch);if(voice)info331=activeRecord331(window);}@catch(__unused NSException *exception){}
         }
         if(hadView)messageObserveMediaTouch615(window,touch);
         WCGClearSheetSession554 *outside=nil;
@@ -22578,7 +22623,9 @@ static void messageInstallMediaTouch615(void){
             if(voice.flight)voiceEndFlight624(voice);
             voice.flight=[WCGVoiceFlight624 new];
             voice.flight.deadline=CACurrentMediaTime()+.85;
-            voice.flight.probes=10;
+            voice.flight.probes=14;
+            voice.flight.info331=info331;
+            if(info331)voiceInfo331++;
             voiceUpdateFlight624(voice,YES);
             if(voice.flight)voiceStartLink624(voice);
         }
@@ -29926,6 +29973,7 @@ typedef NS_ENUM(NSUInteger,WCGRoute657){WCGNone657,WCGPop657,WCGButton657,WCGSea
 // UIKit transition target. Look only on this navigation stack's two native pans.
 // Bind it to a real gesture, including UIKit's ended/cancelled events. Never
 // synthesize a gesture state, modify the original recognizer or drive a pop.
+#import "WCDSearchPan331.inc"
 static SEL edgeAction660(void){return NSSelectorFromString(@"handleNavigationTransition:");}
 @protocol WCGContentPop661 <NSObject>
 @property(nonatomic,readonly) UIGestureRecognizer *interactiveContentPopGestureRecognizer;
@@ -29982,10 +30030,35 @@ static BOOL edgeRetreat661(CGFloat width,CGFloat distance,CGFloat peak,CGFloat v
 }
 @interface WCGRightPan660 : UIPanGestureRecognizer
 @property(nonatomic,strong) id wcgHandler660;
-@property(nonatomic) BOOL wcgObserved660;
+@property(nonatomic) BOOL wcgObserved660,wcgSearch331,wcgReading331;
+- (BOOL)wcgSearch331:(UISearchController *)search owner:(UIViewController *)owner;
 - (BOOL)wcgBind660:(UINavigationController *)nav content:(UIGestureRecognizer *)content;
 @end
 @implementation WCGRightPan660
+- (BOOL)wcgSearch331:(UISearchController *)search owner:(UIViewController *)owner {
+    if(self.wcgHandler660||self.state!=UIGestureRecognizerStatePossible||UIAccessibilityIsReduceMotionEnabled())return NO;
+    id target=searchTarget331(search,owner,self.view.window);
+    if(!target)return NO;
+    self.wcgSearch331=YES;self.wcgHandler660=target;
+    [self addTarget:target action:searchPanAction331()];
+    rightSource661=@"historyPan";rightHandler661=NSStringFromClass(object_getClass(target));
+    return YES;
+}
+// 先在窗口中镜像，最后转入随手指移动的搜索视图。避免 UIKit 内部嵌套读取时翻转两次。
+- (CGPoint)locationInView:(UIView *)view {
+    UIWindow *window=self.view.window;
+    if(!_wcgSearch331||_wcgReading331||!window)return [super locationInView:view];
+    _wcgReading331=YES;
+    @try{return mirrorPoint331([super locationInView:window],window,view);}
+    @finally{_wcgReading331=NO;}
+}
+- (CGPoint)locationOfTouch:(NSUInteger)index inView:(UIView *)view {
+    UIWindow *window=self.view.window;
+    if(!_wcgSearch331||_wcgReading331||!window)return [super locationOfTouch:index inView:view];
+    _wcgReading331=YES;
+    @try{return mirrorPoint331([super locationOfTouch:index inView:window],window,view);}
+    @finally{_wcgReading331=NO;}
+}
 - (BOOL)wcgTry661:(UIGestureRecognizer *)native navigation:(UINavigationController *)nav content:(BOOL)content {
     if(!native.enabled||self.wcgHandler660||self.state!=UIGestureRecognizerStatePossible||
        ![native isKindOfClass:UIPanGestureRecognizer.class]||native.view.window!=self.view.window||
@@ -30028,7 +30101,8 @@ static BOOL edgeRetreat661(CGFloat width,CGFloat distance,CGFloat peak,CGFloat v
     // reset follows delivery of the terminal action, including cancellation
     // on interruption. Detach only our temporary target, never the left pan.
     id handler=self.wcgHandler660;
-    if(handler)[self removeTarget:handler action:edgeAction660()];
+    if(handler)[self removeTarget:handler action:self.wcgSearch331?searchPanAction331():edgeAction660()];
+    self.wcgSearch331=NO;
     self.wcgHandler660=nil;self.wcgObserved660=NO;
     [super reset];
 }
@@ -30133,6 +30207,15 @@ static BOOL edgeRetreat661(CGFloat width,CGFloat distance,CGFloat peak,CGFloat v
         rightDelegate660=nil;rightMode660=@"control";
         rightSource661=@"control";rightHandler661=nil;
         rightEdgeEnabled661=rightContentEnabled661=NO;
+        if(self.route==WCGSearch657){
+            UIViewController *owner=groupRoomSearchOwner545(self.search);
+            if(!chatDetailsKind550(groupRoomKind545(owner)))return YES;
+            if([(WCGRightPan660 *)edge wcgSearch331:self.search owner:owner]){
+                self.route=WCGNone657;
+                rightBound660++;searchBinds331++;rightMode660=@"nativeSearch";
+            }else rightMode660=@"searchRelease";
+            return YES;
+        }
         if([self plainBack660]){
             UIGestureRecognizer *content=edgeContentPan661(self.nav);
             UIGestureRecognizerState state=content.state;
@@ -30172,6 +30255,13 @@ static BOOL edgeRetreat661(CGFloat width,CGFloat distance,CGFloat peak,CGFloat v
     if([edge isKindOfClass:WCGRightPan660.class]&&((WCGRightPan660 *)edge).wcgHandler660){
         // Observe only. No button dispatch, stack mutation or manual finish.
         WCGRightPan660 *right=(WCGRightPan660 *)edge;
+        if(right.wcgSearch331){
+            if(edge.state==UIGestureRecognizerStateChanged&&!right.wcgObserved660){
+                right.wcgObserved660=YES;searchMoves331++;
+            }
+            if(edge.state==UIGestureRecognizerStateCancelled)searchCancels331++;
+            return;
+        }
         id<UIViewControllerTransitionCoordinator> coordinator=right.wcgObserved660?nil:self.nav.transitionCoordinator;
         if(coordinator.initiallyInteractive){
             right.wcgObserved660=YES;rightObserved660++;
@@ -30207,7 +30297,14 @@ static BOOL edgeRetreat661(CGFloat width,CGFloat distance,CGFloat peak,CGFloat v
     WCGRoute657 route=self.route;
     self.route=WCGNone657; // consume before UIKit can synchronously reenter
     if(self.sign>0)edgeLeft657++;else {edgeRight657++;rightRelease660++;}
-    if(route==WCGSearch657)self.search.active=NO;
+    if(route==WCGSearch657){
+        UISearchController *search=self.search;
+        if(self.sign<0&&chatDetailsKind550(groupRoomKind545(groupRoomSearchOwner545(search)))){
+            // 微信版本不匹配时仅关闭当前搜索，避免空白页再做一轮纵向动画。
+            searchReleases331++;
+            [UIView performWithoutAnimation:^{search.active=NO;}];
+        }else search.active=NO;
+    }
     else if(route==WCGButton657)[self.button sendActionsForControlEvents:UIControlEventTouchUpInside];
     else if(route==WCGPop657)[self.nav popViewControllerAnimated:!UIAccessibilityIsReduceMotionEnabled()];
 }
@@ -35908,6 +36005,8 @@ static void installSpecialHooks(void) {
 }
 static void setup(void) {
     load176();
+    installLooks331();
+    installRecord331();
     installSpecialHooks();
     installNumberHooks();
     cardInstallHooks();
@@ -36395,6 +36494,7 @@ static void flush176(void){
             if(all||dirt176[G_actions]||dirt176[G_chat]||dirt176[G_actions_multi])multiRefresh307();
             if(all||dirt176[G_global_banner])bannerRefresh317(nil);
             if(all||dirt176[G_global_toast])toastRefresh318(nil);
+            refreshLooks331(all||dirt176[G_global_avatar],all||dirt176[G_global_lines]);
             if(all||dirt176[G_chat])inputIconSettings315();
             if(all||dirt176[G_actions]||dirt176[G_actions_plus]||dirt176[G_actions_location])
                 for(UIViewController *chat in chats176.allObjects)plusRefresh252(chat);
@@ -36663,6 +36763,7 @@ static BOOL editable176(NSUInteger i){
 }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)s {
     if(self.matches)return self.matches.count;
+    if(self.groupIndex==G_global&&s==1&&On176(G_global_avatar))return groupEnd176(G_global)-G_global;
     if(self.groupIndex==G_actions&&s==1)return groupEnd176(G_actions)-G_actions;
     if(self.groupIndex==G_bubble&&s==1)return clearBubble322?1:6;
     if(self.groupIndex)return s==0?1:groupEnd176(self.groupIndex)-self.groupIndex-1;
@@ -36682,7 +36783,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.330";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.331";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
@@ -36693,6 +36794,7 @@ static BOOL editable176(NSUInteger i){
     if(!self.groupIndex)return sections181()[path.section][path.row].integerValue;
     if(!path.section)return self.groupIndex;
     if(self.groupIndex==G_bubble&&path.section==1)return path.row?-10-(path.row-1):ClearBubbleRow322;
+    if(self.groupIndex==G_global&&path.row==groupEnd176(G_global)-G_global-1)return AvatarRow331;
     if(self.groupIndex==G_actions&&path.row==groupEnd176(G_actions)-G_actions-1)return -250;
     return self.groupIndex+1+path.row;
 }
@@ -36745,6 +36847,11 @@ static BOOL editable176(NSUInteger i){
         c.secondaryText=@"选择私聊和群聊的常用功能，拖动调整顺序";
         c.image=[UIImage systemImageNamed:@"list.bullet.indent"];
         trailing=preferenceArrow181(nil,NO);
+        cell.selectionStyle=UITableViewCellSelectionStyleDefault;
+    }else if(i==AvatarRow331){
+        c.text=@"圆角程度";
+        c.secondaryText=@"100% 为圆形";
+        trailing=preferenceArrow181([NSString stringWithFormat:@"%ld%%",(long)avatarPercent331],YES);
         cell.selectionStyle=UITableViewCellSelectionStyleDefault;
     }else if(i>=0||i==-1||i==EE7SwitchRow179){
         BOOL diag=i==-1,mini=i==EE7SwitchRow179;
@@ -36824,9 +36931,10 @@ static BOOL editable176(NSUInteger i){
     if(i<0||i>=G_count||!editable176(i))return;
     // A navigation-only change must not invalidate the message table or replay group layouts.
     if(i==G_global_top||i==G_global_title||i==G_global_sides)dirt176[G_global_top]=YES;
+    else if(i==G_global_avatar||i==G_global_lines)dirt176[i]=YES;
     else dirt176[parent176[i]?:i]=YES;
     prefs176[key176(i)]=@(sender.on);
-    [self changed176:(!i||!parent176[i]||i==G_global_top||self.matches!=nil)];
+    [self changed176:(!i||!parent176[i]||i==G_global_top||i==G_global_avatar||self.matches!=nil)];
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)path {
     [tableView deselectRowAtIndexPath:path animated:YES];
@@ -36846,6 +36954,21 @@ static BOOL editable176(NSUInteger i){
     }else if(i==-250){
         [self.navigationController pushViewController:[[WCDGlassSettings176Plus250 alloc]
             initWithStyle:UITableViewStyleInsetGrouped] animated:YES];
+    }else if(i==AvatarRow331&&On176(G_global_avatar)){
+        UIAlertController *picker=[UIAlertController alertControllerWithTitle:@"头像圆角" message:@"按头像短边的一半计算，100% 为圆形。" preferredStyle:UIAlertControllerStyleActionSheet];
+        __weak typeof(self) weak=self;
+        for(NSNumber *n in @[@20,@40,@60,@80,@100]){
+            NSString *label=[NSString stringWithFormat:@"%@%%%@",n,n.integerValue==avatarPercent331?@"（当前）":@""];
+            [picker addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){
+                if(!weak||!On176(G_global_avatar))return;
+                prefs176[@"avatar.percent"]=n;dirt176[G_global_avatar]=YES;
+                [weak changed176:YES];
+            }]];
+        }
+        [picker addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+        picker.popoverPresentationController.sourceView=tableView;
+        picker.popoverPresentationController.sourceRect=[tableView rectForRowAtIndexPath:path];
+        [self presentViewController:picker animated:YES completion:nil];
     }else if(i<=-10&&i>=-13){
         self.colorIndex=-10-i;
         UIColorPickerViewController *picker=[UIColorPickerViewController new];
@@ -36858,7 +36981,7 @@ static BOOL editable176(NSUInteger i){
     }else if(i==-2||i==-14){
         BOOL all=i==-2;
         UIAlertController *dialog=[UIAlertController alertControllerWithTitle:all?@"恢复默认设置？":@"恢复默认气泡颜色？"
-            message:all?@"开启常规液态玻璃和 EE7浮窗，关闭实验导航，恢复默认气泡颜色和微信字体，保留已导入的字体，关闭飘雪并显示诊断按钮。":@"重置浅色、深色下的收发颜色，其他设置保持不变。" preferredStyle:UIAlertControllerStyleAlert];
+            message:all?@"开启常规液态玻璃和 EE7浮窗，关闭实验导航、去除分割线和头像圆角，恢复默认气泡颜色和微信字体，保留已导入的字体，关闭飘雪并显示诊断按钮。":@"重置浅色、深色下的收发颜色，其他设置保持不变。" preferredStyle:UIAlertControllerStyleAlert];
         [dialog addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
         __weak typeof(self) weak=self;
         [dialog addAction:[UIAlertAction actionWithTitle:@"恢复" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a){

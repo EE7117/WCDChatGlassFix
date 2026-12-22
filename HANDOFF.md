@@ -1,5 +1,14 @@
 # WCDGlass117 技术交接
 
+## 0.5.331 · 右侧返回、分割线、头像和语音飞入
+
+基线为 0.5.330 的 `78833fd`，继续使用 `fix/profile-272-continuity`，保留 328 积雪与 330 顶部渐变。未将用户提供的二进制、原始日志、视频或聊天内容入库。
+
+- 在聊天信息进入「查找聊天内容」后，左侧可横向退出，右侧约第 154 至 179 帧先收起搜索内容与键盘，再出现上一页。两份 330 诊断均为 `bound=0 interactive=0 release=29 mode=control`，累计值不能相加。此前搜索命中后跳过普通导航分支，松手才设置 active。现在 `WCDSearchPan331.inc` 校验当前窗口、聊天信息页、活动搜索与处理器身份和签名，仅对本次右侧手势转交微信现有的拖动处理器，按窗口镜像位置、位移、速度，reset 精确解绑。不能核实时仅关闭这一层搜索。保留左侧原手势、普通导航、编辑和其他取消控件。观察 `right331 search/moves/cancelled/fallback` 与 `rightPath661`，绑定数和收到 changed 次数不等于实际完成次数。
+- `WCDAppearance331.inc` 在构造期加载已有偏好之后安装，启动完成补装迟到的类。去除分割线和头像圆角分别使用 global_lines 和 global_avatar，首次均关闭。分组索引更新，旧键名不变。头像比例另存 avatar.percent。参考 WeChatX 的尺寸、比例及图片更新方式独立实现，未链接该插件。真实头像和启动占位头像在入窗及布局时处理等大图片与外框，异步重设圆角时校正。保留原蒙版、边框及角标。表格仅调整分割线颜色，另识别微信行上下边缘的中性色细线和单像素装饰。用弱引用记录，复用或关闭时按当前值恢复。不开全局 UIView、UIImageView 或 UITableView 钩子。诊断 `looks331` 的 heads、tables、strips 是写入次数。
+- 60 fps 语音样本中，约第 115 帧开始移动，第 132 帧到 84 × 42 点的落位区域，约第 146 帧原纯绿色块才消失。330 日志 4 次松手，飞出及落位均为零，最终 3 行均有玻璃。旧图片取色要求红通道至少 0.2，录屏中绿色约为 RGB(0,173,74)。`WCDVoice331.inc` 使用独立的 12 × 12 图片采样和纯色检查，优先匹配录音面板的独立动画层，也保留原视图路径。只在已识别的录音键松手后短时运行，统一使用语音颜色和透明选项。原动画层的临时空蒙版只在玻璃挂好之后设置，遇到已有蒙版跳过。复用已有显示回调，0.85 秒兜底清理。未读取录音内容，未修改发送流程。`voice331 info/layers/images/misses` 与 `voiceFirst624` 联看。
+- 接口核对参考 [MsgSearchHelper](https://github.com/601189785/WeChatHeaders/blob/9e913af3709c760f257be1208aa072e8dc612824/8.0.54/MsgSearchHelper.h)、[MMHeadImageView](https://github.com/601189785/WeChatHeaders/blob/9e913af3709c760f257be1208aa072e8dc612824/8.0.54/MMHeadImageView.h) 和 [RecordInfoContentView](https://github.com/601189785/WeChatHeaders/blob/9e913af3709c760f257be1208aa072e8dc612824/8.0.54/RecordInfoContentView.h) 的旧版公开声明。真机微信可能更换控件或方法，需复核群聊及私聊搜索的慢拖取消、快速返回、连续打开，深浅模式冷启动和滚动换头像，短长语音、取消、转写、切后台和原生透明气泡。无自绘内容或网页的全局去线保证。
+
 ## 0.5.330 · 聊天侧滑返回微信首页的顶部渐变
 
 预检 `8d11974`，[Actions 51009449339](https://github.com/EE7117/WCDChatGlassFix/actions/runs/51009449339) 在 iOS 26.2 的 iPhone 17 Pro 模拟器完成 14 项 UIKit 测试，零失败。合成导航栏的 `home330 scope=1 chat=1 home=1 cancel=1 replace=1 foreign=1 release=1 live=1 frames=92`，其中 frames 是边界更新次数，包含手动输入和显示回调。底栏积雪 `dock328=1023`。本地 95 项 Python 检查、17 项 C 测试、10 万次随机边界计算的 ASan/UBSan 检查、ARC 语法和 arm64 交叉链接通过。正式构建仅补本段记录。未在真机微信确认暗带是否完全消失。

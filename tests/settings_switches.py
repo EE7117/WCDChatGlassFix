@@ -19,7 +19,7 @@ def enum(name):
 
 catalog = source.split("dispatch_once(&once,^{catalog=@[", 1)[1].split("];", 1)[0]
 keys = re.findall(r'@\[@"([a-z_]+)",', catalog)
-assert len(set(keys)) == len(keys) == 102
+assert len(set(keys)) == len(keys) == 104
 assert keys == re.findall(r"G_(\w+)", enum("WCGOption176"))[:-1]
 assert "wallet_identity" not in keys and "身份信息" not in catalog
 assert "G_wallet_identity" not in source
@@ -59,7 +59,9 @@ assert "candidates.lastObject.quote&&On176(G_bubble_quote)" in sync
 ready = function("BOOL messageVoiceReady623(UITableViewCell *cell,UIView *row){")
 assert ready.index("!On176(G_bubble_transcript)") < ready.index("voicePanel636(")
 assert "voiceTintMatches678(surface.tint,text.tint)" in ready
-assert "messageApplyTint608(material,voiceTint678(NO,tile.traitCollection))" in source
+assert "messageApplyTint608(material,voiceTint678(NO,traits))" in function("UIView *voiceCover331(")
+assert "voiceCover331(tile.bounds.size,tile.traitCollection)" in source
+assert "voiceCover331(layer.frame.size,host.traitCollection)" in source
 assert "messageGlassTint608(voiceSentColor624(),WCGMessageVoice610,NO)" in function("UIColor *voiceDefaultSent678(")
 assert "colorWithAlphaComponent:.32" in function("UIColor *messageGlassTint608(")
 
@@ -180,7 +182,7 @@ int main(void){
         unsigned i=seed%G_count;
         stored[i]=!stored[i]; check();
     }
-    puts("PASS 10 groups, 91 options, 100000 switch-state changes, 16 colour combinations, 64 voice tint, 128 reply tint cases");
+    puts("PASS 10 groups, 93 options, 100000 switch-state changes, 16 colour combinations, 64 voice tint, 128 reply tint cases");
     return 0;
 }
 """
