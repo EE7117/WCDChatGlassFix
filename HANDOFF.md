@@ -1,5 +1,12 @@
 # WCDGlass117 技术交接
 
+## 0.5.320 · 相册保存成功后玻璃背面的灰色底板
+
+从正式提交 17a8c7a 接续，回退到 0.5.319 即可对照。真机 MMImgFullScreenViewController 的上层 MMUIWindow 内，toast318 记录 live=1、mount=3、factory=3、skip=0、errors=0。MMToastView 本身透明，约 146×130 点。其直接子视图中与宿主同尺寸的 UIView 仍有不透明填色和 CAShapeLayer 遮罩，图标、标签的遮罩则是 CALayer。玻璃为单个 176×46 点 WCGlassEffectView，effect 为 UIGlassEffect。原方法给所有子层套空遮罩，不能与微信的圆角遮罩同时生效。日志只证明最终状态，测试须覆盖遮罩先到与后到两种时序。
+
+- WCDToast318.inc 只对同尺寸、无内容、无交互的背景 UIView 单独记录填色和 opaque，保留其圆角遮罩。正文、图标和自定义内容仍沿用原有保护。微信在设置圆角后补写底色时，在下一次布局或首次结果同一胶囊的单次主队列复核时清除。关闭、加载、移除和更换底板时仅恢复插件仍拥有的填色。无常驻轮询或全局视图钩子。未更改收藏条、天气、图标、时长和玻璃工厂。
+- 新增 toast320 的 plates、clear、repaint、restore 和 check 计数，均不含消息文字。tests/toast320.py 可传入本次诊断验证实际层级。tests/TitleSimulator/ToastPlate320.inc 按截图与诊断重建底板和同级前景，覆盖换遮罩、重写填色、加载、开关恢复、移除及无 getter 的情况。TitleUI.m 比较屏幕截图中胶囊上下原灰框位置与外侧底色，并检查中间的文字像素。真机复测请在不同明暗照片上连续保存、切换预览后再试，确认胶囊后无方框、无重复提示。
+
 ## 0.5.319 · 保存结果与收藏操作条
 
 接续 5c94599，可回退到 0.5.318。来自同一进程的图片预览和聊天两次诊断中 toast318 均为 hooks=5 enabled=1 mount=0 skip=8 errors=0。两次导出都没有提示仍可见时的视图树。上一版只有 MMToastView 一条路径，明确排除了含按钮的提示。不能从累计数据推断保存提示命中的具体过滤条件。对照 [MMSnackBarView 界面声明](https://github.com/601189785/WeChatHeaders/blob/9e913af3709c760f257be1208aa072e8dc612824/8.0.54/MMSnackBarView.h) 和同版本 MMToastView 判断可能的结构，只核对名称和类型，未使用外部实现。微信当前版本是否采用这些结构，仍需真机确认。

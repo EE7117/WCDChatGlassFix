@@ -14,6 +14,46 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
 
 @interface TitleUI : XCTestCase @end
 @implementation TitleUI
+- (void)testToastPlate320 {
+    XCUIApplication *app=[XCUIApplication new];
+    app.launchArguments=@[@"-Plate320"];
+    [app launch];
+    XCUIElement *status=app.staticTexts[@"plateStats"];
+    XCTAssertTrue([status waitForExistenceWithTimeout:18]);
+    NSDictionary *v=readStats(status,@"plate320");
+    for(NSString *key in @[@"pre",@"stable",@"busy",@"bare",@"repaint",@"off",@"on",@"own",@"sibling"])
+        XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
+    XCTAssertEqual([v[@"errors"] intValue],0);
+    // Probe the actual composited image, not just the view's color property.
+    UIImage *image=[[XCUIScreen mainScreen] screenshot].image;
+    size_t width=(size_t)round(app.frame.size.width),height=(size_t)round(app.frame.size.height);
+    XCTAssertTrue(width>=300&&height>=600&&image.CGImage!=NULL);
+    if(width>=300&&height>=600&&image.CGImage){
+        NSMutableData *pixels=[NSMutableData dataWithLength:width*height];
+        CGColorSpaceRef gray=CGColorSpaceCreateDeviceGray();
+        CGContextRef c=CGBitmapContextCreate(pixels.mutableBytes,width,height,8,width,gray,kCGImageAlphaNone);
+        CGColorSpaceRelease(gray);
+        XCTAssertTrue(c!=NULL);
+        if(c){
+            CGContextDrawImage(c,CGRectMake(0,0,width,height),image.CGImage);
+            CGContextRelease(c);
+            const uint8_t *data=pixels.bytes;
+            int delta=0,caption=0,count=0;
+            for(int dy=-55;dy<=55;dy++){
+                const uint8_t *row=data+((int)height/2+dy)*width+width/2;
+                for(int x=-50;x<=50;x++){
+                    int diff=abs((int)row[x]-(int)row[-130]);
+                    if(abs(dy)>=49){delta=MAX(delta,diff);count++;}
+                    if(abs(dy)<12&&diff>55)caption++;
+                }
+            }
+            NSLog(@"TITLE306_UI plate320 samples=%d maxDelta=%d ink=%d",count,delta,caption);
+            XCTAssertLessThan(delta,22);
+            XCTAssertGreaterThan(caption,12);
+        }
+    }
+    [app terminate];
+}
 - (void)testSnack319 {
     XCUIApplication *app=[XCUIApplication new];
     app.launchArguments=@[@"-Snack319"];

@@ -32,6 +32,9 @@
 @property(nonatomic,strong) WCDToast318 *pill;
 @property(nonatomic,strong) NSMapTable<UIView *,CALayer *> *covers;
 @property(nonatomic,strong) UIColor *fill;
+@property(nonatomic,weak) UIView *plate320;
+@property(nonatomic,strong) UIColor *plateColor320;
+@property(nonatomic) BOOL plateOpaque320;
 @property(nonatomic) BOOL busy,retired,originalOpaque,openedClip,queued319;
 @end
 @implementation WCDToastState318 @end
@@ -41,6 +44,7 @@ static void snackRefresh319(UIWindow *window);
 static unsigned long toastBox319,toastText319,toastBusy319,toastForeign319,toastContent319,
     toastFit319,toastFallback319,toastNoGlass319,toastRetry319,toastRecovered319;
 static int toastWidth319,toastHeight319;
+static unsigned long toastPlates320,toastClears320,toastRepaints320,toastRestores320,toastChecks320;
 static IMP toastLayoutIMP318,toastUpdateIMP318,toastMoveIMP318,toastHiddenIMP318,toastAlphaIMP318;
 static NSHashTable<UIView *> *toastViews318;
 static char toastKey318;
@@ -71,9 +75,49 @@ static void toastUncover318(WCDToastState318 *s,UIView *child){
     if(ours&&child.layer.mask==ours)child.layer.mask=nil;
     [s.covers removeObjectForKey:child];
 }
+// A saved image has a solid, empty sibling behind the icon and caption.
+// WeChat can assign its rounded CAShapeLayer *after* layout. Leave that
+// mask alone: changing the fill works in either order.
+static UIView *toastPlate320(UIView *v,UIView *base){
+    UIView *plate=base?:v.subviews.firstObject;
+    if(plate.superview!=v||plate.class!=UIView.class||plate.subviews.count||
+       plate.gestureRecognizers.count||plate.isAccessibilityElement||plate.layer.contents)return nil;
+    if(!base&&!plate.clipsToBounds)return nil;
+    CGRect r=plate.frame,b=v.bounds;
+    if(!goodRect(r)||fabs(r.origin.x-b.origin.x)>.75||fabs(r.origin.y-b.origin.y)>.75||
+       fabs(r.size.width-b.size.width)>.75||fabs(r.size.height-b.size.height)>.75)return nil;
+    return plate;
+}
+static void toastRestorePlate320(WCDToastState318 *s){
+    UIView *plate=s.plate320;
+    if(plate&&s.plateColor320&&[plate.backgroundColor isEqual:UIColor.clearColor]){
+        plate.backgroundColor=s.plateColor320;
+        if(!plate.opaque)plate.opaque=s.plateOpaque320;
+        toastRestores320++;
+    }
+    s.plate320=nil;s.plateColor320=nil;s.plateOpaque320=NO;
+}
+static void toastPaintPlate320(WCDToastState318 *s,UIView *plate){
+    if(s.plate320!=plate){
+        toastRestorePlate320(s);
+        s.plate320=plate;
+        if(plate)toastPlates320++;
+    }
+    if(!plate)return;
+    UIColor *color=plate.backgroundColor;
+    if(color&&CGColorGetAlpha(color.CGColor)>.001){
+        if(s.plateColor320)toastRepaints320++;
+        else s.plateOpaque320=plate.opaque;
+        s.plateColor320=color;
+        plate.backgroundColor=UIColor.clearColor;
+        toastClears320++;
+    }
+    if(s.plateColor320&&plate.opaque)plate.opaque=NO;
+}
 static void toastRestore318(UIView *v,WCDToastState318 *s){
     if(!s.pill)return;
     toastWeather318(s.pill,NO);
+    toastRestorePlate320(s);
     for(UIView *child in s.covers.keyEnumerator.allObjects)toastUncover318(s,child);
     if(s.openedClip&&!v.clipsToBounds)v.clipsToBounds=YES;
     s.openedClip=NO;
@@ -162,7 +206,7 @@ static BOOL toastPlain318(UIView *node,UIView *pill,NSString *text,BOOL result,i
     for(UIView *child in node.subviews)if(!toastPlain318(child,pill,text,result,depth+1,budget))return NO;
     return YES;
 }
-static NSString *toastResult318(UIView *v,WCDToastState318 *s){
+static NSString *toastResult318(UIView *v,WCDToastState318 *s,UIView **plateOut){
     if(v.subviews.count>20){toastContent319++;return nil;}
     UIView *base=toastPart318(v,@"backgroundView");
     CGRect bounds=goodRect(base.bounds)?base.bounds:v.bounds;
@@ -208,14 +252,17 @@ static NSString *toastResult318(UIView *v,WCDToastState318 *s){
         for(UIView *a=label.superview;a&&a!=v;a=a.superview)
             if(!toastVisible318(a)){toastContent319++;return nil;}
     }
+    UIView *plate=toastPlate320(v,base);
     int budget=48;
     for(UIView *child in v.subviews){
         if(child==s.pill)continue;
-        if(child.layer.mask&&child.layer.mask!=[s.covers objectForKey:child]){
+        if(child.layer.mask&&child.layer.mask!=[s.covers objectForKey:child]&&
+           !(child==plate&&[child.layer.mask isKindOfClass:CAShapeLayer.class])){
             toastForeign319++;return nil;
         }
         if(!toastPlain318(child,s.pill,text,result,0,&budget)){toastContent319++;return nil;}
     }
+    *plateOut=plate;
     return text;
 }
 // Only assign a success/failure glyph when the result is unambiguous.
@@ -321,10 +368,12 @@ static BOOL toastArrange318(UIView *v,NSString *text,WCDToast318 *pill,BOOL chan
     pill.symbol.frame=CGRectMake(rtl?width-inset-side:inset,(height-side)*.5,side,side);
     return YES;
 }
+static void toastSync318(UIView *v,BOOL animate);
 static void toastApply318(UIView *v,WCDToastState318 *s,BOOL animate){
     BOOL allowed=On176(G_global_toast)&&supportsGlassOS661()&&v.window&&!v.window.hidden&&!v.hidden&&
         !UIAccessibilityIsReduceTransparencyEnabled()&&NSProcessInfo.processInfo.thermalState<NSProcessInfoThermalStateCritical;
-    NSString *text=allowed?toastResult318(v,s):nil;
+    UIView *plate=nil;
+    NSString *text=allowed?toastResult318(v,s,&plate):nil;
     if(!text){if(allowed)toastSkip318++;toastRestore318(v,s);return;}
     BOOL fresh=!s.pill,changed=![text isEqualToString:s.pill.caption.text];
     if(!changed&&s.retired)return;
@@ -347,15 +396,30 @@ static void toastApply318(UIView *v,WCDToastState318 *s,BOOL animate){
     // Hide original pixels only. Leave original accessibility elements,
     // layout, alpha, hit testing, target/actions and completion blocks intact.
     for(UIView *old in s.covers.keyEnumerator.allObjects)
-        if(old.superview!=v)toastUncover318(s,old);
+        if(old.superview!=v||old==plate)toastUncover318(s,old);
+    toastPaintPlate320(s,plate);
     for(UIView *child in v.subviews){
-        if(child==pill||child.layer.mask)continue;
+        if(child==pill||child==plate||child.layer.mask)continue;
         CALayer *empty=[CALayer layer];
         [s.covers setObject:empty forKey:child];child.layer.mask=empty;
     }
     if(v.backgroundColor&&CGColorGetAlpha(v.backgroundColor.CGColor)>0){
         s.fill=v.backgroundColor;s.originalOpaque=v.opaque;
         v.backgroundColor=UIColor.clearColor;v.opaque=NO;
+    }
+    // One bounded check for fills assigned by the presenter after updateFrame.
+    // Never carry the check over to a new result, reused host or loading state.
+    if(fresh&&toastKind318(text)){
+        __weak UIView *weak=v;
+        __weak WCDToast318 *token=pill;
+        dispatch_async(dispatch_get_main_queue(),^{
+            UIView *host=weak;
+            WCDToast318 *live=token;
+            if(!host||!live||live.superview!=host||!host.window||host.hidden||live.hidden||
+               toastState318(host).pill!=live||![live.caption.text isEqual:text])return;
+            toastChecks320++;
+            toastSync318(host,NO);
+        });
     }
     if(v.alpha<=.01)return;
     BOOL entering=fresh||s.retired||![wsToastRims318 containsObject:pill];
@@ -496,4 +560,6 @@ static void toastReport318(NSMutableString *out){
         On176(G_global_toast),(unsigned long)live,toastMade318,toastNative318,toastUIKit318,toastReused318,
         toastChanged318,toastExits318,toastSwap318,toastOff318,toastSkip318,toastErrors318];
     snackReport319(out);
+    [out appendFormat:@"toast320 plates=%lu clear=%lu repaint=%lu restore=%lu check=%lu\n",
+        toastPlates320,toastClears320,toastRepaints320,toastRestores320,toastChecks320];
 }

@@ -22,7 +22,7 @@ for token in ('WCD186', 'observePress187', 'chatSync192', 'chatHit192', 'WCDJoin
     else:
         assert token not in plugin, token
 for token in ('MWEntryTouch191(window,touch)', 'WCD183Report()', 'WCD184BubbleCheck(window,touch)',
-              'WCGRightPan660', 'WCDGlass117 0.5.319 diagnostic', 'entry193 mounted=', 'history193 layouts='):
+              'WCGRightPan660', 'WCDGlass117 0.5.320 diagnostic', 'entry193 mounted=', 'history193 layouts='):
     assert token in plugin, token
 
 def body(name):
