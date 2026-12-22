@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.335: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.336: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.335. Read preferences once on the main thread.
+// WCDGlass117 0.5.336. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -191,6 +191,8 @@ static void bannerReport317(NSMutableString *out);
 static void bannerEvent317(UIWindow *window,UITouch *touch);
 static void inputIconReport315(NSMutableString *out);
 static void multiForwardReport310(NSMutableString *out);
+static void directoryTouch336(UIWindow *window,UITouch *touch);
+static void searchReport336(NSMutableString *out);
 static BOOL multiForwardObserve310(UIWindow *window);
 static void multiForwardClosed310(UIWindow *window);
 static void multiForwardWillHide312(UIWindow *window);
@@ -2338,7 +2340,10 @@ static NSUInteger boardFitted658,boardPadded658,boardMatched658;
 @implementation WCGHomeReturn636
 @end
 static BOOL homeAllowed(void);
+static BOOL settingsField336(UISearchBar *bar,UISearchController *search,UIViewController *page);
+static void settingsFieldClear336(UISearchBar *bar);
 @interface WCGCardRecord : NSObject
+@property(nonatomic,weak) UIViewController *settingsOwner336;
 @property(nonatomic,weak) UIView *host;
 @property(nonatomic,strong) UIView *glass;
 @property(nonatomic,strong) CALayer *searchDecor;
@@ -2477,7 +2482,9 @@ static BOOL homeAllowed(void);
         else [self useNativeSearchBase585:self.searchUsesPageBase583];
         self.searchBacking567.hidden=editing||self.searchUsesPageBase583;
         self.glass.hidden=editing;
+        if(self.settingsOwner336&&!editing)settingsFieldClear336(self.nativeSearchBar585);
         [self showNativeSearchChrome584:editing];
+        if(self.settingsOwner336&&editing)settingsField336(self.nativeSearchBar585,nil,self.settingsOwner336);
     };
     if(self.homeRole==1)[UIView performWithoutAnimation:update];
     else update();
@@ -2647,6 +2654,7 @@ static void cardRestoreRecord(WCGCardRecord *r){
         [compact.settling invalidate];compact.settling=nil;
     }
     plusCompactRestore522(r);
+    if(r.settingsOwner336&&!r.nativeSearchField567.isFirstResponder)settingsFieldClear336(r.nativeSearchBar585);
     [r useSearchPageBase583:NO];
     [r showNativeSearchChrome584:YES];
     [r.nativeSearchField567 removeTarget:r action:@selector(homeSearchFocusChanged567:)
@@ -3668,7 +3676,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.335";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.336";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3676,7 +3684,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.335 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.336 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3717,6 +3725,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"search333 full=%lu clipped=%lu snapshot=%lu\n",searchFull333,searchClipped333,searchSnapshot333];
     toastReport318(out);
     multiForwardReport310(out);
+    searchReport336(out);
     [out appendFormat:@"settings176 master=%d top=%d chat=%d palette=%d%d%d%d generation=%lu\n",On176(G_master),On176(G_global_top),On176(G_bubble),!!palette176[0],!!palette176[1],!!palette176[2],!!palette176[3],(unsigned long)revision176];
     [out appendFormat:@"bubble322 clear=%d built=%lu unavailable=%lu\n",clearBubble322,clearBuilt322,clearUnavailable322];
     [out appendFormat:@"edgeBack657 began=%lu left=%lu right=%lu cancelled=%lu\n",
@@ -6708,6 +6717,7 @@ static void momentsReleaseCover628(UIView *media,CALayer *mask){
 @property(nonatomic,weak) UIView *roomPaintedSearchField;
 @property(nonatomic,strong) NSArray *roomSearchFieldFill;
 @property(nonatomic) BOOL keepReaderFieldGlass605;
+@property(nonatomic) BOOL lockField336;
 @property(nonatomic) BOOL friendField634,friendLeaving634,friendGone634;
 @property(nonatomic,strong) NSMapTable<UIView *,NSArray *> *friendReturnPaint634;
 @property(nonatomic,strong) UIView *readerSearchBase606;
@@ -8796,7 +8806,7 @@ static void roomSearchFieldSync545(WCGSettingsCards530 *state,UISearchBar *bar,U
     if(!CGRectEqualToRect(glass.frame,target))glass.frame=target;
     // UIKit can animate the white field image back to opaque after layout.
     // Protect only the verified picker and friend fields until retirement.
-    if(image&&(payee||state.friendField634)&&!objc_getAssociatedObject(image.layer,&SuppressKey)){
+    if(image&&(payee||state.friendField634||state.lockField336)&&!objc_getAssociatedObject(image.layer,&SuppressKey)){
         state.payeePlate621=image;
         suppress(image,[NSMutableArray arrayWithCapacity:1]);
     }else if(image.layer.opacity>0){
@@ -22575,6 +22585,7 @@ static void messageInstallMediaTouch615(void){
         UIView *info331=nil;
         if(hadView&&touch.phase==UITouchPhaseEnded){
             if(inspect&&wcgDiagnosticHost583.hidden)@try{diagReveal664(window,touch);}@catch(__unused NSException *exception){}
+            if(inspect)@try{directoryTouch336(window,touch);}@catch(__unused NSException *exception){}
             if(inspect)@try{callTouch652(window,touch);}@catch(__unused NSException *exception){}
             if(inspect)@try{deviceTouch194(window,touch);}@catch(__unused NSException *exception){}
             if(inspect)@try{homeDeviceTouch673(window,touch);}@catch(__unused NSException *exception){}
@@ -23738,7 +23749,11 @@ static void settingsTrackScroll596(UIScrollView *scroll,UIViewController *page){
     if(!class_addMethod(cls,selector,hook,method_getTypeEncoding(method)))method_setImplementation(method,hook);
     objc_setAssociatedObject(cls,&installed,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
-static void envelopeFormPanels620(UITableView *table,NSMapTable *panels,NSMutableSet *kept){
+static BOOL headerColor336(UIColor *color,UITraitCollection *traits);
+#import "WCDEnvelopePad336.inc"
+static void envelopeFormPanels620(UIViewController *page,UITableView *table,NSMapTable *panels,NSMutableSet *kept){
+    UITextField *amount=nil;
+    unsigned editors=0;
     // The form is a scrolling header, with no ordinary cells. Only neutral
     // input/selector containers qualify. Leave all amounts and actions alone.
     for(UIView *form in table.subviews){
@@ -23754,7 +23769,11 @@ static void envelopeFormPanels620(UITableView *table,NSMapTable *panels,NSMutabl
             UIView *button=remarkChild538(row,@"UIButton");
             BOOL selector=button&&contactCardSameFrame566(button.frame,row.bounds)&&
                 remarkChild538(row,@"UIImageView")&&remarkChild538(row,@"MMUILabel");
-            if(!note&&!selector&&!remarkChild538(row,@"WCUITextField"))continue;
+            UIView *field=remarkChild538(row,@"WCUITextField");
+            if(!note&&!selector&&!field)continue;
+            if([field isKindOfClass:UITextField.class]&&amountFieldFrame336(field.frame,row.bounds)){
+                amount=(UITextField *)field;editors++;
+            }
             matched=YES;
             NSMutableArray *fills=[NSMutableArray arrayWithObject:row];
             if(note){
@@ -23766,6 +23785,7 @@ static void envelopeFormPanels620(UITableView *table,NSMapTable *panels,NSMutabl
         }
         if(matched){paintPageBase586(form);break;}
     }
+    amountBind336(page,editors==1&&On176(G_wallet_red)?amount:nil);
 }
 // Instance-local scroll tracking for the collection and Kinda surfaces.
 // No interception of UICollectionView or UIScrollView layout methods.
@@ -24557,6 +24577,7 @@ static void stickerHeader641(UIViewController *page){
     libraryCleanPanels641(panels,kept);
 }
 static void settingsEmergencyBase597(UIViewController *page,UIView *wrapper);
+#import "WCDSearchBase336.inc"
 static BOOL libraryPanels641(UIViewController *page,NSString *name){
     BOOL favorites=[name isEqualToString:@"MyFavoritesViewController"]||[name isEqualToString:@"MyFavoritesListViewController"];
     BOOL sheet=[name isEqualToString:@"NewEmoticonSearchViewController"];
@@ -24572,11 +24593,11 @@ static BOOL libraryPanels641(UIViewController *page,NSString *name){
         UIView *search=remarkChild538(root,@"FavSearchBar");
         if(search&&search.frame.size.height<=60&&remarkChild538(search,@"FavTagScrollView")){
             settingsPanelSync592(search,root,search.frame,@[search],panels,kept);
-            if([kept containsObject:search])settingsEmergencyBase597(page,remarkChild538(root,@"MMUIView"));
         }
         UIView *filter=remarkChild538(root,@"FavSearchTopFilterView");
         if(filter&&filter.bounds.size.height>=44&&filter.bounds.size.height<=72)
             settingsPanelSync592(filter,root,CGRectInset(filter.frame,8,6),@[filter],panels,kept);
+        favoriteHeader336(page,search&&[kept containsObject:search]?search:nil,filter);
         libraryCleanPanels641(panels,kept);return YES;
     }
     WCGLibrary641 *state=libraryState641(page);
@@ -24654,7 +24675,7 @@ static void settingsSyncPanels592(UIViewController *page,UITableView *table){
     if(!translate&&!capability&&!grid&&!ringtone&&!password&&!emptyAuthority&&!envelope)return;
     NSMapTable *panels=settingsPanels592(page,YES);
     NSMutableSet<UIView *> *kept=[NSMutableSet set];
-    if(envelope)envelopeFormPanels620(table,panels,kept);
+    if(envelope)envelopeFormPanels620(page,table,panels,kept);
     else if(translate||capability){
         UIView *scroll=remarkChild538(root,@"MMScrollStack");
         if(capability)settingsTrackScroll596((UIScrollView *)scroll,page);
@@ -24729,6 +24750,12 @@ static void settingsSearchClear592(UIViewController *page){
     cardRestoreRecord(record);
     objc_setAssociatedObject(page,&SettingsRootSearchKey592,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
+static BOOL directoryPage336(UIViewController *page){
+    return page&&(page.class==NSClassFromString(@"BrandAndEnterpriseContactsViewController")||
+        page.class==NSClassFromString(@"BrandAndServiceContactsViewController")||
+        page.class==NSClassFromString(@"EnterpriseBrandContactsForListViewController"));
+}
+static UIViewController *webSearchSource198(UIViewController *page);
 static BOOL directSearchPage599(UIViewController *page){
     NSString *name=NSStringFromClass(page.class);
     return [name isEqualToString:@"AddFriendEntryViewController"]||[name isEqualToString:@"OpenIMFriendViewController"]||
@@ -25302,8 +25329,10 @@ static void noticeSearchReturnBase619(UIViewController *page){
         }];
 }
 
+static void settingsWatch336(UIViewController *page);
 static void settingsSearchSync592(UIViewController *page,UITableView *table){
     NSString *name=NSStringFromClass(page.class);
+    if([name isEqualToString:@"NewSettingViewController"])settingsWatch336(page);
     BOOL standalone=settingsEmergencyPicker597(page);
     BOOL notices=[name isEqualToString:@"TemplateSessionViewController"];
     if(!standalone&&!notices&&![name isEqualToString:@"NewSettingViewController"]&&![name isEqualToString:@"ContactsGenericViewController"]&&
@@ -25313,6 +25342,10 @@ static void settingsSearchSync592(UIViewController *page,UITableView *table){
     UIView *container=remarkChild538(bar,@"UIView");
     UIView *search=standalone?remarkChild538(page.viewIfLoaded,@"WCSearchBar"):remarkChild538(container,@"WCSearchBar");
     UITextField *field=bar.searchTextField;
+    if([name isEqualToString:@"NewSettingViewController"]&&bar){
+        if(field.isFirstResponder||bar.showsCancelButton)settingsField336(bar,nil,page);
+        else settingsFieldClear336(bar);
+    }
     if(notices)paintSearchShell598(bar);
     paintPageBase586(bar);
     paintPageBase586(container);
@@ -25367,10 +25400,12 @@ static void settingsSearchSync592(UIViewController *page,UITableView *table){
         NSMutableArray<UIView *> *sources=[NSMutableArray arrayWithCapacity:1];
         suppress(plate,sources);
     }
+    if([name isEqualToString:@"NewSettingViewController"])record.settingsOwner336=page;
     BOOL editing=field.isFirstResponder;
     [record useSearchPageBase583:!editing];
     record.glass.hidden=editing;
     [record showNativeSearchChrome584:editing];
+    if(editing&&[name isEqualToString:@"NewSettingViewController"])settingsField336(bar,nil,page);
 }
 static BOOL payeePicker621(UIViewController *page){
     return [NSStringFromClass(page.class) isEqualToString:@"WCPaySelectChatroomMemberViewController"];
@@ -25555,6 +25590,8 @@ static void chatBackgroundReleaseSettings652(UIViewController *page){
     contactCardsClear531(page,&SettingsPageState592,&settingsPageRestores592);
 }
 static void settingsClear592(UIViewController *page){
+    headerClear336(page);
+    if(objc_getAssociatedObject(page,&AmountPadKey336))amountBind336(page,nil);
     if(storyHost642(page)){
         for(UIViewController *child in page.childViewControllers){
             if(storyPanel642(child)&&libraryOwner642(child)==page)settingsClear592(child);
@@ -27014,6 +27051,7 @@ static void brandActionsClear633(UIViewController *page){
     objc_setAssociatedObject(page,&BrandSubmitKey633,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 static void webSearchClear567(UIViewController *page){
+    headerClear336(page);
     brandActionsClear633(page);
     brandSearchClear598(page);
     WCGSettingsCards530 *state=objc_getAssociatedObject(page,&WebSearchGlassKey567);
@@ -27153,17 +27191,23 @@ static BOOL brandSearchPage598(UIViewController *page,UIView *bar){
     if(objc_getAssociatedObject(page,&BrandSearchPageKey598))return YES;
     UIView *row=remarkChild538(bar,@"UIStackView");
     UIView *stack=remarkChild538(row,@"UIStackView");
-    UIView *input=remarkChild538(stack,@"WeChat.WCSearchTextField");
+    UIView *input=remarkChild538(stack,@"WeChat.WCSearchTextField")?:remarkChild538(stack,@"WCSearchTextView");
+    if(input&&directoryPage336(webSearchSource198(page))&&webSearchSubmit198(stack)){
+        objc_setAssociatedObject(page,&BrandSearchPageKey598,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return YES;
+    }
     UILabel *hint=(UILabel *)remarkChild538(input,@"MMUILabel");
     NSString *title=[hint isKindOfClass:UILabel.class]?labelText(hint):nil;
     if(!title.length)title=nativePageTitle598(page);
-    if(![@[@"搜索公众号",@"搜尋公眾號",@"search official accounts",
+    if(![@[@"搜索公众号",@"搜索公众号和服务号",@"搜尋公眾號和服務號",@"搜尋公眾號",@"search official accounts",
            @"搜索服务号",@"搜尋服務號",@"搜索服务账号",@"搜尋服務帳號",@"search service accounts",@"search service account"]
          containsObject:title.lowercaseString?:@""])return NO;
     objc_setAssociatedObject(page,&BrandSearchPageKey598,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return YES;
 }
 static void brandSearchBase598(UIViewController *page,UIView *root,UIView *bar,BOOL headerOnly){
+    if(headerOnly)categoryHeader336(page,root,bar);
+    if(headerOnly)return;
     CGRect frame=[bar convertRect:bar.bounds toView:root];
     for(UIView *view in root.subviews){
         if(view.class==UIView.class&&!view.subviews.count&&!view.layer.mask&&
@@ -27172,7 +27216,6 @@ static void brandSearchBase598(UIViewController *page,UIView *root,UIView *bar,B
            fabs(CGRectGetWidth(view.frame)-CGRectGetWidth(root.bounds))<=1)paintPageBase586(view);
     }
     paintPageBase586(bar);
-    if(headerOnly)return;
     NSUInteger budget=32;
     UIView *candidate=addressBookFind558(root,@"WKWebSearchView",3,&budget);
     WKWebView *web=[candidate isKindOfClass:NSClassFromString(@"WKWebView")]?(WKWebView *)candidate:nil;
@@ -27251,6 +27294,8 @@ static CGRect brandActions633(UIViewController *page,UIView *bar,UIView *plate,C
     if(!submit){brandActionsClear633(page);return field;}
     CGRect a=CGRectNull,b=CGRectNull;
     CGRect button=[submit convertRect:submit.bounds toView:bar];
+    BOOL brand=objc_getAssociatedObject(page,&BrandSearchPageKey598)!=nil&&!allowBackOnly;
+    if(brand)allowBackOnly=YES;
     BOOL backOnly=allowBackOnly&&!cancel;
     CGRect frame=brandField633(field,button,bar.bounds,&a,backOnly?NULL:&b);
     if(!goodRect(frame)||![back isKindOfClass:UIButton.class]||
@@ -27260,8 +27305,15 @@ static CGRect brandActions633(UIViewController *page,UIView *bar,UIView *plate,C
         brandActionsClear633(page);return field;
     }
     WCGSearchActions619 *actions=readerSearchActions619(page);
-    actions.back=readerSearchActionSync619(actions.back,back,bar,bar,a,YES);
-    actions.cancel=readerSearchActionSync619(actions.cancel,cancel,bar,bar,b,NO);
+    BOOL fresh=brand&&!actions.back;
+    if(brand){
+        actions.back=readerSearchActionSync334(actions.back,back,bar,bar,a,YES,YES);
+        actions.cancel=readerSearchActionSync334(actions.cancel,cancel,bar,bar,b,NO,YES);
+    }else{
+        actions.back=readerSearchActionSync619(actions.back,back,bar,bar,a,YES);
+        actions.cancel=readerSearchActionSync619(actions.cancel,cancel,bar,bar,b,NO);
+    }
+    if(fresh&&actions.back)brandTop336++;
     if(!actions.back||(!backOnly&&!actions.cancel)){brandActionsClear633(page);return field;}
     UIImageView *art=(UIImageView *)remarkChild538(submit,@"UIImageView");
     WCGBrandSubmit633 *state=objc_getAssociatedObject(page,&BrandSubmitKey633);
@@ -27327,9 +27379,9 @@ static void webSearchChromeApply568(UIViewController *page){
     if(!On176((home||category)?G_home_search:feed?G_moments_feedsearch:G_contacts_search)){
         webSearchClear567(page);return;
     }
-    // Extend only the header on newly handled pages. Existing directory
-    // and feed pages retain their previous content/background policy.
-    BOOL headerOnly=category&&!directory;
+    // Even when a hint also matches the directory, the four FTS routes
+    // share one content colour and must not override the WebKit underlay.
+    BOOL headerOnly=category;
     if(!headerOnly){
         paintPageBase586(root);
         paintListBase586(pageMainTable586(root));
@@ -27420,7 +27472,12 @@ static void webSearchChromeApply568(UIViewController *page){
     }
     UIView *existing=state.roomSearchGlass;
     if(!existing&&!groupRoomNoExistingGlass545(plate,plate,24)){if(standalone)brandActionsClear633(page);return;}
-    UIView *glass=searchMount325(bar,existing,frame,home);
+    UIView *glass=nil;
+    if(directory&&!category&&!existing){
+        glass=wcgSearchStyleSurface573(frame,frame.size.height*.5,NULL);
+        if(glass){glass.tag=CardTag;[bar insertSubview:glass atIndex:0];}
+    }
+    if(!glass)glass=searchMount325(bar,existing,frame,home);
     if(!glass){if(standalone)brandActionsClear633(page);return;}
     if(!existing){state.roomSearchGlass=glass;webSearchMounts567++;}
     if(home)webBackAlign622(state,bar,CGRectEqualToRect(frame,fieldFrame)?nil:back,frame);
@@ -27607,6 +27664,7 @@ static BOOL historyCell193(CGSize size){
 }
 @end
 #import "WCDHistory313.inc"
+#import "WCDSearchFields336.inc"
 static void groupRoomSearchClear545(UISearchController *search){
     WCGSettingsCards530 *state=objc_getAssociatedObject(search,&GroupRoomSearchKey545);
     if(state){
@@ -27619,9 +27677,12 @@ static void groupRoomSearchClear545(UISearchController *search){
     if(groupRoomVisibleSearch545==search)groupRoomVisibleSearch545=nil;
 }
 static void groupRoomSearchSync545(UISearchController *search){
-    if(!search.isViewLoaded||!search.viewIfLoaded.window||search.isBeingDismissed)return;
+    if(!search.isViewLoaded||!search.viewIfLoaded.window)return;
+    if(search.isBeingDismissed){historyRebind336(search,search.searchBar);return;}
+    if(settingsSearchController336(search))return;
     UIViewController *owner=groupRoomSearchOwner545(search);
     if(!owner){
+        if(historyRebind336(search,search.searchBar))return;
         groupRoomSearchClear545(search);
         return;
     }
@@ -27644,11 +27705,13 @@ static void groupRoomSearchSync545(UISearchController *search){
     if(!history&&work){
         historyCancelClear313(state.roomSearchBar);
         [work stop];state.history193=nil;work=nil;
+        state.keepReaderFieldGlass605=NO;state.lockField336=NO;
         groupRoomKeepChrome545(state,nil);
     }
     if(history&&!work){
         work=[WCDHistoryGuide193 new];work.search=search;work.state=state;
         state.history193=work;
+        state.keepReaderFieldGlass605=YES;state.lockField336=YES;
     }
     if(work.updating)return;
     CFTimeInterval begin=history?CACurrentMediaTime():0;
@@ -27657,6 +27720,7 @@ static void groupRoomSearchSync545(UISearchController *search){
         UISearchBar *bar=search.searchBar;
         BOOL verifiedBar=roomSearchBarMatches542(bar)||(groupRoomKind545(owner)==WCGFriendRecommendation549&&[bar isKindOfClass:UISearchBar.class]);
         UITextField *field=verifiedBar&&!bar.hidden?bar.searchTextField:nil;
+        if(history&&state.roomSearchBar==bar&&(!field||!goodRect(field.bounds)))return;
         if(history&&state.roomSearchBar!=bar){
             historyCancelClear313(state.roomSearchBar);
             state.roomSearchBar=bar;
@@ -28472,6 +28536,7 @@ static void friendSearchWillDisappear634(UISearchController *search,SEL cmd,BOOL
     UIView *cover=closing?friendSearchCover634(owner,root):nil;
     if(closing)state.friendLeaving634=YES;
     originalRoomSearchWillDisappear634(search,cmd,animated);
+    if(search==groupRoomVisibleSearch545)historyRebind336(search,search.searchBar);
     if(!closing||friendSearchState634(search)!=state||!state.friendLeaving634||
        state.friendReturnPaint634||owner.navigationController.topViewController!=owner)return;
     UITableView *table=state.table;
@@ -28532,6 +28597,7 @@ static void commonRoomSearchWillAppear543(UISearchController *search,SEL cmd,BOO
 }
 static void commonRoomSearchLayout543(UISearchController *search,SEL cmd){
     originalRoomSearchLayout543(search,cmd);
+    if(search.isBeingDismissed&&search==groupRoomVisibleSearch545)historyRebind336(search,search.searchBar);
     wsNoteSearch313(search,YES);
     WCGSettingsCards530 *overlay=objc_getAssociatedObject(search,&ReaderSearchState604);
     // A verified history search cannot also be a directory, reader or
@@ -28647,7 +28713,25 @@ static void commonRoomSearchDidDisappear543(UISearchController *search,SEL cmd,B
         return;
     }
     if(picker.roomActiveSearch==search)picker.roomActiveSearch=nil;
-    groupRoomSearchClear545(search);
+    UISearchBar *leavingBar=search.searchBar;
+    if(!leavingBar.window||(!search.active&&!search.isBeingDismissed))settingsFieldClear336(leavingBar);
+    // Some native pans send disappearance while the search bar still belongs
+    // to the live window. Keep both decorations until detach or completion.
+    WCGSettingsCards530 *history=objc_getAssociatedObject(search,&GroupRoomSearchKey545);
+    if(history.history193&&historyRebind336(search,leavingBar)){
+        __weak UISearchController *weak=search;
+        __weak WCGSettingsCards530 *expected=history;
+        void (^settle)(BOOL)=^(BOOL cancelled){
+            UISearchController *current=weak;
+            if(!current||!expected||objc_getAssociatedObject(current,&GroupRoomSearchKey545)!=expected)return;
+            if(current.searchBar.window&&(cancelled||current.active))groupRoomSearchSync545(current);
+            else groupRoomSearchClear545(current);
+        };
+        id<UIViewControllerTransitionCoordinator> coordinator=search.transitionCoordinator;
+        if(!coordinator||![coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context){
+            settle(context.isCancelled);
+        }])dispatch_async(dispatch_get_main_queue(),^{settle(NO);});
+    }else groupRoomSearchClear545(search);
     listOverlaySearchClear604(search,&RequestsSearchState601);
     listOverlaySearchClear604(search,&ReaderSearchState604);
     if(requestsOwner)addressBookSync558(requestsOwner,nil,WCGAddressBookRequests558);
@@ -33879,6 +33963,7 @@ static void directSearchInstall599(void){
         }else hook=imp_implementationWithBlock(^(UIView *search){
             ((void(*)(UIView *,SEL))prior)(search,selector);
             if(search.class!=cls||!NSThread.isMainThread)return;
+            if(!search.window)directClear336(search);
             UIResponder *owner=search.nextResponder;
             for(NSUInteger depth=0;owner&&depth<8;depth++,owner=owner.nextResponder){
                 if(![owner isKindOfClass:UIViewController.class])continue;
@@ -33893,6 +33978,7 @@ static void directSearchInstall599(void){
                     if(search.window)baseSearch323(page,nil);
                     ftsScopeSync324(page);
                 }
+                else if(search.window&&directBar336(page,search))return;
                 else if(search.window&&(directSearchOwner599(page,search)||
                     [NSStringFromClass(page.class) isEqualToString:@"TemplateSessionViewController"]))
                     settingsGlassSync592(page,nil);
@@ -34036,6 +34122,7 @@ static void readerSearchBarInstall605(void){
                 WCGSettingsCards530 *friend=search?friendSearchState634(search):nil;
                 if(window&&friend)friendSearchField634(search,friend,bar);
                 else if(window&&search)listOverlaySearchSync604(search);
+                if(!window&&bar.class==cls)settingsFieldClear336(bar);
                 if(!window&&bar.class==cls)historyFieldClear313(bar);
                 ((void(*)(UISearchBar *,SEL,UIWindow *))prior)(bar,selector,window);
                 if(window&&search)listOverlaySearchSync604(search);
@@ -34044,6 +34131,15 @@ static void readerSearchBarInstall605(void){
         }else{
             hook=imp_implementationWithBlock(^(UISearchBar *bar){
                 ((void(*)(UISearchBar *,SEL))prior)(bar,selector);
+                if(bar.class==cls&&bar.window){
+                    UISearchController *live=groupRoomVisibleSearch545;
+                    if(live&&live.searchBar==bar&&historyRebind336(live,bar))return;
+                    if(settingsHint336(bar.placeholder)||objc_getAssociatedObject(bar,&SettingsField336)){
+                        UIViewController *page=historyPage313(bar);
+                        UISearchController *controller=[page isKindOfClass:UISearchController.class]?(id)page:nil;
+                        if(settingsField336(bar,controller,controller.presentingViewController?:page))return;
+                    }
+                }
                 if(bar.class==cls&&historyField313(bar))return;
                 UISearchController *search=bar.class==cls?[readerSearchBars605 objectForKey:bar]:nil;
                 WCGSettingsCards530 *friend=search?friendSearchState634(search):nil;
@@ -35879,6 +35975,11 @@ static void categoryWillDisappear199(UIViewController *page,SEL selector,BOOL an
         if(!homeCategoryLive199(state)&&categoryBind201(home,page,web))categoryPreparePaint201(home);
     }
 }
+static void (*originalBrandLayout336)(UIViewController *,SEL);
+static void brandLayout336(UIViewController *page,SEL selector){
+    originalBrandLayout336(page,selector);
+    if(page.viewIfLoaded.window)webSearchChromeSync567(page);
+}
 static void (*originalBrandSearchDisappear598)(UIViewController *,SEL,BOOL);
 static void brandSearchDisappear598(UIViewController *page,SEL selector,BOOL animated){
     originalBrandSearchDisappear598(page,selector,animated);
@@ -36013,6 +36114,7 @@ static void flutterInstall669(void){
 #import "WCDTitleRoute303.inc"
 #import "WCDMultiSelect307.inc"
 #import "WCDMultiForward310.inc"
+#import "WCDDirectory336.inc"
 #import "WCDInApp317.inc"
 #import "WCDVoIP333.inc"
 #import "WCDToast318.inc"
@@ -36051,6 +36153,7 @@ static void installSpecialHooks(void) {
     }
     Class brandSearch=NSClassFromString(@"WCWebSearchViewControllerNewH5");
     if(brandSearch&&[brandSearch isSubclassOfClass:UIViewController.class]){
+        install(brandSearch,@selector(viewDidLayoutSubviews),(IMP)brandLayout336,(IMP *)&originalBrandLayout336);
         badgeInstallLife(brandSearch,@selector(viewWillDisappear:),(IMP)categoryWillDisappear199,(IMP *)&originalCategoryWillDisappear199);
         badgeInstallLife(brandSearch,@selector(viewDidDisappear:),(IMP)brandSearchDisappear598,(IMP *)&originalBrandSearchDisappear598);
     }
@@ -36605,7 +36708,18 @@ static void flush176(void){
                 historyRefresh313();
                 if(groupRoomVisibleSearch545.viewIfLoaded.window)groupRoomSearchSync545(groupRoomVisibleSearch545);
             }
-            if(!On176(G_global_background))restorePageBases176();
+            if(!On176(G_me_settings))
+                for(UISearchBar *bar in settingsBars336.allObjects)settingsFieldClear336(bar);
+            if(all||dirt176[G_me_settings]||dirt176[G_contacts_search]||navigation)
+                for(UIView *bar in directBars336.allObjects){
+                    WCDDirect336 *entry=objc_getAssociatedObject(bar,&DirectBar336);
+                    if(!On176(entry.settings?G_me_settings:G_contacts_search))directClear336(bar);
+                    else [bar setNeedsLayout];
+                }
+            if(!On176(G_global_background)){
+                for(UIViewController *page in headerPages336.allObjects)headerClear336(page);
+                restorePageBases176();
+            }
             if(navigation||dirt176[G_home])for(UIView *title in titles176.allObjects)homeScrollUpdate(title);
             if(!On176(G_home_slide)&&visibleSwipeMenu605)swipeMenuRestore605(visibleSwipeMenu605);
             if(!On176(G_chat_pin)){
@@ -36882,7 +36996,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.335";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.336";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

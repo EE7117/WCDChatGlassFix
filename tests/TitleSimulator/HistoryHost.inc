@@ -21,7 +21,7 @@ static char ContactBackdropOrderKey543,ProfileBackdropKey532;
 @property(nonatomic,weak) UIView *roomSearchImage,*payeePlate621,*roomPaintedSearchField;
 @property(nonatomic,strong) NSArray *roomSearchFieldFill;
 @property(nonatomic) float roomSearchImageOpacity;
-@property(nonatomic) BOOL keepReaderFieldGlass605,friendField634,friendGone634;
+@property(nonatomic) BOOL lockField336,keepReaderFieldGlass605,friendField634,friendGone634;
 @end
 @implementation WCGSettingsCards530 @end
 static BOOL groupRoomAllowed545(void){return YES;}

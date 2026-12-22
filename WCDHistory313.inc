@@ -40,7 +40,10 @@ static void historyCancelClear313(UISearchBar *bar){
 }
 static void historyPlace313(UISearchBar *bar,UITextField *field,UISearchController *search,UIButton *button){
     UIView *tray=field.superview;
-    if(![button isKindOfClass:UIButton.class]){historyCancelClear313(bar);return;}
+    WCDHistoryCancel313 *current=objc_getAssociatedObject(bar,&HistoryCancel313);
+    BOOL keep=search&&search.searchBar==bar&&bar.window&&current.plate.superview==tray&&
+        current.button.window==bar.window&&isWithin(current.button,bar)&&sides176();
+    if(![button isKindOfClass:UIButton.class]){if(!keep)historyCancelClear313(bar);return;}
     CGRect input=field?[field convertRect:field.bounds toView:bar]:CGRectZero;
     CGRect slot=[button convertRect:button.bounds toView:bar];
     CGRect frame=readerSearchActionFrame620(input,bar.bounds,NO);
@@ -48,7 +51,8 @@ static void historyPlace313(UISearchBar *bar,UITextField *field,UISearchControll
        !isWithin(tray,bar)||button.hidden||button.alpha<.02||!goodRect(slot)||!goodRect(input)||
        input.size.height<26||input.size.height>52||!CGRectIntersectsRect(frame,slot)||
        CGRectGetMinX(frame)<CGRectGetMaxX(input)+2||!sides176()){
-        historyCancelClear313(bar);return;
+        if(!keep||current.button!=button)historyCancelClear313(bar);
+        return;
     }
     WCDHistoryCancel313 *record=objc_getAssociatedObject(bar,&HistoryCancel313);
     if(record&&(record.button!=button||record.plate.superview!=tray||
@@ -95,6 +99,12 @@ static void historyPlace313(UISearchBar *bar,UITextField *field,UISearchControll
     nativeBind246(record.plate,proxy?:button);
     NSMutableArray *paint=[NSMutableArray arrayWithCapacity:2];
     for(UIView *v in button.subviews){
+        if([NSStringFromClass(v.class) isEqualToString:@"_UISystemBackgroundView"]){
+            UIView *caption=remarkChild538(remarkChild538(v,@"UIView"),@"UILabel");
+            if(caption&&(!objc_getAssociatedObject(caption.layer,&SuppressKey)||[record.paint containsObject:caption]))
+                [paint addObject:caption];
+            continue;
+        }
         if(![v isKindOfClass:UILabel.class]&&![v isKindOfClass:UIImageView.class])continue;
         if(!objc_getAssociatedObject(v.layer,&SuppressKey)||[record.paint containsObject:v])[paint addObject:v];
     }

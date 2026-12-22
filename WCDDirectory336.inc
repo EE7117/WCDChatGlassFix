@@ -1,0 +1,54 @@
+// Observe the release before the original window handler can make a sheet
+// key. No recognizer or menu is attached to either real navigation button.
+static void directoryTouch336(UIWindow *window,UITouch *touch){
+    if(@available(iOS 17.4,*)){}else return;
+    if(!On176(G_contacts_brands)||!touch||touch.window!=window||window.hidden||
+       touch.phase!=UITouchPhaseEnded||UIAccessibilityIsReduceTransparencyEnabled())return;
+    CGPoint point=[touch locationInView:window];
+    if(point.x<CGRectGetMidX(window.bounds)||point.y>window.safeAreaInsets.top+90)return;
+    UIView *node=touch.view;
+    for(unsigned i=0;node&&i<16&&![node isKindOfClass:UINavigationBar.class];i++)node=node.superview;
+    if(![node isKindOfClass:UINavigationBar.class])return;
+    UINavigationBar *navBar=(id)node;
+    UINavigationController *nav=navForBar(navBar);
+    UIViewController *page=nav.topViewController;
+    UIWindowScene *scene=window.windowScene;
+    if(!scene||scene.activationState!=UISceneActivationStateForegroundActive||
+       !directoryPage336(page)||nav.navigationBar!=navBar||navBar.topItem!=page.navigationItem||
+       nav.transitionCoordinator||directoryNavHeld639(page)||page.presentedViewController)return;
+    NSArray<UIBarButtonItem *> *items=page.navigationItem.rightBarButtonItems;
+    if(!directorySide285(items,YES))return;
+    UIView *a=items.firstObject.customView,*b=items.lastObject.customView;
+    if(a.window!=window||b.window!=window||!isWithin(a,navBar)||!isWithin(b,navBar))return;
+    CGRect left=[a convertRect:a.bounds toView:window],right=[b convertRect:b.bounds toView:window];
+    if(!goodRect(left)||!goodRect(right)||fabs(CGRectGetMidX(left)-CGRectGetMidX(right))<20)return;
+    BOOL useA=CGRectGetMidX(left)>CGRectGetMidX(right);
+    UIView *host=useA?a:b;
+    UIButton *source=(id)declaredControl265(host);
+    CGRect slot=useA?left:right;
+    if(![source isKindOfClass:UIButton.class]||!source.enabled||source.menu||
+       !CGRectContainsPoint(CGRectInset(slot,-9,-6),point)||
+       fabs(point.x-CGRectGetMidX(slot))>=fabs(point.x-CGRectGetMidX(useA?right:left)))return;
+    WCDForwardChoice310 *old=objc_getAssociatedObject(scene,&MultiForwardKey310);
+    if(old.buttons&&old.sheet&&!old.sheet.hidden)return;
+    [old restore];
+    WCDForwardChoice310 *menu=[WCDForwardChoice310 new];
+    menu.directory336=YES;menu.directoryPage336=page;menu.bar=navBar;
+    menu.source=source;menu.scene=scene;menu.base=window;
+    menu.release312=CACurrentMediaTime();menu.deadline=menu.release312+.85;
+    objc_setAssociatedObject(scene,&MultiForwardKey310,menu,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    directoryTap336++;
+    mfFind312(menu,0);
+    __weak WCDForwardChoice310 *weak=menu;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,850*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+        if([weak owned]&&!weak.buttons)[weak restore];
+    });
+}
+static void searchReport336(NSMutableString *out){
+    [out appendFormat:@"amount336 pads=%lu keys=%lu unavailable=%lu restored=%lu\n",
+        (unsigned long)padViews336,(unsigned long)padKeys336,(unsigned long)padMiss336,(unsigned long)padRestores336];
+    [out appendFormat:@"search336 directory=%lu taps=%lu menus=%lu selected=%lu categories=%lu settings=%lu held=%lu favorites=%lu\n",
+        (unsigned long)brandTop336,(unsigned long)directoryTap336,(unsigned long)directoryPresent336,
+        (unsigned long)directorySelected336,(unsigned long)categoryBase336,(unsigned long)settingFields336,
+        (unsigned long)historyHolds336,(unsigned long)favoriteBase336];
+}

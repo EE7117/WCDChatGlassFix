@@ -1,6 +1,9 @@
 // WCDGlass117 0.5.312. Only a verified multi-selection Forward release can
 // supply the source. Keep both the original sheet and its targets in WeChat.
 static char MultiForwardKey310;
+// The scene already knows how to park a UIKit menu, follow a transient
+// WCActionSheet hide and reject stale actions. Share that lifecycle only.
+static NSUInteger directoryPresent336,directorySelected336,directoryTap336;
 static NSUInteger mfTaps310,mfWindows310,mfMatched310,mfOpened310,mfSingle310,mfMerged310,
     mfCancel310,mfRetired310,mfFailed310,mfStale310;
 static NSString *mfStage310;
@@ -28,7 +31,7 @@ static void multiForwardReport310(NSMutableString *out){
 }
 
 typedef NS_ENUM(NSUInteger, WCDForwardMode310) {
-    MFUnknown310, MFSingle310, MFMerged310, MFCancel310
+    MFUnknown310, MFSingle310, MFMerged310, MFCancel310, MFPrivacy336
 };
 static WCDForwardMode310 mfRole310(NSString *title){
     if(!title.length||title.length>64)return MFUnknown310;
@@ -39,53 +42,71 @@ static WCDForwardMode310 mfRole310(NSString *title){
     return MFUnknown310;
 }
 
+static WCDForwardMode310 commandRole336(NSString *title,BOOL directory){
+    if(!directory)return mfRole310(title);
+    if(!title.length||title.length>64)return MFUnknown310;
+    NSString *key=[title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if([key isEqualToString:@"个人信息与权限管理"]||[key isEqualToString:@"個人資訊與權限管理"]||
+       [key isEqualToString:@"個人信息與權限管理"])return MFPrivacy336;
+    return mfRole310(key)==MFCancel310?MFCancel310:MFUnknown310;
+}
 // A button may have an attributed title, a nested label, or an adjacent
 // label painted on top of its hit area. Never infer a role from row order.
-static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString *> *titles,BOOL cancelling){
+static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString *> *titles,BOOL cancelling,BOOL directory){
+    unsigned count=directory?2:3;
     NSMutableArray<UIButton *> *buttons=[NSMutableArray arrayWithCapacity:3];
     NSMutableArray<UILabel *> *labels=[NSMutableArray arrayWithCapacity:4];
     unsigned budget=112;
-    if(!panel.window||panel.hidden||!publishParts300(panel,0,&budget,buttons,labels)||buttons.count!=3)return nil;
+    if(!panel.window||panel.hidden||!publishParts300(panel,0,&budget,buttons,labels)||(directory?buttons.count!=2:buttons.count!=3))return nil;
     CGRect rect[3];
     NSString *name[3]={nil,nil,nil};
-    for(unsigned i=0;i<3;i++){
+    for(unsigned i=0;i<count;i++){
         UIButton *b=buttons[i];
         if(b.window!=panel.window)return nil;
         if(!cancelling&&(!callEvent652(b)||!b.userInteractionEnabled))return nil;
         rect[i]=[b convertRect:b.bounds toView:panel];
         if(!goodRect(rect[i]))return nil;
         name[i]=b.currentAttributedTitle.string?:b.currentTitle;
-        if(name[i].length&&!mfRole310(name[i]))return nil;
+        if(name[i].length&&!commandRole336(name[i],directory))return nil;
     }
     for(UILabel *label in labels){
         NSString *word=labelText(label);
-        WCDForwardMode310 role=mfRole310(word);
+        WCDForwardMode310 role=commandRole336(word,directory);
         if(!role)return nil;
         NSInteger owner=-1;
-        for(int i=0;i<3;i++)if([label isDescendantOfView:buttons[i]]){owner=i;break;}
+        for(unsigned i=0;i<count;i++)if([label isDescendantOfView:buttons[i]]){owner=i;break;}
         if(owner<0){
             CGRect r=[label convertRect:label.bounds toView:panel];
             if(!goodRect(r))return nil;
             CGPoint p=CGPointMake(CGRectGetMidX(r),CGRectGetMidY(r));
-            for(int i=0;i<3;i++)if(CGRectContainsPoint(rect[i],p)){
+            for(unsigned i=0;i<count;i++)if(CGRectContainsPoint(rect[i],p)){
                 if(owner>=0)return nil;
                 owner=i;
             }
         }
-        if(owner<0||(name[owner].length&&mfRole310(name[owner])!=role))return nil;
+        if(owner<0||(name[owner].length&&commandRole336(name[owner],directory)!=role))return nil;
         name[owner]=word;
     }
     UIButton *ordered[3]={nil,nil,nil};
     NSString *captions[3]={nil,nil,nil};
-    for(unsigned i=0;i<3;i++){
+    for(unsigned i=0;i<count;i++){
         NSString *spoken=buttons[i].accessibilityLabel;
         if(!name[i].length)name[i]=spoken;
-        WCDForwardMode310 role=mfRole310(name[i]);
-        if(!role||ordered[role-1]||(mfRole310(spoken)&&mfRole310(spoken)!=role))return nil;
+        WCDForwardMode310 role=commandRole336(name[i],directory);
+        WCDForwardMode310 accessibility=commandRole336(spoken,directory);
+        if(!role||(accessibility&&accessibility!=role))return nil;
+        // The two schemas never mix. Slot two is always Cancel internally.
+        if(role==MFPrivacy336)role=MFSingle310;
+        if(ordered[role-1])return nil;
         ordered[role-1]=buttons[i];
         captions[role-1]=name[i];
     }
     if(!ordered[2].userInteractionEnabled||!callEvent652(ordered[2]))return nil;
+    if(directory){
+        if(!ordered[0]||!ordered[2])return nil;
+        if(titles)[titles addObject:captions[0]];
+        return @[ordered[0],ordered[2]];
+    }
     if(titles)[titles addObjectsFromArray:@[captions[0],captions[1],captions[2]]];
     return @[ordered[0],ordered[1],ordered[2]];
 }
@@ -101,6 +122,8 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
 @property(nonatomic,weak) UIButton *source;
 @property(nonatomic,weak) UIView *bar,*panel,*root311,*shade;
 @property(nonatomic,weak) WCDMultiState307 *state;
+@property(nonatomic,weak) UIViewController *directoryPage336;
+@property(nonatomic) BOOL directory336;
 @property(nonatomic) CFTimeInterval deadline,release312;
 @property(nonatomic) BOOL armed312,interrupted312,presenting312,dismissRequested312;
 @property(nonatomic,copy) NSArray<UIButton *> *buttons;
@@ -127,6 +150,7 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     WCDForwardChoice310 *menu=self.owner;
     if([menu owned]&&!menu.opened&&!menu.sent&&!menu.parked311&&!menu.cancelOnly311){
         menu.opened=YES;
+        if(menu.directory336)directoryPresent336++;
         mfLatency312=menu.release312?lround((CACurrentMediaTime()-menu.release312)*1000):-1;
         mfOpened310++;mfStage310=@"menu";
     }
@@ -149,11 +173,33 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
 }
 @end
 
+static CGRect directoryAnchor336(CGRect slot,CGRect base,CGRect shield,CGRect safe){
+    if(!goodRect(slot)||!goodRect(base)||!goodRect(shield)||!goodRect(safe)||
+       fabs(base.size.width-shield.size.width)>1||fabs(base.size.height-shield.size.height)>1||
+       slot.size.width>84||slot.size.height>72)return CGRectNull;
+    CGFloat x=CGRectGetMidX(slot)-CGRectGetMinX(base)+CGRectGetMinX(shield);
+    CGFloat y=CGRectGetMidY(slot)-CGRectGetMinY(base)+CGRectGetMinY(shield);
+    if(x<CGRectGetMidX(safe)||x>CGRectGetMaxX(safe)+1||y<CGRectGetMinY(safe)-1||
+       y>CGRectGetMinY(safe)+84||safe.size.width<150||safe.size.height<132)return CGRectNull;
+    x=MIN(x,CGRectGetMaxX(safe)-22);
+    y=MAX(y,CGRectGetMinY(safe)+22);
+    return CGRectMake(x-22,y-22,44,44);
+}
 @implementation WCDForwardChoice310
 - (BOOL)owned {
     return !self.retired&&self.scene&&objc_getAssociatedObject(self.scene,&MultiForwardKey310)==self;
 }
 - (BOOL)live {
+    if(self.directory336){
+        UIViewController *page=self.directoryPage336;
+        UINavigationController *nav=page.navigationController;
+        return [self owned]&&!self.parked311&&!self.cancelOnly311&&page&&
+            self.scene.activationState==UISceneActivationStateForegroundActive&&
+            nav.topViewController==page&&nav.navigationBar==self.bar&&nav.navigationBar.topItem==page.navigationItem&&
+            self.base.windowScene==self.scene&&!self.base.hidden&&self.bar.window==self.base&&
+            self.source.window==self.base&&[self.source isDescendantOfView:self.bar]&&!self.source.hidden&&
+            self.source.enabled&&On176(G_contacts_brands)&&!UIAccessibilityIsReduceTransparencyEnabled();
+    }
     return [self owned]&&!self.parked311&&!self.cancelOnly311&&self.scene.activationState==UISceneActivationStateForegroundActive&&
         self.base.windowScene==self.scene&&!self.base.hidden&&self.source.window==self.base&&self.source.enabled&&
         !self.source.hidden&&!self.bar.hidden&&self.bar.window==self.base&&self.state&&
@@ -174,7 +220,7 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
         NSUInteger budget=72;
         UIView *panel=callPanel652(root,0,&budget);
         UIView *shade=nil;
-        if(panel&&[mfCommands310(panel,nil,YES) count]==3&&publishShade301(panel,sheet,&shade)){
+        if(panel&&[mfCommands310(panel,nil,YES,self.directory336) count]==(self.directory336?2:3)&&publishShade301(panel,sheet,&shade)){
             self.panel=panel;self.shade=shade;
         }
     }else if(self.panel.superview&&(!self.shade||self.shade.window!=sheet||self.shade.hidden)){
@@ -227,7 +273,7 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
 - (BOOL)sameHost311 {
     UIWindow *sheet=self.sheet;
     return [self owned]&&sheet&&sheet.windowScene==self.scene&&self.root311&&
-        self.root311==sheet.rootViewController.viewIfLoaded&&self.buttons.count==3;
+        self.root311==sheet.rootViewController.viewIfLoaded&&self.buttons.count==(self.directory336?2:3);
 }
 // Never infer the action from position. A transient frame or disabled Forward
 // row must not prevent an independent, still verified Cancel from closing.
@@ -238,7 +284,7 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     UIView *panel=self.panel;
     BOOL attached=panel&&panel.window==sheet&&!panel.hidden&&[panel isDescendantOfView:self.root311];
     if(mode==MFCancel310&&attached){
-        UIButton *cancel=self.buttons[2];
+        UIButton *cancel=self.buttons.lastObject;
         NSString *caption=cancel.currentAttributedTitle.string?:cancel.currentTitle;
         if(!caption.length)caption=cancel.accessibilityLabel;
         WCDForwardMode310 spoken=mfRole310(cancel.accessibilityLabel);
@@ -251,8 +297,13 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
         panel=callPanel652(self.root311,0,&budget);
     }
     if(!panel||panel.window!=sheet)return nil;
-    NSArray<UIButton *> *now=mfCommands310(panel,nil,mode==MFCancel310);
-    if(now.count!=3)return nil;
+    NSArray<UIButton *> *now=mfCommands310(panel,nil,mode==MFCancel310,self.directory336);
+    if(self.directory336){
+        if(now.count!=2)return nil;
+        if(mode==MFCancel310)return now.lastObject!=self.buttons.firstObject?now.lastObject:nil;
+        return mode==MFPrivacy336&&now.firstObject==self.buttons.firstObject?now.firstObject:nil;
+    }
+    if(now.count!=3||mode<MFSingle310||mode>MFCancel310)return nil;
     BOOL same=now[0]==self.buttons[0]&&now[1]==self.buttons[1]&&now[2]==self.buttons[2];
     if(!same){
         // A freshly built chooser may supply a verified cancellation. Never
@@ -351,6 +402,7 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     self.sent=YES;self.epoch311++;
     self.anchor.userInteractionEnabled=NO;
     if(mode==MFCancel310){mfCancel310++;mfStage310=@"cancel";}
+    else if(mode==MFPrivacy336){directorySelected336++;}
     else if(mode==MFSingle310){mfSingle310++;mfStage310=@"single";}
     else {mfMerged310++;mfStage310=@"merged";}
     [self checkClose311];
@@ -375,6 +427,12 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     if(![self live]||self.sheet.windowScene!=self.scene||!self.shield.window)return CGRectNull;
     CGRect safe=UIEdgeInsetsInsetRect(self.shield.bounds,self.base.safeAreaInsets);
     if(!goodRect(safe)||safe.size.width<150||safe.size.height<132)return CGRectNull;
+    if(self.directory336){
+        // Normalize the real trailing button in the source window first.
+        // A moving sheet panel has a different origin during its slide.
+        CGRect slot=[self.source convertRect:self.source.bounds toView:self.base];
+        return directoryAnchor336(slot,self.base.bounds,self.shield.bounds,safe);
+    }
     // Read the real glass in its OWN window. Only carry the bottom inset
     // into the full-size sheet. The two windows need not share an origin.
     UIView *glass=self.state.backing;
@@ -431,9 +489,9 @@ static NSArray<UIButton *> *mfCommands310(UIView *panel,NSMutableArray<NSString 
     self.anchor=anchor;
     __weak typeof(self) weak=self;
     NSMutableArray *actions=[NSMutableArray arrayWithCapacity:2];
-    for(unsigned i=0;i<2;i++){
-        UIImage *image=[UIImage systemImageNamed:i?@"square.stack":@"arrowshape.turn.up.right"];
-        WCDForwardMode310 mode=i?MFMerged310:MFSingle310;
+    for(unsigned i=0;i<(self.directory336?1U:2U);i++){
+        UIImage *image=[UIImage systemImageNamed:self.directory336?@"hand.raised":i?@"square.stack":@"arrowshape.turn.up.right"];
+        WCDForwardMode310 mode=self.directory336?MFPrivacy336:i?MFMerged310:MFSingle310;
         UIAction *action=[UIAction actionWithTitle:titles[i] image:image identifier:nil handler:^(__unused UIAction *a){
             WCDForwardChoice310 *menu=weak;
             if([menu owned]&&menu.opened&&!menu.sent&&!menu.choice&&[menu live])menu.choice=mode;
@@ -493,7 +551,7 @@ static BOOL mfInspect310(WCDForwardChoice310 *menu,UIWindow *window){
     UIScrollView *panel=callPanel652(root,0,&budget);
     if(!panel){mfStage310=@"panel";return NO;}
     NSMutableArray *titles=[NSMutableArray arrayWithCapacity:3];
-    NSArray *buttons=mfCommands310(panel,titles,NO);
+    NSArray *buttons=mfCommands310(panel,titles,NO,menu.directory336);
     if(!buttons){mfStage310=@"signature";return NO;}
     UIView *shade=nil;
     if(!publishShade301(panel,window,&shade)){mfStage310=@"backdrop";return NO;}
