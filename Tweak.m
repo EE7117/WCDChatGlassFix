@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.333: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.334: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.333. Read preferences once on the main thread.
+// WCDGlass117 0.5.334. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -3668,7 +3668,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.333";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.334";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3676,7 +3676,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.333 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.334 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -24734,7 +24734,11 @@ static BOOL directSearchPage599(UIViewController *page){
     return [name isEqualToString:@"AddFriendEntryViewController"]||[name isEqualToString:@"OpenIMFriendViewController"]||
         [name isEqualToString:@"TemplateMsgSearchViewController"];
 }
+// This marker records the first confirmed result class, never the query.
 static char FTSHistoryKey198;
+static BOOL ftsExtra334(Class cls){
+    return cls&&(cls==NSClassFromString(@"FTSFeatureCell")||cls==NSClassFromString(@"FTSFavCell"));
+}
 static BOOL historyChrome324(UIViewController *page){
     return page&&(page.class==NSClassFromString(@"FTSMsgScopeViewController")||
                   objc_getAssociatedObject(page,&FTSHistoryKey198)!=nil);
@@ -24804,6 +24808,7 @@ static void addFriendSearchBase600(UIViewController *page,WCGCardRecord *record,
 }
 
 @interface WCGSearchAction619 : NSObject
+@property(nonatomic) BOOL wantsButton334;
 @property(nonatomic,weak) UIButton *button;
 @property(nonatomic,strong) UIView *surface;
 @property(nonatomic,strong) NSMutableArray<UIView *> *nativePaint;
@@ -24812,6 +24817,7 @@ static void addFriendSearchBase600(UIViewController *page,WCGCardRecord *record,
 @end
 @implementation WCGSearchAction619
 - (void)restore {
+    if(self.wantsButton334)nativeBind246(self.material,nil);
     restoreSources(self.nativePaint);
     [self.nativePaint removeAllObjects];
     [self.surface removeFromSuperview];
@@ -24897,22 +24903,44 @@ static WCGSearchAction619 *searchActionPlate664(CGRect bounds,BOOL back,BOOL fla
     return record;
 }
 
-static WCGSearchAction619 *readerSearchActionSync619(WCGSearchAction619 *record,UIButton *button,
-    UIView *coordinate,UIView *host,CGRect frame,BOOL back){
+// One native symbol button for each action. The original control still
+// receives touches and accessibility, including its expanded hit bounds.
+static WCGSearchAction619 *ftsAction334(CGRect bounds,BOOL back,UIButton *source){
+    UIImage *symbol=[UIImage systemImageNamed:back?@"chevron.left":@"xmark" withConfiguration:
+        [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightMedium]];
+    if(!symbol)return nil;
+    WCDNativeSurface246 *plate=nativeSurface246(bounds,CGRectGetHeight(bounds)*.5);
+    if(!plate)return nil;
+    UIButtonConfiguration *style=plate.renderer.configuration;
+    style.image=symbol;
+    style.baseForegroundColor=UIColor.labelColor;
+    plate.renderer.configuration=style;
+    plate.tag=CardTag;
+    [plate bind:source];
+    WCGSearchAction619 *record=[WCGSearchAction619 new];
+    record.material=plate;record.surface=plate;
+    record.nativePaint=[NSMutableArray arrayWithCapacity:2];
+    return record;
+}
+static WCGSearchAction619 *readerSearchActionSync334(WCGSearchAction619 *record,UIButton *button,
+    UIView *coordinate,UIView *host,CGRect frame,BOOL back,BOOL interactive){
     if(![button isKindOfClass:UIButton.class]||button.hidden||!goodRect(frame)||!isWithin(button,host)||!isWithin(host,coordinate)){
         [record restore];
         return nil;
     }
     BOOL flat=flatListMaterials592();
-    if(record.button!=button||[record.material isKindOfClass:WCGFlatListCard592.class]!=flat||
+    BOOL native=interactive&&!flat;
+    if(record.button!=button||record.wantsButton334!=native||[record.material isKindOfClass:WCGFlatListCard592.class]!=flat||
        fabs(CGRectGetHeight(record.surface.bounds)-CGRectGetHeight(frame))>.5){
         [record restore];
         record=nil;
     }
     if(!record){
         CGRect bounds=(CGRect){CGPointZero,frame.size};
-        record=searchActionPlate664(bounds,back,flat);
+        if(native)record=ftsAction334(bounds,back,button);
+        if(!record)record=searchActionPlate664(bounds,back,flat);
         if(!record)return nil;
+        record.wantsButton334=native;
         record.button=button;
     }
     // Keep both the native hit target and accessibility element intact. A
@@ -24938,6 +24966,11 @@ static WCGSearchAction619 *readerSearchActionSync619(WCGSearchAction619 *record,
     return record;
 }
 
+static WCGSearchAction619 *readerSearchActionSync619(WCGSearchAction619 *record,UIButton *button,
+    UIView *coordinate,UIView *host,CGRect frame,BOOL back){
+    return readerSearchActionSync334(record,button,coordinate,host,frame,back,NO);
+}
+
 static CGRect noticeSearchActions619(UIViewController *page,UIView *search,UIView *plate,CGRect field){
     UIView *row=plate.superview.superview;
     UIButton *back=nil,*cancel=nil;
@@ -24958,8 +24991,10 @@ static CGRect noticeSearchActions619(UIViewController *page,UIView *search,UIVie
     if(history){backFrame.origin.x-=3;cancelFrame.origin.x+=3;}
     CGFloat left=CGRectGetMaxX(backFrame)+gap,right=CGRectGetMinX(cancelFrame)-gap;
     if(right-left<90){readerSearchActionsClear619(page);return field;}
-    actions.back=readerSearchActionSync619(actions.back,back,search,history?search:back.superview,backFrame,YES);
-    actions.cancel=readerSearchActionSync619(actions.cancel,cancel,search,(enterprise||history)?search:cancel.superview,cancelFrame,NO);
+    BOOL extra=history&&ftsExtra334(objc_getAssociatedObject(page,&FTSHistoryKey198));
+    if(extra&&!sides176()){readerSearchActionsClear619(page);return field;}
+    actions.back=readerSearchActionSync334(actions.back,back,search,history?search:back.superview,backFrame,YES,extra);
+    actions.cancel=readerSearchActionSync334(actions.cancel,cancel,search,(enterprise||history)?search:cancel.superview,cancelFrame,NO,extra);
     if(!actions.back)left=CGRectGetMinX(field);
     if(!actions.cancel)right=CGRectGetMaxX(field);
     if(right-left>=90)return CGRectMake(left,field.origin.y,right-left,field.size.height);
@@ -26616,8 +26651,9 @@ static void ftsHeader198(UIViewController *page){
     if(!historyChrome324(page))return;
     UIView *bar=remarkChild538(page.viewIfLoaded,@"WCSearchBar");
     WCGCardRecord *record=objc_getAssociatedObject(page,&SettingsRootSearchKey592);
-    if(record&&record.searchOwner!=bar)settingsSearchClear592(page);
-    if(bar&&groupMemberSearchPlate557(bar))directSearchSync599(page,bar);
+    UIView *plate=groupMemberSearchPlate557(bar);
+    if(record&&(record.searchOwner!=bar||(plate&&record.host!=plate)))settingsSearchClear592(page);
+    if(plate)directSearchSync599(page,bar);
 }
 // A scoped conversation has its own bar and no FTSDetailResult history
 // marker. Never run the detail-page row classifier on this nested table.
@@ -26671,7 +26707,7 @@ static CGRect ftsCardFrame198(CGRect first,CGRect last,CGFloat width){
     if(height<32||height>960)return CGRectNull;
     return CGRectMake(8,CGRectGetMinY(first)+3,width-16,height-6);
 }
-// 0 = message, 1 = title, -1 = unavailable, -2 = an unsupported first row.
+// 0 = result, 1 = title, -1 = unavailable, -2 = an unsupported first row.
 // Pagination may append messages without ever bringing row zero back onscreen.
 static NSInteger ftsFirst199(NSInteger observed,NSInteger remembered,NSUInteger previousCount,NSUInteger count){
     if(!count)return -1;
@@ -26685,6 +26721,9 @@ static BOOL ftsPending199(BOOL pending,NSInteger observed,NSInteger previousDisp
 }
 static NSUInteger ftsFallback199(CGFloat height){
     return height>=34&&height<49?1:0;
+}
+static BOOL ftsTallTitle334(CGFloat height){
+    return height>=50&&height<51;
 }
 static char FTSSectionsKey199;
 @interface WCGFTSSection199 : NSObject
@@ -26748,7 +26787,8 @@ static BOOL ftsPrepare199(WCGFTSSections199 *memory,UITableView *table,NSArray<N
         if(leading){
             NSIndexPath *actual=[table indexPathForCell:leading];
             if(actual&&![actual isEqual:zero])observed=-2;
-            else if(actual||path.row==0)observed=ftsTitle198(leading)?1:ftsMessage198(leading)?0:-2;
+            else if(actual||path.row==0)
+                observed=ftsTitle198(leading)?1:(ftsMessage198(leading)||ftsExtra334(leading.class))?0:-2;
         }
         NSNumber *key=@(section);
         WCGFTSSection199 *entry=memory.entries[key];
@@ -26796,7 +26836,8 @@ static NSArray<WCGSettingsGroup530 *> *ftsGroups198(UITableView *table,NSArray<N
         UITableViewCell *cell=rows[index++];
         if(!cell||cell.hidden||cell.alpha<.95||cell.superview!=table)continue;
         BOOL title=ftsTitle198(cell),message=ftsMessage198(cell);
-        if(!title&&!message&&(detail||!ftsOverviewRow198(cell)))continue;
+        BOOL extra=ftsExtra334(cell.class);
+        if(!title&&!message&&!extra&&(detail||!ftsOverviewRow198(cell)))continue;
         if(path.section!=section){
             section=path.section;
             count=[table numberOfRowsInSection:section];
@@ -26808,7 +26849,10 @@ static NSArray<WCGSettingsGroup530 *> *ftsGroups198(UITableView *table,NSArray<N
                 NSIndexPath *zero=[NSIndexPath indexPathForRow:0 inSection:section];
                 UITableViewCell *leading=path.row==0?cell:[table cellForRowAtIndexPath:zero];
                 CGFloat h=leading?0:CGRectGetHeight([table rectForRowAtIndexPath:zero]);
-                first=ftsTitle198(leading)||(!leading&&h>=34&&h<49)?1:0;
+                // Some overview titles include an 8pt spacer (50.33pt).
+                // Keep the same group when that title scrolls out of view.
+                BOOL tall=!leading&&(extra||cell.class==NSClassFromString(@"FTSMoreCell"))&&ftsTallTitle334(h);
+                first=ftsTitle198(leading)||(!leading&&ftsFallback199(h))||tall?1:0;
             }
         }
         if(detail&&first>=count)continue;
@@ -26878,10 +26922,13 @@ static void ftsResultsSync198(UIViewController *page,UITableView *layoutTable){
         WCGRowBatch655 rows={nil};
         NSUInteger signature=addressBookSignature558(table,paths,rows);
         if(detail&&!objc_getAssociatedObject(page,&FTSHistoryKey198)){
-            BOOL found=NO;
-            for(NSUInteger i=0;i<paths.count;i++)if(ftsMessage198(rows[i])){found=YES;break;}
-            if(!found)return;
-            objc_setAssociatedObject(page,&FTSHistoryKey198,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            Class confirmed=Nil;
+            for(NSUInteger i=0;i<paths.count;i++){
+                if(rows[i].superview!=table||rows[i].hidden||rows[i].alpha<.02)continue;
+                if(ftsMessage198(rows[i])||ftsExtra334(rows[i].class)){confirmed=rows[i].class;break;}
+            }
+            if(!confirmed)return;
+            objc_setAssociatedObject(page,&FTSHistoryKey198,confirmed,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             ftsHeader198(page);
         }else if(detail&&!layoutTable)ftsHeader198(page);
         WCGFTSSections199 *memory=nil;
@@ -26918,7 +26965,7 @@ static void ftsResultsSync198(UIViewController *page,UITableView *layoutTable){
         contactCardsApply531(state,groups,host.canvas,nil,nil,&ftsMounts198,&ftsRestores198);
         if(!state.surfaces.count){contactCardsClear531(page,&FTSResultsKey198,&ftsRestores198);return;}
         contactDetailsTableFill539(state,table,host);
-        if(!detail)ftsVisibility198(state);
+        if(!detail||ftsExtra334(objc_getAssociatedObject(page,&FTSHistoryKey198)))ftsVisibility198(state);
         // First mount converted the table to a transparent foreground.
         // Resolve the full-width bands before this same transaction commits.
         if(!hadCanvas)baseSearch323(page,table);
@@ -28232,6 +28279,19 @@ static void readerSearchReport604(UIViewController *page,NSMutableString *out){
             (unsigned long)ftsMounts198,(unsigned long)ftsReuses198,(unsigned long)ftsRestores198,
             NSStringFromClass((record.glass?:web.roomSearchGlass).class)?:@"-",
             actions.back.surface.window!=nil,actions.cancel.surface.window!=nil];
+        NSUInteger feature=0,favorite=0,covered=0,opaque=0;
+        for(UIView *row in cards.table.subviews){
+            if(row.hidden||!ftsExtra334(row.class)||!CGRectIntersectsRect(row.frame,cards.table.bounds))continue;
+            if(row.class==NSClassFromString(@"FTSFeatureCell"))feature++;else favorite++;
+            if(settingsHasFill530(row))opaque++;
+            for(UIView *card in cards.surfaces.objectEnumerator){
+                if(!card.hidden&&card.superview&&CGRectContainsPoint(card.frame,row.center)){covered++;break;}
+            }
+        }
+        [out appendFormat:@"fts334 feature=%lu favorite=%lu covered=%lu opaque=%lu nativeBack=%d nativeCancel=%d\n",
+            (unsigned long)feature,(unsigned long)favorite,(unsigned long)covered,(unsigned long)opaque,
+            [actions.back.material isKindOfClass:WCDNativeSurface246.class],
+            [actions.cancel.material isKindOfClass:WCDNativeSurface246.class]];
         WCGFTSSections199 *memory=objc_getAssociatedObject(cards,&FTSSectionsKey199);
         if(memory)[out appendFormat:@"ftsFirst199 observed=%lu remembered=%lu estimated=%lu unsupported=%lu watching=%d\n",
             (unsigned long)memory.observed,(unsigned long)memory.remembered,(unsigned long)memory.estimated,
@@ -36822,7 +36882,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.333";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.334";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

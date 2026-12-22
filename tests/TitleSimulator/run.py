@@ -122,12 +122,14 @@ def prepare(dest):
     for sig in ('static BOOL addressBookNeutral558(UIView *view){',
                 'static BOOL groupRoomNoExistingGlass545(UIView *host,UIView *region,NSUInteger budget){',
                 'static BOOL contactCardSameFrame566(CGRect a,CGRect b){',
+                'static BOOL ftsExtra334(Class cls){',
                 'static BOOL historyChrome324(UIViewController *page){',
                 'static BOOL directSearchOwner599(UIViewController *page,UIView *search){',
                 'static UIView *groupMemberSearchPlate557(UIView *bar){',
                 'static void paintReaderSearchBase604(UIView *root,UIView *search){'):
         extra += function(src,sig)
     (dest/'SheetFunctions324.inc').write_text(extra + sheet +
+        function(src,'static void ftsHeader198(UIViewController *page){') +
         function(src,'static void ftsScopeSync324(UIViewController *page){'))
     (dest/'Shell.inc').write_text(src[src.index('@interface WCGGlassSurface : UIView'):
                                       src.index('static WCGGlassSurface *newGlass(')])

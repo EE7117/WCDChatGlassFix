@@ -39,6 +39,12 @@ static void settingsSearchClear592(UIViewController *page){
 @implementation MMPageSheetNavigationBar @end
 @interface MMUILabel : UILabel @end
 @implementation MMUILabel @end
+@interface FTSFeatureCell : UITableViewCell @end
+@implementation FTSFeatureCell @end
+@interface FTSFavCell : UITableViewCell @end
+@implementation FTSFavCell @end
+@interface FTSDetailResultViewController : UIViewController @end
+@implementation FTSDetailResultViewController @end
 @interface MMTagTextField : UITextField @end
 @implementation MMTagTextField @end
 @interface MMBarItemCustomView : UIView @end
@@ -135,6 +141,38 @@ static unsigned fixtureBase324(UIViewController *parent,UIColor *base,UIColor *p
     [bar removeFromSuperview];ftsScopeSync324(scope);
     if(reused&&paint.layer.opacity==1&&!material.superview&&!actions.back.surface.superview)bits|=64;
     [scope willMoveToParentViewController:nil];[scope.view removeFromSuperview];[scope removeFromParentViewController];
+
+    // Same direct WCSearchBar as the feature detail tree. Verify fallback
+    // before identification, native feedback, reuse, hit areas and cleanup.
+    BOOL detailOK=!ftsExtra334(Nil)&&!ftsExtra334(FTSSearchCell.class);
+    for(Class cls in @[FTSFeatureCell.class,FTSFavCell.class]){
+        FTSDetailResultViewController *detailPage=[FTSDetailResultViewController new];
+        [parent addChildViewController:detailPage];
+        detailPage.view.frame=CGRectMake(0,0,w,520);
+        [parent.view addSubview:detailPage.view];[detailPage didMoveToParentViewController:parent];
+        [detailPage.view addSubview:bar];
+        ftsHeader198(detailPage);
+        detailOK&=!objc_getAssociatedObject(detailPage,&SettingsRootSearchKey592);
+        objc_setAssociatedObject(detailPage,&FTSHistoryKey198,cls,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        ftsHeader198(detailPage);
+        WCGSearchActions619 *buttons=objc_getAssociatedObject(detailPage,&ReaderSearchActionsKey619);
+        WCGCardRecord *input=objc_getAssociatedObject(detailPage,&SettingsRootSearchKey592);
+        UIView *left=buttons.back.surface,*right=buttons.cancel.surface,*pill334=input.glass;
+        detailOK&=[left isKindOfClass:WCDNativeSurface246.class]&&[right isKindOfClass:WCDNativeSurface246.class]&&
+            [nativeControls246 objectForKey:back]==left&&[nativeControls246 objectForKey:cancel]==right&&
+            !left.userInteractionEnabled&&!right.userInteractionEnabled&&pill334.superview==bar&&paint.layer.opacity==0&&
+            !CGRectIntersectsRect(left.frame,pill334.frame)&&!CGRectIntersectsRect(right.frame,pill334.frame);
+        for(int i=0;i<30;i++)ftsHeader198(detailPage);
+        detailOK&=buttons.back.surface==left&&buttons.cancel.surface==right&&input.glass==pill334&&
+            CGRectEqualToRect(original,field.frame)&&[bar hitTest:left.center withEvent:nil]==back&&
+            [bar hitTest:right.center withEvent:nil]==cancel;
+        [bar removeFromSuperview];ftsHeader198(detailPage);
+        detailOK&=!left.superview&&!right.superview&&!pill334.superview&&paint.layer.opacity==1&&
+            ![nativeControls246 objectForKey:back]&&![nativeControls246 objectForKey:cancel];
+        [detailPage willMoveToParentViewController:nil];[detailPage.view removeFromSuperview];
+        [detailPage removeFromParentViewController];
+    }
+    if(detailOK)bits|=4096;
 
     UIView *host=block314(parent.view,CGRectMake(0,130,w,500),paper);
     UIView *body=block314(host,host.bounds,paper);

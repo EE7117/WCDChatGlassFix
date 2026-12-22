@@ -1,4 +1,4 @@
-"""Check the FTS overview and history buckets, optionally against the two UI traces."""
+"""Check search buckets and optionally replay redacted overview and detail geometry."""
 from pathlib import Path
 import re
 import subprocess
@@ -20,11 +20,23 @@ assert sync.index('profileBackdropBehind532(host,table)') < sync.index('contactC
 assert 'profileBackdropAlign532' in sync and 'profileCardsHaveRepaint535' in sync
 assert 'signature==prior.groupLayoutSignature' in sync
 assert 'ftsResultsSync198(page,table)' in function('contentTableFirstLayout564')
-assert "if(!detail)ftsVisibility198(state);" in sync
+assert "if(!detail||ftsExtra334(objc_getAssociatedObject(page,&FTSHistoryKey198)))ftsVisibility198(state);" in sync
 assert "host.hidden=table.layer.hidden" in source and "removeObserver:self forKeyPath:@\"hidden\" context:&FTSVisibilityKey198" in source
 assert 'ftsClear198(page,YES)' in function('ftsDetailGone198')
 assert 'else if(enterprise||history)frame=noticeSearchActions619' in function('directSearchSync599')
 assert 'settingsSearchClear592(page)' in function('ftsClear198')
+assert 'ftsExtra334(rows[i].class)' in sync and 'rows[i].superview!=table' in sync
+assert 'ftsExtra334(leading.class)' in source
+groups = source[source.index('static NSArray<WCGSettingsGroup530 *> *ftsGroups198'):source.index('static void ftsResultsSync198')]
+assert 'ftsExtra334(cell.class)' in groups and 'if(!title&&!message&&!extra&&' in groups
+assert 'addressBookRowPaint558(cell,WCGAddressBookNone558)' in groups
+assert 'ftsExtra334(objc_getAssociatedObject(page,&FTSHistoryKey198))' in function('noticeSearchActions619')
+assert 'nativeSurface246(' in function('ftsAction334') and '[plate bind:source]' in function('ftsAction334')
+assert 'nativeBind246(self.material,nil)' in source
+assert 'fts334 feature=' in source
+for name in ('FTSFeatureCell','FTSFavCell'):
+    assert '@"'+name+'"' in function('ftsExtra334')
+
 for op in ('reloadData', 'layoutIfNeeded', 'setContentOffset', 'dispatch_after', 'CADisplayLink', 'addTarget:', '.text', '.delegate='):
     assert op not in source[source.index('static char FTSResultsKey198'):source.index('static char WebSearchGlassKey567')]
 
@@ -42,11 +54,16 @@ struct NSRange{NSUInteger location,length;};
 struct CGRect { struct {double x,y;} origin; struct {double width,height;} size; };
 constexpr CGRect CGRectNull{};
 #define MIN min
+#define CGRectGetHeight(r) ((r).size.height)
+#define CGRectGetMinX(r) ((r).origin.x)
+#define CGRectGetMaxX(r) ((r).origin.x+(r).size.width)
+#define YES true
+#define NO false
 #define CGRectGetMinY(r) ((r).origin.y)
 #define CGRectGetMaxY(r) ((r).origin.y+(r).size.height)
 static CGRect CGRectMake(double x,double y,double w,double h){return {{x,y},{w,h}};}
 """ + ''.join(function(name) for name in (
-    'goodRect', 'ftsBucket198', 'ftsCardFrame198', 'ftsFirst199', 'ftsFallback199', 'ftsPending199'
+    'goodRect', 'ftsBucket198', 'ftsCardFrame198', 'ftsFirst199', 'ftsFallback199', 'ftsPending199', 'ftsTallTitle334', 'readerSearchActionFrame620'
 )) + r"""
 // Simulate observing row zero before scrolling. Check the actual membership
 // of the first two cards, not just their number.
@@ -116,6 +133,19 @@ int main(){
     assert(!goodRect(ftsCardFrame198(first,seventh,375)));
     auto card2=ftsCardFrame198(eighth,eighth,440);
     assert(fabs(card2.origin.y-CGRectGetMaxY(card)-6)<.01);
+    assert(ftsTallTitle334(50.33333)&&ftsTallTitle334(50.5));
+    assert(!ftsTallTitle334(49)&&!ftsTallTitle334(51)&&!ftsTallTitle334(71.67));
+    for(int w=280;w<=1024;w++){
+        auto bar=CGRectMake(0,0,w,46),field=CGRectMake(41,10,w-94,36);
+        auto back=readerSearchActionFrame620(field,bar,YES);
+        auto cancel=readerSearchActionFrame620(field,bar,NO);
+        back.origin.x-=3;cancel.origin.x+=3;
+        assert(CGRectGetMinX(back)==3&&CGRectGetMaxX(cancel)==w-3);
+        assert(CGRectGetMaxX(back)+4<=49&&CGRectGetMinX(cancel)-4>=w-61);
+        assert(CGRectGetMinX(cancel)-CGRectGetMaxX(back)-8>=90);
+        auto four=ftsCardFrame198(CGRectMake(0,152.333,w,71.6667),CGRectMake(0,367.333,w,71.6667),w);
+        assert(four.origin.x==8&&four.size.width==w-16&&fabs(four.size.height-280.6667)<.01);
+    }
 """
 for path in sys.argv[1:]:
     text = Path(path).read_text()
@@ -128,6 +158,26 @@ for path in sys.argv[1:]:
             name,xy,size=m.groups()
             cells.append((name,tuple(map(float,(xy+','+size).split(',')))))
     cells.sort(key=lambda row:row[1][1])
+    extras=[i for i,(name,_) in enumerate(cells) if name in ('FTSFeatureCell','FTSFavCell')]
+    if extras:
+        if 'chatClass=FTSDetailResultViewController ' in text:
+            assert extras==[1,2,3,4] and cells[0][0]=='FTSFirstTitleCell'
+            assert all(cells[i][0]=='FTSFeatureCell' for i in extras)
+            assert all((' '+name+' rect=') in tree for name in ('WCSearchBar','MMTagTextField','MMBarButton','MMNavigationAdaptiveButton'))
+            start,end=extras[0],extras[-1]
+        else:
+            assert 'chatClass=FTSHomeViewController ' in text and len(extras)==1
+            start=extras[0]
+            end=start+1
+            assert cells[start-1][0]=='FTSFirstTitleCell' and cells[end][0]=='FTSMoreCell'
+        first,last=cells[start][1],cells[end][1]
+        pair=','.join('CGRectMake('+','.join(map(str,v))+')' for v in (first,last))
+        cpp+='{ auto card=ftsCardFrame198('+pair+',440);'
+        cpp+='assert(goodRect(card)&&card.origin.x==8&&card.size.width==424);'
+        cpp+='assert(fabs(card.origin.y-'+str(first[1]+3)+')<.01);'
+        cpp+='assert(fabs(CGRectGetMaxY(card)-'+str(last[1]+last[3]-3)+')<.01);}\n'
+        print('Replay',cells[start][0],end-start+1,'rows, title excluded')
+        continue
     assert cells[0][0]=='FTSFirstTitleCell'
     if 'chatClass=FTSDetailResultViewController ' in text:
         assert ' WCSearchBar rect=' in tree and ' MMTagTextField rect=' in tree
