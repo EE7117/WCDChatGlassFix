@@ -10,6 +10,8 @@
 
 ## 0.5.332 · 移除独立头像功能，只在冷启动配合 WeChatX
 
+源码 `8d21823305`，Codex 本地 arm64 编译和全量回归共 47 秒。96 项 Python 检查、17 项 C 测试、外观几何与启动判断的 ASan/UBSan 检查通过。iOS 测试宿主和插件通过 ARC 语法检查，本地没有运行模拟器或真机。校验了 70 项二进制标记、内部版本唯一、无旧开关／选项／头像写入钩子标记、动态依赖不变和 ZIP 内容一致。`WCDGlass117-0.5.332-8d21823305-local.dylib` SHA-256 为 `30fb36b73cbc56403dc1f68b38a5d8ffb607dd8b56672bec64ee4cc37ab99b98`。
+
 从 `631d55e` 继续，按维护者要求移除 331 的全局头像开关、比例选择、恢复设置文案和头像全局钩子。旧偏好保留供降级，本版不读取。设置目录改为 103 个键，10 个分组、92 个子项及总开关。`WCDAppearance331.inc` 仅负责分割线。语音气泡、侧滑、玻璃和天气逻辑不变。
 
 - 两份 WeChatX 样本都有 WXRoundAvatarHeadState。只读 `com.wkk.WeChatX` 偏好域中的 `wkkRoundAvatar`、可选的 `wkkLaunchSnapshot.wkkRoundAvatar` 和 `wkkAvatarRadius`。常规开关须开启，启动快照存在时也须开启，比例为正才生效。缺插件、配置不可用或 WCD 总开关／全局外观关闭时跳过。未写入对方偏好或调用对方私有实现。原始插件和诊断不入库。
