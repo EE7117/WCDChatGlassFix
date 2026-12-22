@@ -56,7 +56,8 @@ static void snackClear319(WCDSnackState319 *s,UIView *node){
     UIColor *color=node.backgroundColor;
     if(!color||CGColorGetAlpha(color.CGColor)<.01)return;
     WCDSnackInk319 *ink=snackPart319(s,node);
-    ink.fill=color;ink.opaque=node.opaque;
+    if(!ink.fill)ink.opaque=node.opaque;
+    ink.fill=color;
     node.backgroundColor=UIColor.clearColor;node.opaque=NO;
 }
 static void snackLabel319(WCDSnackState319 *s,UIView *node,UIColor *color){
@@ -94,6 +95,10 @@ static void snackPaint319(UIView *v,WCDSnackState319 *s,BOOL animate){
     UIView *title=toastPart318(v,@"titleLabel"),*action=toastPart318(v,@"actionLabel");
     UIView *op=toastPart318(v,@"actionView");
     UIView *tick=toastPart318(v,@"titleImageView"),*arrow=toastPart318(v,@"actionImageView");
+    // The sticker result retains an invisible action label and chevron.
+    // Leave their appearance alone, including on reuse after a favourite.
+    if(!toastVisible318(action))action=nil;
+    if(!toastVisible318(arrow))arrow=nil;
     int budget=16;
     NSString *text=toastSingle319(title,0,&budget);
     if(!text.length){
@@ -124,7 +129,7 @@ static void snackPaint319(UIView *v,WCDSnackState319 *s,BOOL animate){
         toastWeather318(pill,YES);
         if(animate)toastScale318(pill,NO,.16);
         snackMade319++;
-        if(action||op)snackAction319++;
+        if(action||toastVisible318(op))snackAction319++;
     }else{
         if(!CGRectEqualToRect(pill.frame,v.bounds))pill.frame=v.bounds;
         if(!CGRectEqualToRect(pill.material.frame,pill.bounds))pill.material.frame=pill.bounds;

@@ -48,6 +48,54 @@ static unsigned hits319;
 }
 @end
 
+// Match the 408 x 51 pt snack from the trace, adapting its width to the host.
+// WeChat leaves the action views attached but hidden for a sticker result.
+static NSUInteger stickerFixture321(UIView *root){
+    CGFloat w=root.bounds.size.width-32;
+    MMSnackBarView *bar=[[MMSnackBarView alloc] initWithFrame:CGRectMake(16,root.bounds.size.height-193,w,51)];
+    bar.opaque=YES;
+    bar.titleLabel.text=@"已添加表情";
+    CGRect text=CGRectMake(51,16,w-91,19),icon=CGRectMake(16,12,27,27);
+    bar.titleLabel.frame=text;bar.titleImageView.frame=icon;
+    bar.indicator.hidden=YES;
+    [bar addSubview:bar.actionImageView];[bar addSubview:bar.actionLabel];
+    bar.actionLabel.frame=CGRectZero;
+    bar.actionLabel.hidden=bar.actionImageView.hidden=bar.actionView.hidden=YES;
+    UIColor *ink=bar.actionLabel.textColor;
+    CAShapeLayer *mask=[CAShapeLayer layer];mask.frame=bar.bounds;
+    mask.path=[UIBezierPath bezierPathWithRoundedRect:bar.bounds cornerRadius:8].CGPath;
+    bar.layer.mask=mask;
+    bar.alpha=0;bar.transform=CGAffineTransformMakeScale(.9,.9);
+    unsigned long actions=snackAction319,made=snackMade319;
+    [root addSubview:bar];[bar applyLayout];
+    WCDToast318 *p=snackState319(bar).pill;
+    NSUInteger flags=0;
+    if(p&&p.radius==25.5&&CGRectEqualToRect(p.frame,bar.bounds)&&
+       [p.material isKindOfClass:UIVisualEffectView.class]&&
+       [[(UIVisualEffectView *)p.material effect] isKindOfClass:NSClassFromString(@"UIGlassEffect")]&&
+       !p.userInteractionEnabled&&p.accessibilityElementsHidden&&[wsToastRims318 containsObject:p])flags|=1;
+    bar.alpha=1;bar.transform=CGAffineTransformIdentity;
+    bar.backgroundColor=UIColor.darkGrayColor;
+    for(int i=0;i<100;i++)[bar createOrUpdateLayout];
+    if(snackMade319==made+1&&snackState319(bar).pill==p&&bar.layer.mask==mask&&
+       [bar.backgroundColor isEqual:UIColor.clearColor]&&!bar.opaque&&
+       CGRectEqualToRect(text,bar.titleLabel.frame)&&CGRectEqualToRect(icon,bar.titleImageView.frame)&&
+       [bar.titleImageView.tintColor isEqual:UIColor.systemGreenColor]&&[bar.titleLabel.textColor isEqual:UIColor.labelColor])flags|=2;
+    if(bar.actionView.hidden&&bar.actionImageView.hidden&&bar.actionLabel.hidden&&
+       [bar.actionLabel.textColor isEqual:ink]&&snackAction319==actions)flags|=4;
+    bar.titleLabel.text=@"已添加到表情";[bar applyLayout];
+    if(snackState319(bar).pill==p&&toastKind318(@"表情添加失败")<0)flags|=8;
+    bar.titleLabel.text=@"正在添加表情";[bar applyLayout];
+    if(!snackState319(bar).pill&&[bar.backgroundColor isEqual:UIColor.darkGrayColor]&&bar.opaque&&
+       ![wsToastRims318 containsObject:p]&&bar.layer.mask==mask&&toastKind318(@"已添加表情包")==0)flags|=16;
+    bar.titleLabel.text=@"已添加表情";[bar applyLayout];
+    WCDToast318 *next=snackState319(bar).pill;
+    [bar removeFromSuperview];
+    if(next&&next!=p&&!snackState319(bar)&&![wsToastRims318 containsObject:next]&&
+       [bar.backgroundColor isEqual:UIColor.darkGrayColor]&&bar.layer.mask==mask)flags|=32;
+    return flags;
+}
+
 static void installSnackFixture319(UIWindow *w){
     toastInstall318();toastInstall318();
     UIViewController *home=[UIViewController new];
@@ -125,11 +173,12 @@ static void installSnackFixture319(UIWindow *w){
             bar.hidden=YES;BOOL hide=!snackState319(bar).pill;
             bar.hidden=NO;[bar removeFromSuperview];
             hide=hide&&!snackState319(bar)&&[bar.backgroundColor isEqual:UIColor.darkGrayColor];
+            NSUInteger sticker=stickerFixture321(root);
             [root addSubview:bar];[bar applyLayout];
             SnackStats319 *status=[[SnackStats319 alloc] initWithFrame:CGRectMake(12,250,width-24,260)];
             status.accessibilityIdentifier=@"snackStats";status.numberOfLines=0;
-            status.text=[NSString stringWithFormat:@"save=%d loading=%d custom=%d fallback=%d ready=%d material=%d pass=%d stable=%d follow=%d clean=%d guard=%d off=%d back=%d hide=%d errors=%lu",
-                save,loading,custom,fallback,ready,material,pass,stable,follow,clean,guard,off,back,hide,toastErrors318+snackErrors319];
+            status.text=[NSString stringWithFormat:@"save=%d loading=%d custom=%d fallback=%d ready=%d material=%d pass=%d stable=%d follow=%d clean=%d guard=%d off=%d back=%d hide=%d sticker=%lu errors=%lu",
+                save,loading,custom,fallback,ready,material,pass,stable,follow,clean,guard,off,back,hide,(unsigned long)sticker,toastErrors318+snackErrors319];
             [root addSubview:status];
         });
     });
