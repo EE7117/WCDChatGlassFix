@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.338: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.339: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.338. Read preferences once on the main thread.
+// WCDGlass117 0.5.339. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -3676,7 +3676,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.338";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.339";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3684,7 +3684,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.338 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.339 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -23667,7 +23667,11 @@ static void settingsPanelSync592(UIView *anchor,UIView *host,CGRect frame,NSArra
         [panels setObject:record forKey:anchor];
     }
     BOOL flat=flatListMaterials592();
-    if(!record.surface||[record.surface isKindOfClass:WCGFlatListCard592.class]!=flat){
+    BOOL stickerField=anchor.class==UIView.class&&host==anchor.superview&&remarkChild538(host,@"WKWebSearchView");
+    // Factory corners are configured at creation. Recreate only for a real height change.
+    BOOL resized=stickerField&&record.surface&&
+        fabs([objc_getAssociatedObject(record.surface,&ContactSelectionRadius560) doubleValue]-frame.size.height/2)>.25;
+    if(!record.surface||resized||[record.surface isKindOfClass:WCGFlatListCard592.class]!=flat){
         UIColor *tint=nil;
         if(entry){
             tint=settingsHasFill530(anchor)?anchor.backgroundColor:[record.fills objectForKey:anchor].firstObject;
@@ -23675,7 +23679,7 @@ static void settingsPanelSync592(UIView *anchor,UIView *host,CGRect frame,NSArra
             if(![[tint resolvedColorWithTraitCollection:anchor.traitCollection] getRed:&r green:&g blue:&b alpha:&a]||
                a<.5||g-r<.08||g<=b)tint=[UIColor colorWithRed:.13 green:.65 blue:.46 alpha:1];
         }
-        BOOL field=(anchor.class==UIView.class&&host==anchor.superview&&remarkChild538(host,@"WKWebSearchView"))||
+        BOOL field=stickerField||
             [NSStringFromClass(anchor.class) isEqualToString:@"FavSearchBar"]||
             [NSStringFromClass(anchor.class) isEqualToString:@"WeChat.WCSearchTextField"]||
             [NSStringFromClass(anchor.class) isEqualToString:@"SessionSelectPageSheetSearchPanelView"]||
@@ -23721,8 +23725,7 @@ static void settingsPanelSync592(UIView *anchor,UIView *host,CGRect frame,NSArra
     }
     if(!CGRectEqualToRect(record.surface.frame,frame))record.surface.frame=frame;
     titleCaption290(record.surface,anchor,anchor);
-    BOOL sticker=anchor.superview==host&&(anchor.class==UIView.class||[NSStringFromClass(anchor.class) isEqualToString:@"WKWebSearchView"])&&
-        remarkChild538(host,@"WKWebSearchView")!=nil;
+    BOOL sticker=stickerField||(anchor.superview==host&&[NSStringFromClass(anchor.class) isEqualToString:@"WKWebSearchView"]);
     [record updatePlates642:plates protect:sticker||objc_getAssociatedObject(host,&LibraryCanvasKey642)!=nil];
     [kept addObject:anchor];
 }
@@ -23792,34 +23795,43 @@ static void envelopeFormPanels620(UIViewController *page,UITableView *table,NSMa
 // Instance-local scroll tracking for the collection and Kinda surfaces.
 // No interception of UICollectionView or UIScrollView layout methods.
 static char LibraryKey641,LibraryScroll641,LibraryWeb641;
-// Keep one result card. Only the centered footer's width and position
-// leave the isolated web world. No queries, labels or URLs are sent.
+// Only numeric footer and viewport geometry leaves the isolated web world.
+// A fixed footer is composited separately from the rubber-banding document.
+// Measure its bottom inset at layout time, never drive it from scroll events.
 static NSString *const StickerSections645=
     @"const tag='data-wcg-sticker-644',chip='data-wcg-chip-645',marked=new Set(),observed=new Set();"
-    "let pending=0,move=0,last='',footer=null;"
+    "let pending=0,move=0,last='',footer=null,pinned=false,lastPinned=false;"
     "const schedule=()=>{if(!pending)pending=requestAnimationFrame(refresh)};"
     "const changes=new MutationObserver(schedule),sizes=new ResizeObserver(schedule);"
     "const clear=()=>{for(const el of marked){el.removeAttribute(tag);el.removeAttribute(chip)}marked.clear()};"
+    "const pageHeight=()=>document.compatMode==='BackCompat'?innerHeight:(document.documentElement.clientHeight||innerHeight);"
     "function send(){"
     " move=0;"
     " const w=document.documentElement.clientWidth;"
     " if(!w)return;"
-    " let box=[w,0,0];"
+    " let box=[w,0,0,0];"
     " if(footer?.isConnected){"
     "  const range=document.createRange();range.selectNodeContents(footer);"
-    "  const r=range.getBoundingClientRect();"
+    "  const r=range.getBoundingClientRect(),h=pageHeight();"
+    "  const page=document.scrollingElement||document.documentElement;"
+    "  const max=Math.max(0,page.scrollHeight-h),y=window.scrollY;"
+    "  const bounce=y-Math.max(0,Math.min(y,max));"
+    "  if(pinned&&Math.abs(bounce)>1&&lastPinned)return;"
+    "  const mid=r.top+r.height/2+(pinned?bounce:0);"
     "  if(r.height>=8&&r.height<48&&r.width>20&&r.width<w*.65&&Math.abs(r.left+r.width/2-w/2)<w*.1&&"
-    "     r.top>=0&&r.bottom<=innerHeight+1)box=[w,r.top+r.height/2,r.width];"
+    "     mid>=r.height/2&&mid+r.height/2<=h+1)box=[w,mid,r.width,pinned?h:0];"
     " }"
     " box=box.map(n=>Math.round(n*2)/2);const sig=box.join(',');"
-    " if(last!==sig){sink.postMessage(box);last=sig}"
+    " if(last!==sig){sink.postMessage(box);last=sig;lastPinned=box[3]>0}"
     "}"
-    "const scroll=()=>{if(footer&&!move)move=requestAnimationFrame(send)};"
+    "const scroll=()=>{if(footer&&!pinned&&!move)move=requestAnimationFrame(send)};"
     "function refresh(){"
     " pending=0;"
     " const body=document.body,w=document.documentElement.clientWidth;"
     " if(!body||!w)return;"
-    " changes.disconnect();clear();footer=null;"
+    " changes.disconnect();clear();footer=null;pinned=false;"
+    " window.removeEventListener('scroll',scroll,true);"
+    " if(move){cancelAnimationFrame(move);move=0}"
     " const shells=new Set([body]),q=[body],tokens=[],wideBoxes=[];"
     " let budget=224,terms=-1,limit=Infinity;"
     " for(let i=0;i<q.length&&budget;i++){"
@@ -23827,6 +23839,8 @@ static NSString *const StickerSections645=
     "  for(let el=parent.firstElementChild;el&&budget;el=el.nextElementSibling){"
     "   budget--;"
     "   if(el.matches('script,style,svg,input,textarea,img,canvas,video,[role=dialog],[role=alertdialog],[contenteditable=true]'))continue;"
+    // A display:none footer can return without resizing the document.
+    "   if((el.hidden||observed.has(el))&&shells.size<44)shells.add(el);"
     "   const r=el.getBoundingClientRect();"
     "   if(!r.width||!r.height||r.right<=0||r.left>=w)continue;"
     "   const cs=getComputedStyle(el);"
@@ -23863,6 +23877,10 @@ static NSString *const StickerSections645=
     " }"
     " if(footer){"
     "  const owner=footer.parentElement;"
+    "  const page=document.scrollingElement||document.documentElement;"
+    "  pinned=page.scrollHeight<=pageHeight()+1;"
+    "  for(let el=owner;el&&!pinned;el=el.parentElement)pinned=getComputedStyle(el).position==='fixed';"
+    "  if(!pinned)window.addEventListener('scroll',scroll,true);"
     "  const range=document.createRange();range.selectNodeContents(footer);"
     "  const box=range.getBoundingClientRect(),mid=box.top+box.height/2;"
     "  shells.add(owner);"
@@ -23894,7 +23912,6 @@ static NSString *const StickerSections645=
     " }"
     " send();"
     "}"
-    "window.addEventListener('scroll',scroll,true);"
     "window.addEventListener('resize',schedule);"
     "window.wcgStickerStop644=()=>{"
     " changes.disconnect();sizes.disconnect();clear();"
@@ -23927,6 +23944,27 @@ static void stickerStyle641(WKWebView *web,BOOL install,NSString *channel){
         @"window.wcgStickerStop644?.();document.getElementById('wcg-sticker-641')?.remove()";
     [web evaluateJavaScript:script inFrame:nil inContentWorld:world completionHandler:nil];
 }
+// A zero layout height is reserved for a normal in-flow link on a long page.
+// Pinned links keep their measured bottom inset across native viewport resizes.
+static CGRect stickerBody339(CGRect viewport,CGFloat width,CGFloat mid,CGFloat text,CGFloat height,CGRect *button){
+    CGRect body=CGRectInset(viewport,8,0);
+    body.size.height-=8;
+    *button=CGRectZero;
+    if(!goodRect(body)||!isfinite(width)||!isfinite(mid)||!isfinite(text)||!isfinite(height)||
+       width<100||height<0||mid<=0||(height>0&&height<mid))return body;
+    CGFloat scale=viewport.size.width/width;
+    CGFloat y=height>0?viewport.size.height-(height-mid)*scale:mid*scale;
+    CGFloat w=MAX(100,ceil(text*scale)+36);
+    if(scale<.35||scale>3||y<92||y>viewport.size.height-19||text*scale<=16||
+       text>=width*.65||w>body.size.width)return body;
+    *button=CGRectMake(CGRectGetMidX(viewport)-w/2,viewport.origin.y+y-19,w,38);
+    body.size.height=y-19-12;
+    return body;
+}
+static CGRect stickerFrames339(CGRect viewport,NSArray<NSNumber *> *box,CGRect *button){
+    if(box.count!=4)box=nil;
+    return stickerBody339(viewport,box[0].doubleValue,box[1].doubleValue,box[2].doubleValue,box[3].doubleValue,button);
+}
 @interface WCGStickerSections645 : NSObject
 @property(nonatomic,weak) WKWebView *web;
 @property(nonatomic,weak) WKUserContentController *controller;
@@ -23958,7 +23996,7 @@ static void stickerStyle641(WKWebView *web,BOOL install,NSString *channel){
     observer.layoutChanged=^(WKScriptMessage *message){
         WCGStickerSections645 *current=weak;
         if(!current||![current.name isEqualToString:message.name]||message.webView!=current.web||
-           !message.frameInfo.isMainFrame||![message.body isKindOfClass:NSArray.class]||[(NSArray *)message.body count]!=3)return;
+           !message.frameInfo.isMainFrame||![message.body isKindOfClass:NSArray.class]||[(NSArray *)message.body count]!=4)return;
         for(id n in message.body)if(![n isKindOfClass:NSNumber.class]||!isfinite([n doubleValue]))return;
         if([current.geometry isEqualToArray:message.body])return;
         current.geometry=message.body;current.updates++;
@@ -23973,18 +24011,12 @@ static void stickerStyle641(WKWebView *web,BOOL install,NSString *channel){
     WKWebView *web=_web;
     UIView *host=web.superview,*content=_content;
     if(!host||(content&&content.superview!=host)||!goodRect(web.frame))return;
-    CGRect body=CGRectInset(web.frame,8,0);
-    body.size.height-=8;
-    CGFloat width=_geometry.firstObject.doubleValue;
-    CGFloat scale=width>=100?web.bounds.size.width/width:0;
-    CGFloat y=_geometry[1].doubleValue*scale;
-    CGFloat text=_geometry[2].doubleValue*scale;
-    BOOL show=scale>=.35&&scale<=3&&y>=92&&y<=web.bounds.size.height-19&&text>16&&text<web.bounds.size.width*.65;
+    CGRect frame;
+    CGRect body=stickerFrames339(web.frame,_geometry,&frame);
+    BOOL show=goodRect(frame)&&On176(G_media_settings);
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{
-        if(show&&On176(G_media_settings)){
-            CGFloat w=MAX(100,ceil(text)+36);
-            CGRect frame=CGRectMake(CGRectGetMidX(web.frame)-w/2,web.frame.origin.y+y-19,w,38);
+        if(show){
             BOOL flat=flatListMaterials592();
             if(!_footer||[_footer isKindOfClass:WCGFlatListCard592.class]!=flat){
                 [_footer removeFromSuperview];
@@ -23993,10 +24025,8 @@ static void stickerStyle641(WKWebView *web,BOOL install,NSString *channel){
             }else _reuses++;
             if(_footer&&_footer.superview!=host)[host insertSubview:_footer belowSubview:web];
             if(!CGRectEqualToRect(_footer.frame,frame))_footer.frame=frame;
-
         }
-        if(show)body.size.height=y-19-12;
-        _footer.hidden=!show||!On176(G_media_settings);
+        if(_footer&&_footer.hidden==show)_footer.hidden=!show;
         if(content&&!CGRectEqualToRect(content.frame,body))content.frame=body;
     }@finally{[CATransaction commit];}
 }
@@ -24042,6 +24072,7 @@ static void stickerStyle641(WKWebView *web,BOOL install,NSString *channel){
 @property(nonatomic,weak) WKWebView *web;
 @property(nonatomic,strong) UIColor *originalUnder643;
 @property(nonatomic,strong) WCGStickerSections645 *sections645;
+@property(nonatomic,strong) NSMutableArray<UIView *> *stickerDecor339;
 @property(nonatomic) BOOL stickerResults643,originalOpaque643;
 @property(nonatomic,strong) WCGGroupBackdrop546 *backdrop;
 @property(nonatomic,strong) WCGSettingsCards530 *media;
@@ -24103,6 +24134,7 @@ static void stickerStyle641(WKWebView *web,BOOL install,NSString *channel){
 }
 - (void)restore {
     [self watchWeb:nil results:NO];
+    restoreSources(_stickerDecor339);_stickerDecor339=nil;
     UIScrollView *scroll=_scroll;
     if(scroll&&_media&&objc_getAssociatedObject(scroll,&AlbumMediaKey644)==_media){
         if(messageMediaReturn613.table==scroll)messageFinishMediaReturn613(messageMediaReturn613);
@@ -24518,7 +24550,7 @@ static void walletCards641(WCGLibrary641 *state,UIScrollView *scroll,UIView *can
         [state.lines removeObjectForKey:line];
     }
 }
-static void stickerField641(UIView *root,NSMapTable *panels,NSMutableSet *kept){
+static UIView *stickerField641(UIView *root,NSMapTable *panels,NSMutableSet *kept){
     NSUInteger budget=64;
     UIView *field=addressBookFind558(root,@"WeChat.WCSearchTextField",7,&budget);
     UIView *host=field.superview;
@@ -24529,13 +24561,14 @@ static void stickerField641(UIView *root,NSMapTable *panels,NSMutableSet *kept){
         host=addressBookFind558(root,@"WKWebSearchView",7,&budget).superview;
     }
     UIView *web=remarkChild538(host,@"WKWebSearchView");
-    if(!host||(!web&&(field.hidden||field.bounds.size.height<30||field.bounds.size.height>56)))return;
+    if(!host||(!web&&(field.hidden||field.bounds.size.height<30||field.bounds.size.height>56)))return nil;
     paintPageBase586(host);
     for(UIView *plate in [host.subviews copy]){
         if(plate.tag==CardTag||plate.class!=UIView.class||plate.hidden||plate.subviews.count||plate.layer.contents||
            plate.bounds.size.width<host.bounds.size.width*.75)continue;
         if(fabs(plate.bounds.size.width-host.bounds.size.width)<1&&plate.bounds.size.height<=76){
-            paintPageBase586(plate);continue;
+            if(!web)paintPageBase586(plate);
+            continue;
         }
         if(web){
             if(plate.bounds.size.height<34||plate.bounds.size.height>54||plate.frame.origin.x<4||
@@ -24545,8 +24578,9 @@ static void stickerField641(UIView *root,NSMapTable *panels,NSMutableSet *kept){
                  fabs(plate.frame.size.height-field.frame.size.height)>1||
                  !CGRectContainsRect(CGRectInset(plate.frame,-1,-1),field.frame))continue;
         settingsPanelSync592(web?plate:field,host,plate.frame,@[plate],panels,kept);
-        break;
+        return web&&[kept containsObject:plate]?plate:nil;
     }
+    return nil;
 }
 static void stickerHeader641(UIViewController *page){
     if(!listCardsAllowed592())return;
@@ -24580,6 +24614,46 @@ static void stickerHeader641(UIViewController *page){
 }
 static void settingsEmergencyBase597(UIViewController *page,UIView *wrapper);
 #import "WCDSearchBase336.inc"
+// On keyboard dismissal WeChat reveals a second, 4 pt corner glass behind
+// the editor. It is a sibling of the empty plate, never part of its subtree.
+// Match even while hidden so its next unhide cannot flash over our capsule.
+static BOOL stickerBackdrop339(UIView *view,UIView *plate,WCGLibrary641 *state){
+    if(!plate||cardOwned(view)||view.class!=NSClassFromString(@"WCGlassEffectView")||
+       ![view isKindOfClass:UIVisualEffectView.class]||view.isAccessibilityElement||
+       !contactCardSameFrame566(view.frame,plate.frame)||
+       (objc_getAssociatedObject(view.layer,&SuppressKey)&&![state.stickerDecor339 containsObject:view]))return NO;
+    UIVisualEffectView *glass=(UIVisualEffectView *)view;
+    if(![glass.effect isKindOfClass:NSClassFromString(@"UIGlassEffect")])return NO;
+    for(UIView *child in glass.contentView.subviews){
+        if(child.class!=UIView.class||child.subviews.count||child.layer.contents||
+           child.isAccessibilityElement||child.gestureRecognizers.count)return NO;
+    }
+    return YES;
+}
+static void stickerChrome339(WCGLibrary641 *state,WKWebView *web,UIView *plate){
+    UIView *host=web.superview,*strip=nil,*duplicate=nil;
+    if(host&&!plate)paintPageBase586(host);
+    BOOL base=host&&On176(G_global_background)&&!host.layer.contents&&
+        [host.backgroundColor isEqual:sharedPageBase586(host.traitCollection)];
+    for(UIView *view in host.subviews){
+        if(plate&&plate.superview==host&&stickerBackdrop339(view,plate,state)){
+            duplicate=view;
+        }else if(base&&view.class==UIView.class&&!cardOwned(view)&&!view.subviews.count&&
+                 !view.isAccessibilityElement&&!view.gestureRecognizers.count&&!view.layer.contents&&!view.layer.mask&&
+                 (!objc_getAssociatedObject(view.layer,&SuppressKey)||[state.stickerDecor339 containsObject:view])&&
+                 headerFrame336(view.frame,host.bounds,CGRectGetMinY(web.frame))&&
+                 view.bounds.size.height<=76&&addressBookNeutral558(view)){
+            strip=view;
+        }
+    }
+    // Retire only empty paint layers. Repainting the strip's color on
+    // every scroll would race WeChat's animation. Leave the original color
+    // and hidden flags intact, including changes made while suppressed.
+    if(!duplicate&&!strip&&!state.stickerDecor339.count)return;
+    if(!state.stickerDecor339)state.stickerDecor339=[NSMutableArray arrayWithCapacity:2];
+    NSArray *desired=duplicate?(strip?@[duplicate,strip]:@[duplicate]):(strip?@[strip]:@[]);
+    if(![state.stickerDecor339 isEqualToArray:desired])reconcileSources(state.stickerDecor339,desired);
+}
 static BOOL libraryPanels641(UIViewController *page,NSString *name){
     BOOL favorites=[name isEqualToString:@"MyFavoritesViewController"]||[name isEqualToString:@"MyFavoritesListViewController"];
     BOOL sheet=[name isEqualToString:@"NewEmoticonSearchViewController"];
@@ -24608,15 +24682,14 @@ static BOOL libraryPanels641(UIViewController *page,NSString *name){
         UIView *candidate=addressBookFind558(root,@"WKWebSearchView",7,&budget);
         WKWebView *web=[candidate isKindOfClass:NSClassFromString(@"WKWebView")]?(WKWebView *)candidate:nil;
         UIView *host=web.superview;
-        if(On176(G_media_search))stickerField641(host?:root,panels,kept);
+        UIView *plate=On176(G_media_search)?stickerField641(host?:root,panels,kept):nil;
+        stickerChrome339(state,web,plate);
         if(On176(G_media_recent)&&web&&!web.hidden&&web.bounds.size.width>=host.bounds.size.width*.85&&web.bounds.size.height>=64&&
            web.bounds.size.height<=host.bounds.size.height+1&&addressBookNeutral558(web)&&groupComplaintWorld547()){
             UIView *content=remarkChild538(web.scrollView,@"WKContentView");
             NSArray *plates=content&&!content.layer.contents&&addressBookNeutral558(content)?@[web,content]:@[web];
-            CGRect frame=CGRectInset(web.frame,8,0);
-            frame.size.height-=8;
-            if(state.sections645.content.superview==host)
-                frame.size.height=MIN(frame.size.height,state.sections645.content.frame.size.height);
+            CGRect button;
+            CGRect frame=stickerFrames339(web.frame,state.sections645.web==web?state.sections645.geometry:nil,&button);
             settingsPanelSync592(web,host,frame,plates,panels,kept);
         }
         [state watchWeb:web results:web&&([kept containsObject:web]||On176(G_media_settings))];
@@ -25935,6 +26008,17 @@ static void settingsGlassReport592(UIViewController *page,NSMutableString *out){
         }
         if(sticker){
             WCGStickerSections645 *a=library.sections645;
+            BOOL muted=NO,strip=NO;
+            for(UIView *v in library.stickerDecor339){
+                if(!v.superview||v.superview!=library.web.superview)continue;
+                if(v.layer.opacity!=0)continue;
+                if(v.class==UIView.class)strip=YES;
+                else muted=YES;
+            }
+            [out appendFormat:@"sticker339 field=%d muted=%d strip=%d pinned=%d inset=%.1f offset=%.1f\n",
+                field,muted,strip,
+                a.geometry.lastObject.doubleValue>0,a.footer.superview&&!a.footer.hidden?
+                CGRectGetMaxY(a.web.frame)-CGRectGetMidY(a.footer.frame):0,a.web.scrollView.contentOffset.y];
             [out appendFormat:@"sticker645 body=%.1f footer=%d gap=%.1f updates=%lu mounts=%lu reuses=%lu\n",
                 a.content.frame.size.height,a.footer.superview&&!a.footer.hidden,
                 a.footer.superview&&!a.footer.hidden?CGRectGetMinY(a.footer.frame)-CGRectGetMaxY(a.content.frame):0,
@@ -37005,7 +37089,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.338";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.339";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
