@@ -66,6 +66,8 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
         XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
     XCTAssertEqual([v[@"errors"] intValue],0);
     XCTAssertEqual([v[@"sticker"] intValue],63,@"sticker result flags %@",v);
+    XCTAssertEqual([v[@"adding"] intValue],127,@"loading transition flags %@",v);
+    XCTAssertEqual([v[@"clear"] intValue],127,@"clear bubble flags %@",v);
     XCUIElement *tag=app.buttons[@"addTag319"];
     XCTAssertTrue([tag waitForExistenceWithTimeout:5]);
     [tag tap];

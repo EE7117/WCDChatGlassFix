@@ -10,11 +10,12 @@
 @interface WCDSnackState319 : NSObject
 @property(nonatomic,strong) WCDToast318 *pill;
 @property(nonatomic,strong) NSMapTable<UIView *,WCDSnackInk319 *> *parts;
-@property(nonatomic) BOOL busy,queued;
+@property(nonatomic) BOOL busy,queued,adding322,checked322;
 @end
 @implementation WCDSnackState319 @end
 
 static char snackKey319;
+static unsigned long snackAdds322,snackTransitions322;
 static IMP snackLayoutIMP319,snackMoveIMP319,snackApplyIMP319,snackUpdateIMP319,snackHiddenIMP319;
 static NSHashTable<UIView *> *snackViews319;
 static unsigned long snackSeen319,snackMade319,snackReuse319,snackRestored319,snackAction319,
@@ -36,7 +37,10 @@ static void snackRevert319(WCDSnackInk319 *ink){
         node.backgroundColor=ink.fill;
         if(!node.opaque)node.opaque=ink.opaque;
     }
-    if([node isKindOfClass:UILabel.class]){
+    if([node isKindOfClass:UIActivityIndicatorView.class]){
+        UIActivityIndicatorView *spinner=(id)node;
+        if(ink.appliedInk&&[spinner.color isEqual:ink.appliedInk])spinner.color=ink.oldInk;
+    }else if([node isKindOfClass:UILabel.class]){
         UILabel *label=(id)node;
         if(ink.appliedInk&&[label.textColor isEqual:ink.appliedInk])label.textColor=ink.oldInk;
     }else if([node isKindOfClass:UIImageView.class]){
@@ -50,7 +54,7 @@ static void snackRestore319(WCDSnackState319 *s){
     toastWeather318(s.pill,NO);
     [s.pill removeFromSuperview];
     for(WCDSnackInk319 *ink in s.parts.objectEnumerator.allObjects)snackRevert319(ink);
-    s.parts=nil;s.pill=nil;snackRestored319++;
+    s.parts=nil;s.pill=nil;s.adding322=NO;s.checked322=NO;snackRestored319++;
 }
 static void snackClear319(WCDSnackState319 *s,UIView *node){
     UIColor *color=node.backgroundColor;
@@ -83,6 +87,20 @@ static void snackImage319(WCDSnackState319 *s,UIView *node,UIColor *color,NSStri
     if(![icon.tintColor isEqual:color])icon.tintColor=color;
     ink.appliedInk=color;
 }
+// Loading, completion and a possible retry use the same native bar. Never
+// synthesize a result or drive the lifetime of the app's activity indicator.
+static BOOL snackAdding322(NSString *text){
+    return [text isEqualToString:@"正在添加"]||[text isEqualToString:@"正在添加表情"];
+}
+static void snackSpinner322(WCDSnackState319 *s,UIView *indicator){
+    if(![indicator isKindOfClass:UIActivityIndicatorView.class])return;
+    UIActivityIndicatorView *spinner=(id)indicator;
+    WCDSnackInk319 *ink=snackPart319(s,indicator);
+    if(!ink.appliedInk||![spinner.color isEqual:ink.appliedInk])ink.oldInk=spinner.color;
+    ink.appliedInk=UIColor.secondaryLabelColor;
+    if(![spinner.color isEqual:ink.appliedInk])spinner.color=ink.appliedInk;
+}
+static void snackSync319(UIView *v,BOOL animate);
 static void snackPaint319(UIView *v,WCDSnackState319 *s,BOOL animate){
     if(!On176(G_global_toast)||!supportsGlassOS661()||!v.window||v.window.hidden||v.hidden||
        UIAccessibilityIsReduceTransparencyEnabled()||NSProcessInfo.processInfo.thermalState>=NSProcessInfoThermalStateCritical){
@@ -105,13 +123,24 @@ static void snackPaint319(UIView *v,WCDSnackState319 *s,BOOL animate){
         for(UIView *part in v.subviews){
             if(part==s.pill||part==op||part==action||budget<=0)continue;
             NSString *candidate=toastSingle319(part,0,&budget);
-            if(candidate.length&&toastKind318(candidate)){text=candidate;title=part;break;}
+            if(candidate.length&&(toastKind318(candidate)||snackAdding322(candidate))){text=candidate;title=part;break;}
         }
     }
-    if(!text.length){snackWait319++;snackRestore319(s);return;}
+    // Title and spinner may be changed by separate layout calls. Keep the
+    // current material across that gap, but never attach to an unknown job.
+    UIView *indicator=toastPart318(v,@"indicator");
+    BOOL active=toastActive319(indicator);
+    BOOL adding=!action&&!arrow&&(snackAdding322(text)||(!text.length&&s.adding322&&active));
+    if(!text.length&&!adding){snackWait319++;snackRestore319(s);return;}
+    if(!text.length)text=@"";
     NSInteger result=toastKind318(text);
-    if(!result||text.length>36){snackOther319++;snackRestore319(s);return;}
-    if(toastActive319(toastPart318(v,@"indicator"))){snackLoading319++;snackRestore319(s);return;}
+    if(!adding&&(!result||text.length>36)){snackOther319++;snackRestore319(s);return;}
+    BOOL sticker=[text isEqualToString:@"已添加表情"]||[text isEqualToString:@"已添加到表情"];
+    if(active&&!adding&&!sticker&&!(s.adding322&&result<0)){
+        snackLoading319++;snackRestore319(s);return;
+    }
+    BOOL pending=adding||active;
+    if(pending)tick=nil;
     CGFloat radius=MIN(height*.5,32);
     WCDToast318 *pill=s.pill;
     if(!pill||pill.superview!=v||fabs(pill.radius-radius)>.25){
@@ -127,7 +156,8 @@ static void snackPaint319(UIView *v,WCDSnackState319 *s,BOOL animate){
         s.pill=pill;s.parts=[NSMapTable weakToStrongObjectsMapTable];
         [v insertSubview:pill atIndex:0];
         toastWeather318(pill,YES);
-        if(animate)toastScale318(pill,NO,.16);
+        // The host already animates from 0.9 to 1 along with its foreground.
+        if(animate&&!pending&&!sticker)toastScale318(pill,NO,.16);
         snackMade319++;
         if(action||toastVisible318(op))snackAction319++;
     }else{
@@ -135,9 +165,12 @@ static void snackPaint319(UIView *v,WCDSnackState319 *s,BOOL animate){
         if(!CGRectEqualToRect(pill.material.frame,pill.bounds))pill.material.frame=pill.bounds;
         snackReuse319++;
     }
+    if(pending&&!s.adding322)snackAdds322++;
+    if(!pending&&s.adding322)snackTransitions322++;
+    s.adding322=pending;
     // A reused bar may have replaced a foreground label without detaching.
     for(UIView *old in s.parts.keyEnumerator.allObjects){
-        if(old==v||old==title||old==action||old==tick||old==arrow||
+        if(old==v||old==title||old==action||old==tick||old==arrow||(pending&&old==indicator)||
            (old.superview==v&&old.class==UIView.class&&CGRectEqualToRect(old.frame,v.bounds)))continue;
         snackRevert319([s.parts objectForKey:old]);[s.parts removeObjectForKey:old];
     }
@@ -148,6 +181,22 @@ static void snackPaint319(UIView *v,WCDSnackState319 *s,BOOL animate){
         snackClear319(s,child);
     }
     snackLabel319(s,title,UIColor.labelColor);
+    if(adding||!pending)s.checked322=NO;
+    if(pending){
+        snackSpinner322(s,indicator);
+        // Some layouts publish the final title before stopping the spinner.
+        // Reconcile once on that handoff only, never poll an ongoing load.
+        if(!adding&&!s.checked322){
+            s.checked322=YES;
+            __weak UIView *host=v,*owner=pill;
+            dispatch_async(dispatch_get_main_queue(),^{
+                UIView *bar=host;
+                WCDSnackState319 *state=snackState319(bar);
+                if(state.checked322&&state.pill==owner&&bar.window)snackSync319(bar,NO);
+            });
+        }
+        return;
+    }
     snackLabel319(s,action,UIColor.systemBlueColor);
     snackImage319(s,tick,result>0?UIColor.systemGreenColor:UIColor.systemRedColor,
         result>0?@"checkmark.circle.fill":@"exclamationmark.circle.fill");
@@ -219,6 +268,7 @@ static void snackRefresh319(UIWindow *window){
         if(!window||v.window==window)snackSync319(v,NO);
 }
 static void snackReport319(NSMutableString *out){
+    [out appendFormat:@"snack322 adding=%lu completed=%lu\n",snackAdds322,snackTransitions322];
     [out appendFormat:@"toast319 frame=%d size=%dx%d box=%lu text=%lu busy=%lu mask=%lu content=%lu fit=%lu material=%lu fallback=%lu retry=%lu recovered=%lu\n",
         !!toastFrameIMP319,toastWidth319,toastHeight319,toastBox319,toastText319,toastBusy319,toastForeign319,
         toastContent319,toastFit319,toastNoGlass319,toastFallback319,toastRetry319,toastRecovered319];

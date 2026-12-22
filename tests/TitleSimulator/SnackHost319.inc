@@ -85,7 +85,7 @@ static NSUInteger stickerFixture321(UIView *root){
        [bar.actionLabel.textColor isEqual:ink]&&snackAction319==actions)flags|=4;
     bar.titleLabel.text=@"已添加到表情";[bar applyLayout];
     if(snackState319(bar).pill==p&&toastKind318(@"表情添加失败")<0)flags|=8;
-    bar.titleLabel.text=@"正在添加表情";[bar applyLayout];
+    bar.titleLabel.text=@"正在发送";[bar applyLayout];
     if(!snackState319(bar).pill&&[bar.backgroundColor isEqual:UIColor.darkGrayColor]&&bar.opaque&&
        ![wsToastRims318 containsObject:p]&&bar.layer.mask==mask&&toastKind318(@"已添加表情包")==0)flags|=16;
     bar.titleLabel.text=@"已添加表情";[bar applyLayout];
@@ -96,6 +96,7 @@ static NSUInteger stickerFixture321(UIView *root){
     return flags;
 }
 
+#import "GlassHost322.inc"
 static void installSnackFixture319(UIWindow *w){
     toastInstall318();toastInstall318();
     UIViewController *home=[UIViewController new];
@@ -174,11 +175,12 @@ static void installSnackFixture319(UIWindow *w){
             bar.hidden=NO;[bar removeFromSuperview];
             hide=hide&&!snackState319(bar)&&[bar.backgroundColor isEqual:UIColor.darkGrayColor];
             NSUInteger sticker=stickerFixture321(root);
+            NSUInteger adding=addingFixture322(root),clear=bubbleFixture322(root);
             [root addSubview:bar];[bar applyLayout];
             SnackStats319 *status=[[SnackStats319 alloc] initWithFrame:CGRectMake(12,250,width-24,260)];
             status.accessibilityIdentifier=@"snackStats";status.numberOfLines=0;
-            status.text=[NSString stringWithFormat:@"save=%d loading=%d custom=%d fallback=%d ready=%d material=%d pass=%d stable=%d follow=%d clean=%d guard=%d off=%d back=%d hide=%d sticker=%lu errors=%lu",
-                save,loading,custom,fallback,ready,material,pass,stable,follow,clean,guard,off,back,hide,(unsigned long)sticker,toastErrors318+snackErrors319];
+            status.text=[NSString stringWithFormat:@"save=%d loading=%d custom=%d fallback=%d ready=%d material=%d pass=%d stable=%d follow=%d clean=%d guard=%d off=%d back=%d hide=%d sticker=%lu adding=%lu clear=%lu errors=%lu",
+                save,loading,custom,fallback,ready,material,pass,stable,follow,clean,guard,off,back,hide,(unsigned long)sticker,(unsigned long)adding,(unsigned long)clear,toastErrors318+snackErrors319];
             [root addSubview:status];
         });
     });

@@ -23,7 +23,11 @@ assert bounds[-1] == 102 and sum(e-s-1 for s,e in zip(bounds,bounds[1:])) == 91
 assert 'return sections181()[path.section][path.row].integerValue;' in settings
 assert 'if(self.matches)return self.matches[path.row].integerValue;' in settings
 assert 'if(!path.section)return self.groupIndex;' in settings
-assert 'if(self.groupIndex==G_bubble&&path.section==1)return -10-path.row;' in settings
+assert 'if(self.groupIndex==G_bubble&&s==1)return clearBubble322?1:6;' in settings
+assert 'if(self.groupIndex==G_bubble&&path.section==1)return path.row?-10-(path.row-1):ClearBubbleRow322;' in settings
+assert 'static const NSInteger ClearBubbleRow322=-6;' in main
+assert 'if(i==ClearBubbleRow322)' in settings and 'toggle.on=clearBubble322;' in settings
+assert 'i<=-10&&i>=-13' in settings and 'i==-2||i==-14' in settings
 assert 'return self.groupIndex+1+path.row;' in settings
 assert '常用开关' in settings and settings.index('微信页面') < settings.index('字体与管理')
 for controller in [settings, fonts]:

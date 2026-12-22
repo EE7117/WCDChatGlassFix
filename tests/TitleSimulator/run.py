@@ -49,6 +49,14 @@ def prepare(dest):
     shutil.copy(root/'WCDToast318.inc',dest/'WCDToast318.inc')
     shutil.copy(root/'WCDSnack319.inc',dest/'WCDSnack319.inc')
     shutil.copy(here/'SnackHost319.inc',dest/'SnackHost319.inc')
+    shutil.copy(here/'GlassHost322.inc',dest/'GlassHost322.inc')
+    bubble = src[src.index('@interface WCGTextMaterial655 :'):src.index('static void textSave655(')]
+    for sig in ('static UIView *textTake655(', 'static NSInteger wcgGlassStyle548(BOOL clear){',
+                'static BOOL wcgEffectHasStyle566(', 'static void markCardVisual661(',
+                'static UIView *clearMaterial322(', 'static UIView *bubbleMaterial322(',
+                'static BOOL previewClear322('):
+        bubble += function(src,sig)
+    (dest/'BubbleFunctions322.inc').write_text(bubble)
     shutil.copy(here/'ToastPlate320.inc',dest/'ToastPlate320.inc')
     shutil.copy(here/'ToastHost318.inc',dest/'ToastHost318.inc')
     shutil.copy(here/'BannerHost317.inc',dest/'BannerHost317.inc')

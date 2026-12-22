@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.321: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.322: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.321. Read preferences once on the main thread.
+// WCDGlass117 0.5.322. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -168,6 +168,9 @@ static NSMutableDictionary *prefs176;
 static BOOL disabled176[G_count],pending176,refreshing176;
 static NSUInteger revision176;
 static UIColor *palette176[4],*glassTint176[4];
+static NSString *const clearBubbleKey322=@"bubble.clear";
+static BOOL clearBubble322;
+static unsigned long clearBuilt322,clearUnavailable322;
 static NSMapTable<UIView *,NSArray *> *pageBases176;
 static NSHashTable<UIView *> *titles176;
 static BOOL customRoutes176;
@@ -216,6 +219,8 @@ static void recompute176(void){
         palette176[i]=[value isKindOfClass:NSNumber.class]?rgb176([value unsignedIntValue]):nil;
         glassTint176[i]=[palette176[i] colorWithAlphaComponent:i>=2?.82:.90];
     }
+    id clear=prefs176[clearBubbleKey322];
+    clearBubble322=[clear isKindOfClass:NSNumber.class]&&[clear boolValue];
 }
 static void load176(void){
     static dispatch_once_t once;
@@ -3604,7 +3609,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.321";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.322";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3612,7 +3617,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.321 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.322 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3652,6 +3657,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     toastReport318(out);
     multiForwardReport310(out);
     [out appendFormat:@"settings176 master=%d top=%d chat=%d palette=%d%d%d%d generation=%lu\n",On176(G_master),On176(G_global_top),On176(G_bubble),!!palette176[0],!!palette176[1],!!palette176[2],!!palette176[3],(unsigned long)revision176];
+    [out appendFormat:@"bubble322 clear=%d built=%lu unavailable=%lu\n",clearBubble322,clearBuilt322,clearUnavailable322];
     [out appendFormat:@"edgeBack657 began=%lu left=%lu right=%lu cancelled=%lu\n",
         (unsigned long)edgeStarts657,(unsigned long)edgeLeft657,(unsigned long)edgeRight657,(unsigned long)edgeCancels657];
     [out appendFormat:@"edgeWindow658 installed=%lu eligibleLeft=%lu eligibleRight=%lu repaired=%lu\n",
@@ -18551,6 +18557,7 @@ static void messageSourceBandLayer612(WCGReaderCard599 *record,UIView *footer,CA
 
 @class WCDMusicInk216,WCDMusicWatch217;
 @interface WCGMessageSurface608 : NSObject
+@property(nonatomic) BOOL clear322;
 @property(nonatomic,copy) NSArray<WCDMusicInk216 *> *music216;
 @property(nonatomic,strong) WCDMusicWatch217 *musicWatch217;
 @property(nonatomic,weak) UIView *anchor;
@@ -18573,6 +18580,7 @@ static void messageSourceBandLayer612(WCGReaderCard599 *record,UIView *footer,CA
 // Only the detached, empty material may change hands. Never retain a cell,
 // message, paint record, image, mask or a merged segment in this spare list.
 @interface WCGTextMaterial655 : NSObject
+@property(nonatomic) BOOL clear322;
 @property(nonatomic,strong) UIView *glass;
 @property(nonatomic,strong) UIColor *tint;
 @property(nonatomic) CGFloat radius;
@@ -18607,6 +18615,7 @@ static void textSave655(WCGMessageSurface608 *old){
     WCGTextMaterial655 *spare=[WCGTextMaterial655 new];
     spare.glass=old.glass;
     spare.tint=old.tint;
+    spare.clear322=old.clear322;
     spare.radius=old.radius;
     spare.style=table.traitCollection.userInterfaceStyle;
     [pool addObject:spare];
@@ -18621,7 +18630,7 @@ static UIView *textTake655(UITableView *table,CGRect bounds,CGFloat radius,UICol
         if(!textSpareReady655(glass)||spare.style!=table.traitCollection.userInterfaceStyle){
             [pool removeObjectAtIndex:n-1];continue;
         }
-        if(spare.radius!=radius||glass.bounds.size.height!=bounds.size.height||
+        if(spare.clear322!=clearBubble322||spare.radius!=radius||glass.bounds.size.height!=bounds.size.height||
            (tint!=spare.tint&&![tint isEqual:spare.tint]))continue;
         [pool removeObjectAtIndex:n-1];
         glass.frame=bounds;
@@ -19710,6 +19719,27 @@ static UIView *messageMaterial610(CGRect bounds,CGFloat radius,BOOL flat){
     return listCardSurface592(bounds,radius,flat)?:flatListCard592(bounds,radius);
 }
 
+// Clear is a different UIKit material. A Regular glass without a colour
+// still has its own wash, so never borrow it from the list-card factory.
+static UIView *clearMaterial322(CGRect bounds,CGFloat radius){
+    UIVisualEffectView *glass=(id)wcgUIKitMaterial247(bounds,radius,wcgGlassStyle548(YES),nil,YES);
+    if(!glass){clearUnavailable322++;return nil;}
+    glass.tag=CardTag;
+    glass.userInteractionEnabled=NO;
+    glass.isAccessibilityElement=NO;
+    glass.accessibilityElementsHidden=YES;
+    glass.backgroundColor=UIColor.clearColor;
+    objc_setAssociatedObject(glass,&ContactSelectionRadius560,@(radius),OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(glass,&WCGNativeCardKey578,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    markCardVisual661(glass,glass);
+    clearBuilt322++;
+    return glass;
+}
+static UIView *bubbleMaterial322(CGRect bounds,CGFloat radius,BOOL flat){
+    if(clearBubble322&&!flat)return clearMaterial322(bounds,radius);
+    return messageMaterial610(bounds,radius,flat);
+}
+
 static UIView *messageContainedMaterial616(UIView *material,CGRect bounds,CGFloat radius){
     UIView *wrapper=[[UIView alloc] initWithFrame:bounds];
     wrapper.layer.cornerRadius=radius;
@@ -19852,6 +19882,7 @@ static WCGMessageSurface608 *messageNewSurface608(WCGMessageCandidate608 *candid
     else if(useNativeGlass)glass=[[UIView alloc] initWithFrame:bounds];
     else if(kind==WCGMessageRedPacket609)glass=messageRedPacketEdge617(bounds,radius);
     else if(payment)glass=messageTransferMaterial617(bounds,radius,flat||!candidate.image,incoming);
+    else if(clearBubble322&&!flat)glass=clearMaterial322(bounds,radius);
     else if(!flat)glass=buildCard661(bounds,radius,&fresh)?:flatListCard592(bounds,radius);
     else glass=messageMaterial610(bounds,radius,flat);
     if(!glass)return nil;
@@ -19870,7 +19901,8 @@ static WCGMessageSurface608 *messageNewSurface608(WCGMessageCandidate608 *candid
     surface.radius=radius;
     surface.requestedFlat=flat&&kind!=WCGMessageRedPacket609;
     surface.transferIncoming=kind==WCGMessageTransfer609&&incoming;
-    surface.tint=tint;
+    surface.clear322=clearBubble322&&!payment;
+    surface.tint=surface.clear322?nil:tint;
     if(kind==WCGMessageText608&&!flat&&!useNativeGlass&&!candidate.footer)surface.textTable655=table;
     if(!spare)messageTintFresh661(glass,surface.tint,&fresh,wrapped);
     NSMutableArray<WCGMessagePaint608 *> *paints=[NSMutableArray arrayWithCapacity:2];
@@ -20349,9 +20381,9 @@ static void voiceUpdateFlight624(WCGVoiceWatch623 *watch,BOOL active){
             }
             CGFloat radius=messageRadius610(WCGMessageVoice610,tile.bounds.size);
             CGRect bounds=(CGRect){CGPointZero,tile.bounds.size};
-            UIView *material=messageMaterial610(bounds,radius,messageNeedsFlat610());
+            UIView *material=bubbleMaterial322(bounds,radius,messageNeedsFlat610());
             if(!material){voiceEndFlight624(watch);return;}
-            messageApplyTint608(material,voiceTint678(NO,tile.traitCollection));
+            if(!clearBubble322)messageApplyTint608(material,voiceTint678(NO,tile.traitCollection));
             UIView *cover=messageContainedMaterial616(material,bounds,radius);
             cover.tag=CardTag;
             cover.userInteractionEnabled=NO;
@@ -20420,6 +20452,7 @@ static BOOL messageVoiceReady623(UITableViewCell *cell,UIView *row){
     NSArray<WCGMessageSurface608 *> *surfaces=objc_getAssociatedObject(cell,&MessageGlassKey608);
     for(WCGMessageSurface608 *surface in surfaces){
         if(surface.kind!=WCGMessageVoice610||surface.anchor.superview!=row)continue;
+        if(surface.clear322!=clearBubble322)return NO;
         WCGMessagePaint608 *paint=surface.paints.firstObject;
         UIView *plate=paint.view,*body=surface.anchor,*glass=surface.glass;
         if(glass.superview!=body||glass.hidden||plate.superview!=body||!paint.imageMask||
@@ -20431,7 +20464,8 @@ static BOOL messageVoiceReady623(UITableViewCell *cell,UIView *row){
         if(!panel)return YES;
         for(WCGMessageSurface608 *text in surfaces){
             if(text.kind!=WCGMessageTranscript608||!voicePanelMatches636(text,panel))continue;
-            return voiceTintMatches678(surface.tint,text.tint)&&
+            return text.clear322==surface.clear322&&
+                (surface.clear322?(!surface.tint&&!text.tint):voiceTintMatches678(surface.tint,text.tint))&&
                 text.glass.superview==panel.anchor&&!text.glass.hidden&&
                 contactCardSameFrame566(text.glass.frame,panel.anchor.bounds)&&
                 !settingsHasFill530(panel.plate)&&!settingsHasFill530(panel.footer);
@@ -20496,6 +20530,8 @@ static BOOL chatPlainReady656(UIView *root,WCGMessageSurface608 *surface,UITable
     CGRect source=[plate convertRect:plate.bounds toView:root];
     BOOL incoming=messageIncomingSide614(body.frame,source,root.bounds);
     if(!bubble176(WCGMessageText608,incoming,NO))return NO;
+    if(surface.clear322!=clearBubble322)return NO;
+    if(surface.clear322)return !surface.tint;
     UIColor *choice=chosenTint176(incoming,cell.traitCollection);
     if(choice)return surface.tint==choice||[surface.tint isEqual:choice];
     if(incoming)return surface.tint==messageIncomingColor614(NO);
@@ -20615,9 +20651,9 @@ static void messageGlassSync608(UITableViewCell *cell){
         BOOL incoming=lead&&messageIncomingSide614(lead.rect,leadPlate,root.bounds);
         // messageSelect608 orders the wave first, even when its own glass is
         // switched off. Resolve the sender once, before filtering either part.
-        UIColor *voiceTint=voiceRow&&lead?voiceTint678(incoming,cell.traitCollection):nil;
+        UIColor *voiceTint=!clearBubble322&&voiceRow&&lead?voiceTint678(incoming,cell.traitCollection):nil;
         UIColor *replyTint=nil;
-        if(candidates.lastObject.quote&&On176(G_bubble_quote))
+        if(!clearBubble322&&candidates.lastObject.quote&&On176(G_bubble_quote))
             replyTint=replyTint680(incoming,cell.traitCollection,
                                    kind==WCGMessageText608&&!lead.quote?lead.color:nil);
         NSMutableArray<WCGMessageSurface608 *> *next=[NSMutableArray arrayWithCapacity:2];
@@ -20627,9 +20663,10 @@ static void messageGlassSync608(UITableViewCell *cell){
             WCGMessagePlateKind608 role=candidate.quote?WCGMessageQuote608:candidate.voice?WCGMessageVoice610:kind;
             if(!bubble176(role,incoming,candidate.translated669))continue;
             CGFloat radius=messageRadius610(role,candidate.rect.size);
+            BOOL clear=clearBubble322&&!messagePayment613(role);
             UIColor *tint=voiceTint;
             if(replyTint&&(role==WCGMessageQuote608||role==WCGMessageText608))tint=replyTint;
-            if(!tint){
+            if(!clear&&!tint){
                 tint=messageGlassTint608(candidate.color,role,incoming);
                 if(role==WCGMessageAudio184||role==WCGMessageContact299)tint=incoming?messageIncomingColor614(NO):voiceDefaultSent678();
                 if(messageConversationalBubble614(role)||role==WCGMessageAudio184||role==WCGMessageContact299)tint=chosenTint176(incoming,cell.traitCollection)?:tint;
@@ -20647,7 +20684,7 @@ static void messageGlassSync608(UITableViewCell *cell){
             }
             if(surface){
                 [obsolete removeObjectIdenticalTo:surface];
-                BOOL compatible=surface.kind==role&&surface.paints.firstObject.hidesImage==candidate.image&&
+                BOOL compatible=surface.kind==role&&surface.clear322==clear&&surface.paints.firstObject.hidesImage==candidate.image&&
                     (panel||!candidate.footer||surface.paints.lastObject.view==candidate.footer)&&
                     ((role!=WCGMessageAudio184&&role!=WCGMessageContact299)||surface.paints.count==(candidate.footer?2:1))&&
                     fabs(surface.radius-radius)<.5&&surface.requestedFlat==(flat&&role!=WCGMessageRedPacket609)&&
@@ -20868,6 +20905,7 @@ static void messageFinishVoices623(UITableView *table){
 @end
 
 @interface WCGMessageRun610 : NSObject
+@property(nonatomic) BOOL clear322;
 @property(nonatomic,strong) UIView *glass;
 @property(nonatomic,strong) UIColor *tint;
 @property(nonatomic,strong) NSHashTable<UIView *> *segments;
@@ -20995,7 +21033,7 @@ static WCGMessageRun610 *messageRunPlace610(UITableView *table,NSArray<WCGMessag
     if(!canvas)return nil;
     WCGMessageRun610 *run=nil;
     for(WCGMessageRun610 *old in idle){
-        if(old.flat!=flat||!messageRunAligned610(old.extent,extent)||
+        if(old.flat!=flat||old.clear322!=clearBubble322||!messageRunAligned610(old.extent,extent)||
            !CGRectIntersectsRect(old.extent,extent)||
            (old.tint!=first.tint&&![old.tint isEqual:first.tint]))continue;
         run=old;
@@ -21007,8 +21045,10 @@ static WCGMessageRun610 *messageRunPlace610(UITableView *table,NSArray<WCGMessag
         run=[WCGMessageRun610 new];
         run.flat=flat;
         run.tint=first.tint;
-        run.glass=messageMaterial610((CGRect){CGPointZero,frame.size},21,flat);
-        messageApplyTint608(run.glass,run.tint);
+        run.clear322=clearBubble322;
+        run.glass=bubbleMaterial322((CGRect){CGPointZero,frame.size},21,flat);
+        if(!run.glass)return nil;
+        if(!run.clear322)messageApplyTint608(run.glass,run.tint);
     }
     // Keep message content and glass in the same scrolling coordinate space.
     // Layer depth keeps the effect below the rows even when UIKit reorders them.
@@ -21072,7 +21112,8 @@ static void messageRunsSync610(UITableView *table){
             if(cell.hidden)continue;
             NSArray<WCGMessageSurface608 *> *surfaces=objc_getAssociatedObject(cell,&MessageGlassKey608);
             for(WCGMessageSurface608 *surface in surfaces){
-                if(surface.kind!=WCGMessageText608||surface.translated669||!surface.glass.superview)continue;
+                if(surface.kind!=WCGMessageText608||surface.clear322!=clearBubble322||
+                   surface.translated669||!surface.glass.superview)continue;
                 CGRect row=[cell convertRect:cell.bounds toView:table];
                 if(!CGRectIntersectsRect(row,viewport))break;
                 CGRect frame=[surface.glass convertRect:surface.glass.bounds toView:table];
@@ -21272,7 +21313,8 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
                 for(WCGMessageSurface608 *body in surfaces){
                     if(body.kind!=WCGMessageText608||body.translated669||!body.glass.superview)continue;
                     quotePairs680++;
-                    if(voiceTintMatches678(body.tint,surface.tint))quoteMatched680++;
+                    if(body.clear322==surface.clear322&&
+                       (surface.clear322?(!body.tint&&!surface.tint):voiceTintMatches678(body.tint,surface.tint)))quoteMatched680++;
                     break;
                 }
             }
@@ -21281,7 +21323,8 @@ static void messageGlassReport608(UIViewController *page,NSMutableString *out){
                 for(WCGMessageSurface608 *wave in surfaces){
                     if(wave.kind!=WCGMessageVoice610||!wave.glass.superview)continue;
                     voicePairs678++;
-                    if(voiceTintMatches678(wave.tint,surface.tint))voiceMatched678++;
+                    if(wave.clear322==surface.clear322&&
+                       (surface.clear322?(!wave.tint&&!surface.tint):voiceTintMatches678(wave.tint,surface.tint)))voiceMatched678++;
                     break;
                 }
             }
@@ -36214,6 +36257,7 @@ static void requestRefresh176(UIViewController *page){
 static const NSInteger EE7SwitchRow179=-3;
 static const NSInteger FontRow180=-4;
 static const NSInteger SnowRow291=-5;
+static const NSInteger ClearBubbleRow322=-6;
 #import "WCDSnowSettings.inc"
 
 // Presentation order only. Keep the on-disk keys and group boundaries independent.
@@ -36247,6 +36291,27 @@ static UIColor *defaultColor176(NSUInteger i){
 static NSString *colorLabel176(NSUInteger i){
     return @[@"浅色 · 收到的气泡",@"浅色 · 发出的气泡",@"深色 · 收到的气泡",@"深色 · 发出的气泡"][i];
 }
+static BOOL previewClear322(UIView *canvas,UILabel *bubble,NSInteger tag,BOOL show,BOOL dark){
+    UIView *material=[canvas viewWithTag:tag];
+    if(!show||messageNeedsFlat610()||!supportsGlassOS661()){
+        [material removeFromSuperview];return NO;
+    }
+    if(!material){
+        material=clearMaterial322(CGRectMake(0,0,112,36),17);
+        if(!material)return NO;
+        material.tag=tag;
+        material.translatesAutoresizingMaskIntoConstraints=NO;
+        [canvas insertSubview:material belowSubview:bubble];
+        [NSLayoutConstraint activateConstraints:@[
+            [material.leadingAnchor constraintEqualToAnchor:bubble.leadingAnchor],
+            [material.trailingAnchor constraintEqualToAnchor:bubble.trailingAnchor],
+            [material.topAnchor constraintEqualToAnchor:bubble.topAnchor],
+            [material.bottomAnchor constraintEqualToAnchor:bubble.bottomAnchor]
+        ]];
+    }
+    material.overrideUserInterfaceStyle=dark?UIUserInterfaceStyleDark:UIUserInterfaceStyleLight;
+    return YES;
+}
 static NSUInteger groupEnd176(NSUInteger start){
     for(NSUInteger i=1;i<sizeof(groups176);i++)if(groups176[i]>start)return groups176[i];
     return G_count;
@@ -36267,6 +36332,15 @@ static BOOL editable176(NSUInteger i){
         UILabel *bubble=(UILabel *)[header viewWithTag:31203+i];
         NSUInteger k=(dark?2:0)+i;
         BOOL glass=On176(i?G_bubble_outgoing:G_bubble_incoming);
+        BOOL clear=glass&&clearBubble322;
+        BOOL live=previewClear322(canvas,bubble,31205+i,clear,dark);
+        if(clear){
+            bubble.backgroundColor=live?UIColor.clearColor:rgb176(dark?0x262626:0xf8f8f8);
+            bubble.textColor=dark?UIColor.whiteColor:UIColor.blackColor;
+            bubble.layer.cornerRadius=17;
+            bubble.layer.borderWidth=0;
+            continue;
+        }
         UIColor *color=glass?(palette176[k]?:defaultColor176(k)):rgb176(i?(dark?0x2c713f:0x95ec69):(dark?0x2b2b2b:0xffffff));
         bubble.backgroundColor=color;
         CGFloat r=0,g=0,b=0;
@@ -36355,7 +36429,7 @@ static BOOL editable176(NSUInteger i){
            [catalog176()[parent176[i]][1] localizedCaseInsensitiveContainsString:text])
             [items addObject:@(i)];
     }
-    if(items&&([@"气泡颜色配色深色浅色" containsString:text]||[text containsString:@"颜色"]))[items insertObject:@(G_bubble) atIndex:0];
+    if(items&&([@"气泡颜色配色深色浅色 原生透明玻璃 无色气泡 透明液态玻璃" containsString:text]||[text containsString:@"颜色"]))[items insertObject:@(G_bubble) atIndex:0];
     if(items&&[@"EE7浮窗 小窗 小程序 小游戏 双浮窗" localizedCaseInsensitiveContainsString:text])
         [items insertObject:@(EE7SwitchRow179) atIndex:0];
     if(items&&[@"字体设置 更换字体 自定义字体 字体导入 字体预览 恢复默认字体 WCFontSwitch TTF OTF TTC OTC 字体诊断 恢复系统字体" localizedCaseInsensitiveContainsString:text])
@@ -36373,7 +36447,8 @@ static BOOL editable176(NSUInteger i){
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)s {
     if(self.matches)return self.matches.count;
     if(self.groupIndex==G_actions&&s==1)return groupEnd176(G_actions)-G_actions;
-    if(self.groupIndex)return s==0?1:self.groupIndex==G_bubble&&s==1?5:groupEnd176(self.groupIndex)-self.groupIndex-1;
+    if(self.groupIndex==G_bubble&&s==1)return clearBubble322?1:6;
+    if(self.groupIndex)return s==0?1:groupEnd176(self.groupIndex)-self.groupIndex-1;
     return sections181()[s].count;
 }
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s {
@@ -36385,10 +36460,12 @@ static BOOL editable176(NSUInteger i){
     if(self.matches)return self.matches.count?@"关闭的分类会保留原选择。请先打开对应的上级开关。":nil;
     if(self.groupIndex){
         if(!s)return catalog176()[self.groupIndex][2];
-        if(self.groupIndex==G_bubble&&s==1)return @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
+        if(self.groupIndex==G_bubble&&s==1)return clearBubble322?
+            @"收发气泡使用系统 Clear 玻璃，随聊天背景折射。关闭后恢复原配色。红包和转账保留原色。低电量或降低透明度时使用纯色背景。":
+            @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.321";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.322";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
@@ -36398,7 +36475,7 @@ static BOOL editable176(NSUInteger i){
     if(self.matches)return self.matches[path.row].integerValue;
     if(!self.groupIndex)return sections181()[path.section][path.row].integerValue;
     if(!path.section)return self.groupIndex;
-    if(self.groupIndex==G_bubble&&path.section==1)return -10-path.row;
+    if(self.groupIndex==G_bubble&&path.section==1)return path.row?-10-(path.row-1):ClearBubbleRow322;
     if(self.groupIndex==G_actions&&path.row==groupEnd176(G_actions)-G_actions-1)return -250;
     return self.groupIndex+1+path.row;
 }
@@ -36421,6 +36498,16 @@ static BOOL editable176(NSUInteger i){
             [NSString stringWithFormat:@"%lu / %lu",(unsigned long)enabled,(unsigned long)(end-i-1)];
         trailing=preferenceArrow181(count,On176((WCGOption176)i));
         cell.selectionStyle=UITableViewCellSelectionStyleDefault;
+    }else if(i==ClearBubbleRow322){
+        c.text=@"原生透明玻璃";
+        c.secondaryText=@"收发气泡不加颜色，保留已选配色";
+        UISwitch *toggle=[UISwitch new];
+        toggle.tag=i;
+        toggle.on=clearBubble322;
+        toggle.enabled=On176(G_bubble);
+        toggle.accessibilityLabel=c.text;
+        [toggle addTarget:self action:@selector(toggle176:) forControlEvents:UIControlEventValueChanged];
+        trailing=toggle;
     }else if(i==SnowRow291){
         c.text=@"天气特效";
         c.secondaryText=@"雪天、雨天与雨雪混合";
@@ -36510,6 +36597,13 @@ static BOOL editable176(NSUInteger i){
         return;
     }
     if(i==-1){diagSetHidden664(!sender.on);return;}
+    if(i==ClearBubbleRow322){
+        if(!On176(G_bubble))return;
+        dirt176[G_bubble]=YES;
+        prefs176[clearBubbleKey322]=@(sender.on);
+        [self changed176:YES];
+        return;
+    }
     if(i<0||i>=G_count||!editable176(i))return;
     // A navigation-only change must not invalidate the message table or replay group layouts.
     if(i==G_global_top||i==G_global_title||i==G_global_sides)dirt176[G_global_top]=YES;
