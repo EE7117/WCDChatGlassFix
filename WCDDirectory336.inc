@@ -56,6 +56,13 @@ static void searchReport336(NSMutableString *out,UIViewController *page){
         (unsigned long)canvas337,(unsigned long)bandHits337,(unsigned long)canvasRestores337,header.shared,
         header.shared&&[header.bar.backgroundColor isEqual:UIColor.clearColor]&&[header.shell.backgroundColor isEqual:UIColor.clearColor],
         leaf.window&&leaf.layer.opacity==0];
+    WCDAmountPad336 *pad=objc_getAssociatedObject(page,&AmountPadKey336);
+    [out appendFormat:@"amount338 live=%d attached=%d owner=%@ host=%@ size=%@ slots=%04x hosted=%lu reused=%lu held=%lu reordered=%lu missing=%lu sizeMiss=%lu gridMiss=%lu errors=%lu\n",
+        pad.glass.superview!=nil,pad.glass.window!=nil,NSStringFromClass(pad.pad.class)?:@"-",
+        NSStringFromClass(pad.host.class)?:@"-",NSStringFromCGSize(pad.pad.bounds.size),pad.slots,
+        (unsigned long)padHosted338,(unsigned long)padReused338,(unsigned long)padHeld338,
+        (unsigned long)padRelayout338,(unsigned long)padMissing338,(unsigned long)padSize338,
+        (unsigned long)padGrid338,(unsigned long)padErrors338];
     [out appendFormat:@"amount336 pads=%lu keys=%lu unavailable=%lu restored=%lu\n",
         (unsigned long)padViews336,(unsigned long)padKeys336,(unsigned long)padMiss336,(unsigned long)padRestores336];
     [out appendFormat:@"search336 directory=%lu taps=%lu menus=%lu selected=%lu categories=%lu settings=%lu held=%lu favorites=%lu\n",

@@ -14,6 +14,17 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
 
 @interface TitleUI : XCTestCase @end
 @implementation TitleUI
+- (void)testPad338 {
+    XCUIApplication *app=[XCUIApplication new];
+    app.launchArguments=@[@"-Pad338"];
+    [app launch];
+    XCUIElement *status=app.staticTexts[@"pad338"];
+    XCTAssertTrue([status waitForExistenceWithTimeout:15]);
+    NSDictionary *v=readStats(status,@"pad338");
+    for(NSString *key in @[@"mount",@"order",@"hit",@"repair",@"held",@"change",@"secure",@"off"])
+        XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
+    [app terminate];
+}
 - (void)testVoIP333 {
     XCUIApplication *app=[XCUIApplication new];
     app.launchArguments=@[@"-Calls333"];
