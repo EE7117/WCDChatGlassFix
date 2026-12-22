@@ -40,6 +40,8 @@ def prepare(dest):
     for name in ('WCDMultiGeometry307.h','WCDMultiSelect307.inc','WCDMultiForward310.inc'):
         shutil.copy(root/name,dest/name)
     shutil.copy(here/'MultiHost.inc',dest/'MultiHost.inc')
+    shutil.copy(root/'WCDColdChat326.inc',dest/'WCDColdChat326.inc')
+    shutil.copy(here/'ColdHost326.inc',dest/'ColdHost326.inc')
     for name in ('WCDInputIcons315.inc','WCDHistory313.inc','WCDHistoryBase314.inc','WCDPageBase323.inc','WCDSnowScope313.inc','WCDNativeSurface246.inc','WCDPressPolicy246.h'):
         shutil.copy(root/name,dest/name)
     for name in ('WCDSnow291.inc','WCDSnowLayout.inc','WCDSnowSurface.h','WCDSnowRenderer.inc','WCDSnowReturn325.inc',
@@ -145,7 +147,7 @@ def run(dest):
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
             for line in extra.stdout.splitlines():
                 record(line)
-    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output or 'testHistoryBackground314' not in output or 'testInputIcons315' not in output or 'testSnow316' not in output or 'testBanner317' not in output or 'testToast318' not in output or 'testSnack319' not in output or 'testToastPlate320' not in output:
+    if result.returncode or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output or 'testHistoryBackground314' not in output or 'testInputIcons315' not in output or 'testCold326' not in output or 'testSnow316' not in output or 'testBanner317' not in output or 'testToast318' not in output or 'testSnack319' not in output or 'testToastPlate320' not in output:
         print('\n'.join(line[:600] for line in lines[-22:]))
         raise SystemExit('Title simulator check did not complete successfully')
 

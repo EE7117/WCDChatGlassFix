@@ -98,6 +98,7 @@ static void iconVisit315(UIView *v,UIControl *owner,unsigned depth,unsigned *bud
 }
 
 static BOOL iconApply315(UIViewController *chat){
+    if(coldWaiting326(chat))return NO;
     @try{
         UIWindow *window=chat.viewIfLoaded.window;
         if(!window||window.hidden||window.alpha<=0.01||!isChat(chat)||

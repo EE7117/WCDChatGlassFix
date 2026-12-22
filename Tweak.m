@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.325: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.326: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.325. Read preferences once on the main thread.
+// WCDGlass117 0.5.326. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -681,6 +681,7 @@ static BOOL isChat(UIViewController *vc) {
     Class cls = NSClassFromString(@"BaseMsgContentViewController");
     return cls && [vc isKindOfClass:cls];
 }
+#import "WCDColdChat326.inc"
 static BOOL profilePage525(UIViewController *vc) {
     return vc && [NSStringFromClass(vc.class) isEqualToString:@"ContactInfoViewController"];
 }
@@ -1437,6 +1438,7 @@ static void badgeEntryFinish(UINavigationBar *bar,WCGBadgeEntry *entry) {
     objc_setAssociatedObject(bar,&BadgeEntryKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 static void badgeEntryBegin(UINavigationBar *bar,UIViewController *vc) {
+    if(coldWaiting326(vc))return;
     if(!sides176()||!On176(G_chat_top))return;
     if(!bar||!isChat(vc)||!NSThread.isMainThread)return;
     UINavigationItem *item=vc.navigationItem;
@@ -3654,7 +3656,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.325";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.326";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3662,7 +3664,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.325 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.326 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3748,6 +3750,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
         homeAllowed(),(unsigned long)homePolicyPrimes591];
     [out appendFormat:@"thermalGlass592 compactNative=%d listMaterial=%@\n",homeAllowed(),
         !listCardsAllowed592()?@"native-page":(flatListMaterials592()?@"flat":@"glass")];
+    coldReport326(out);
     [out appendFormat:@"firstGlass564 searchMs=%.1f rowsMs=%.1f bodyMs=%.1f bodyBeforeWindow=%d tableMounts=%lu\n",
         homeSearchMounted564?(homeSearchMounted564-launchStarted564)*1000:-1.0,
         homeRowsReady564?(homeRowsReady564-launchStarted564)*1000:-1.0,
@@ -4388,6 +4391,7 @@ static void pinUpdateCollapseControls(UIViewController *vc,NSArray<UIView *> *na
 }
 static void pinInstallEvents(void);
 static void pinActivate(UIViewController *vc){
+    if(coldWaiting326(vc))return;
     if(!On176(G_chat_pin)){if(wcgPinChat==vc)pinClearAll(vc);return;}
     if(!vc.isViewLoaded||!vc.view.window||vc.navigationController.topViewController!=vc)return;
     pinInstallDiagnostic(vc);
@@ -4701,6 +4705,7 @@ static void foldApply(UINavigationBar *bar,UIViewController *vc,NSArray<UIView *
 }
 
 static void apply(UINavigationBar *bar,UIViewController *vc) {
+    if(coldWaiting326(vc))return;
     if(!bar||busy||!NSThread.isMainThread)return;
     if(!On176(G_master)||!topPage176(vc)){
         if(objc_getAssociatedObject(bar,&GlassKey))removeGlass(bar);
@@ -5200,6 +5205,7 @@ static void emptyPairRefreshBadge523(WCGEmptyPagePair *p,UINavigationBar *bar,UI
     shortBadgeRefresh523++;
 }
 static void emptyPageSync513(UINavigationBar *bar,UIViewController *vc){
+    if(coldWaiting326(vc))return;
     if(!sides176()||!On176(G_chat_top)){emptyPageRelease513(vc);return;}
     BOOL shortCandidate=!emptyPageMode513(vc)&&shortChat519(vc);
     if((!emptyPageMode513(vc)&&!shortCandidate)||!bar.window||!vc.view.window||bar.window!=vc.view.window||objc_getAssociatedObject(vc,&EmptyChatLeavingKey)||objc_getAssociatedObject(vc,&EmptyPageFailedKey))return;
@@ -5331,6 +5337,7 @@ static UIView *steadyEnsure512(UIView *host,NSHashTable<UIView *> *old,BOOL chat
     return g;
 }
 static void steadySync511(UINavigationBar *bar,UIViewController *vc){
+    if(coldWaiting326(vc))return;
     static __thread BOOL syncing;
     if(syncing||busy||badgeBusy||cardBusy||!NSThread.isMainThread||!bar)return;
     if(objc_getAssociatedObject(bar,&ChatVisualHoldBarKey))return;
@@ -5389,6 +5396,7 @@ static void steadySync511(UINavigationBar *bar,UIViewController *vc){
 // Item layout callbacks are nested in UIKit/SwiftUI layout; never insert or
 // remove a glass synchronously from those callbacks. Coalesce one next turn.
 static void steadySchedule512(UINavigationBar *bar){
+    if(coldBar326(bar))return;
     if(!bar||!NSThread.isMainThread||objc_getAssociatedObject(bar,&SteadyQueuedKey))return;
     UIViewController *page=navForBar(bar).topViewController;
     if(!isChat(page)&&!contactsPage511(page)&&![(NSHashTable *)objc_getAssociatedObject(bar,&SteadyHostsKey) count])return;
@@ -5406,6 +5414,7 @@ static void steadySchedule512(UINavigationBar *bar){
     });
 }
 static void steadyPrime511(UIViewController *vc){
+    if(coldWaiting326(vc))return;
     if(!sides176()||!topPage176(vc))return;
     if(!isChat(vc)&&!contactsPage511(vc))return;
     UINavigationBar *bar=vc.navigationController.navigationBar;if(!bar)return;
@@ -18810,6 +18819,7 @@ static UITableView *messageChatTable608(UITableViewCell *cell){
     if(![view isKindOfClass:UITableView.class]||view.class!=NSClassFromString(@"MMTableView"))return nil;
     UIView *root=view.superview;
     if(chatPass656&&chatPass656->table==view&&root&&chatPass656->page.viewIfLoaded==root){
+        if(coldWaiting326(chatPass656->page))return nil;
         chatOwners656++;
         return (UITableView *)view;
     }
@@ -18820,6 +18830,7 @@ static UITableView *messageChatTable608(UITableViewCell *cell){
         page=(UIViewController *)owner;
         break;
     }
+    if(coldWaiting326(page))return nil;
     return isChat(page)&&isWithin(view,page.viewIfLoaded)&&!settingsSpec592(page)?(UITableView *)view:nil;
 }
 
@@ -21259,6 +21270,7 @@ static void messageRunsSync610(UITableView *table){
 #import "WCDLinkPopover217.inc"
 
 static void messageRefreshVisible610(UIViewController *page){
+    if(coldWaiting326(page))return;
     if(!isChat(page)||settingsSpec592(page))return;
     if(!chats176)chats176=[NSHashTable weakObjectsHashTable];[chats176 addObject:page];
     UITableView *table=(UITableView *)remarkChild538(page.viewIfLoaded,@"MMTableView");
@@ -21272,6 +21284,7 @@ static void messageRefreshVisible610(UIViewController *page){
 }
 
 static void messagePrimePayments613(UITableView *table){
+    if(coldPending326()&&table.superview&&table.superview==coldOwner326.viewIfLoaded)return;
     if(![table isKindOfClass:UITableView.class]||!goodRect(table.bounds)||!globalGlassEnabled544())return;
     NSMutableOrderedSet<UITableViewCell *> *cells=[NSMutableOrderedSet orderedSetWithArray:table.visibleCells];
     CGRect region=CGRectInset(table.bounds,0,-96);
@@ -30948,6 +30961,7 @@ static void returnPrepare670(UIViewController *page,BOOL pressed){
     });
 }
 - (void)observeBar:(UINavigationBar *)bar navigation:(UINavigationController *)nav {
+    if(coldBar326(bar))return;
     if(!NSThread.isMainThread||!bar||!supportsGlassOS661())return;
     WCDGlobalGlassBar544 *state=objc_getAssociatedObject(bar,&GlobalNavBarStateKey544);
     if(!self.enabled){if(state.items.count||state.slots666)[self queueBar:state];return;}
@@ -31034,6 +31048,7 @@ static void returnPrepare670(UIViewController *page,BOOL pressed){
     }];
 }
 - (void)reconcileBar:(WCDGlobalGlassBar544 *)state {
+    if(coldBar326(state.bar))return;
     if(state.reconciling596||state.priming666)return;
     UINavigationBar *bar=state.bar;
     UINavigationController *nav=state.nav;
@@ -31296,6 +31311,11 @@ static void barLayout(UINavigationBar *self, SEL cmd) {
     // Never start or register a transition from within this callback.
     if(!NSThread.isMainThread){originalBarLayout(self,cmd);return;}
     if(visualBarLayout518||visualFinishing){visualNestedLayouts518++;originalBarLayout(self,cmd);return;}
+    if(coldBar326(self)){
+        originalBarLayout(self,cmd);
+        coldQueue326(coldOwner326);
+        return;
+    }
     if(objc_getAssociatedObject(self,&settingsBar176)){originalBarLayout(self,cmd);return;}
     if(!On176(G_master)){
         visualBarLayout518=YES;
@@ -31380,6 +31400,7 @@ static void barLayout(UINavigationBar *self, SEL cmd) {
 }
 static void chatLayout(UIViewController *self, SEL cmd) {
     originalChatLayout(self,cmd);
+    if(coldWaiting326(self)){coldQueue326(self);return;}
     if(isChat(self)){
         paintPageBase586(self.viewIfLoaded);
         UITableView *table=pageMainTable586(self.viewIfLoaded);
@@ -31441,6 +31462,7 @@ static void installMainLayout(Class cls,NSString *name) {
     mainLayoutIMPs[name]=[NSValue valueWithPointer:(const void *)replacement];
 }
 static void badgeRefresh(UINavigationBar *bar,UIViewController *vc) {
+    if(coldWaiting326(vc))return;
     if(!bar||!isChat(vc)||bar.topItem!=vc.navigationItem||!bar.window||bar.hidden||busy||badgeBusy||objc_getAssociatedObject(bar,&ChatVisualHoldBarKey))return;
     if(objc_getAssociatedObject(bar,&BadgeDepartureKey)){
         WCGUnreadState *state=objc_getAssociatedObject(bar,&BadgeKey);WCGBadgeEntry *entry=objc_getAssociatedObject(bar,&BadgeEntryKey);
@@ -31729,8 +31751,12 @@ static BOOL emptyFencePush517(UINavigationController *nav,UIViewController *vc,B
     return YES;
 }
 static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,BOOL animated) {
+    // Avoid even fetching the incoming navigation item or querying the table
+    // before WeChat has had its first native appearance on this launch path.
+    BOOL cold=NSThread.isMainThread&&!cold326.seen&&coldBegin326(self,vc,animated,
+        CACurrentMediaTime()-launchStarted564,homeRowsReady564>0||homeBodyMounted564>0);
     // The chat-specific transition work remains scoped to incoming chats.
-    BOOL chat=On176(G_chat_top)&&sides176()&&isChat(vc)&&NSThread.isMainThread&&self.isViewLoaded&&self.navigationBar.window;
+    BOOL chat=!cold&&On176(G_chat_top)&&sides176()&&isChat(vc)&&NSThread.isMainThread&&self.isViewLoaded&&self.navigationBar.window;
     if(chat&&emptyFencePush517(self,vc,animated))return;
     if(chat&&foldController(self.topViewController)){@try{foldCacheBeforePush(self.topViewController,self.navigationBar);}@catch(__unused NSException *e){foldReturnFallbacks++;}}
     if(chat&&objc_getAssociatedObject(self.navigationBar,&FoldStateKey)){foldClear(self.navigationBar);}
@@ -31751,7 +31777,7 @@ static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,B
     }
     // Match a single tap to its source stack. Commit in the same frame only
     // after UIKit accepted this push, including deferred didSelect callbacks.
-    UIWindow *sourceWindow=On176(G_global_press)&&NSThread.isMainThread?self.viewIfLoaded.window:nil;
+    UIWindow *sourceWindow=!cold&&On176(G_global_press)&&NSThread.isMainThread?self.viewIfLoaded.window:nil;
     WCGRowPress650 *press=sourceWindow?objc_getAssociatedObject(sourceWindow,&PressTouch650):nil;
     if(press&&(!press.ended||CACurrentMediaTime()-press.ended>.65||self.topViewController==vc||
        press.stackTop!=self.topViewController||!isWithin(press.table,self.topViewController.viewIfLoaded)))press=nil;
@@ -31766,17 +31792,19 @@ static void pushChat(UINavigationController *self,SEL cmd,UIViewController *vc,B
         }@catch(__unused NSException *exception){}
         @finally{press.moments672=NO;}
     }
-    BOOL flutter=On176(G_master)&&NSThread.isMainThread&&flutterWrapper666(vc)&&self.isViewLoaded&&![self.viewControllers containsObject:vc];
+    BOOL flutter=!cold&&On176(G_master)&&NSThread.isMainThread&&flutterWrapper666(vc)&&self.isViewLoaded&&![self.viewControllers containsObject:vc];
     if(flutter)flutterPrime666(self,vc,YES);
     NSArray<WCDGlobalGlassItem544 *> *prepared=nil;
-    if(!flutter&&!chat&&NSThread.isMainThread&&On176(G_master)&&self.isViewLoaded&&vc&&
+    if(!cold&&!flutter&&!chat&&NSThread.isMainThread&&On176(G_master)&&self.isViewLoaded&&vc&&
        !vc.navigationController&&![self.viewControllers containsObject:vc])
         prepared=nativeStage265(self.navigationBar,self,vc,YES,NO);
     @try{originalPushChat(self,cmd,vc,animated);}
     @finally{
+        if(cold&&self.topViewController!=vc)coldLeave326(vc);
         if(prepared.count&&self.topViewController!=vc)
             undoStage265(self.navigationBar,prepared);
     }
+    if(cold)return;
     if(!On176(G_master))return;
     if(NSThread.isMainThread&&!chat&&!flutter&&self.isViewLoaded&&self.topViewController==vc){
         if(self.navigationBar.topItem==vc.navigationItem)nativeEntry264(self.navigationBar,self,vc);
@@ -31815,7 +31843,7 @@ static void badgeFinishDeparture(UINavigationBar *bar,NSObject *token,UIViewCont
     }else{badgeDispose(bar);if(isChat(nav.topViewController))badgeRefresh(bar,nav.topViewController);}
     traceEvent([NSString stringWithFormat:@"badge cleanup end %.1fms",(CACurrentMediaTime()-cleanupStart)*1000]);
 }
-static void chatWillAppear(UIViewController *self,SEL cmd,BOOL animated) {
+static void chatPrepare326(UIViewController *self){
     if(NSThread.isMainThread){if(!chats176)chats176=[NSHashTable weakObjectsHashTable];[chats176 addObject:self];}
     // Keep navigation preparation on its existing lifecycle.
     if(!objc_getAssociatedObject(self,&ChatVisualHoldVCKey)&&!objc_getAssociatedObject(self,&EmptyPageStateKey)){
@@ -31833,7 +31861,12 @@ static void chatWillAppear(UIViewController *self,SEL cmd,BOOL animated) {
         pinEntering673=self;
         pinInstallEvents();
     }
+}
+static void chatWillAppear(UIViewController *self,SEL cmd,BOOL animated) {
+    BOOL waiting=coldWaiting326(self);
+    if(!waiting)chatPrepare326(self);
     originalWillAppear(self,cmd,animated);
+    if(waiting)return;
     UITableView *messageTable=(UITableView *)remarkChild538(self.viewIfLoaded,@"MMTableView");
     if([messageTable isKindOfClass:UITableView.class])messagePrimePayments613(messageTable);
     messageReprimeMedia612(self);
@@ -31842,8 +31875,8 @@ static void chatWillAppear(UIViewController *self,SEL cmd,BOOL animated) {
     if([outgoing isKindOfClass:UINavigationController.class])outgoing=((UINavigationController *)outgoing).topViewController;
     Class browser=NSClassFromString(@"MMImagePreviewBrowserController");
     if(browser&&[outgoing isKindOfClass:browser])messageBeginMediaReturn613(outgoing,self);
-    nav=self.navigationController;bar=nav.navigationBar;
-    existing=objc_getAssociatedObject(bar,&BadgeKey);
+    UINavigationController *nav=self.navigationController;UINavigationBar *bar=nav.navigationBar;
+    WCGUnreadState *existing=objc_getAssociatedObject(bar,&BadgeKey);
     if(!existing||existing.owner!=self.navigationItem)badgeEntryBegin(bar,self);
     badgeEntryPrime(bar);
     rightEntryApply(bar);
@@ -31884,6 +31917,7 @@ static void chatWillDisappear(UIViewController *self,SEL cmd,BOOL animated) {
     if(WCD184Held&&WCD184Held.window==self.viewIfLoaded.window)WCD184EndBubble();
     attachmentStop249(self);
     attachmentStop662(self);
+    if(coldWaiting326(self)){coldPause326(self);originalWillDisappear(self,cmd,animated);return;}
     UINavigationController *nav=self.navigationController;UINavigationBar *bar=nav.navigationBar;
     objc_setAssociatedObject(self,&EmptyChatLeavingKey,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if(pinEntering673==self)pinEntering673=nil;
@@ -31925,11 +31959,12 @@ static void chatWillDisappear(UIViewController *self,SEL cmd,BOOL animated) {
     BOOL registered=coordinator&&[coordinator animateAlongsideTransition:nil completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context){badgeFinishDeparture(weakBar,token,weakVC);}];
     if(!registered&&!visual)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)((animated?.65:.05)*NSEC_PER_SEC)),dispatch_get_main_queue(),^{badgeFinishDeparture(weakBar,token,weakVC);});
 }
-static void chatDidAppear(UIViewController *self,SEL cmd,BOOL animated) {
+static void chatInstallMenus326(void){
     if(!plusBarLayout252)attachmentInstall250();
     if(!originalAttachmentMove662)attachmentInstall662();
-    if(pinEntering673==self)pinEntering673=nil;
-    originalDidAppear(self,cmd,animated);objc_setAssociatedObject(self,&ChatPushEntry522Key,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(self,&EmptyChatLeavingKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);UINavigationBar *bar=self.navigationController.navigationBar;
+}
+static void chatFinish326(UIViewController *self){
+    objc_setAssociatedObject(self,&ChatPushEntry522Key,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);objc_setAssociatedObject(self,&EmptyChatLeavingKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);UINavigationBar *bar=self.navigationController.navigationBar;
     plusRefresh252(self);
     messageRefreshVisible610(self);
     inputIconResume315(self);
@@ -31947,8 +31982,29 @@ static void chatDidAppear(UIViewController *self,SEL cmd,BOOL animated) {
     __weak UIViewController *weakSelf=self;
     dispatch_async(dispatch_get_main_queue(),^{@try{sideWarm(weakSelf);}@catch(__unused NSException *e){}});
 }
+static void chatDidAppear(UIViewController *self,SEL cmd,BOOL animated) {
+    BOOL waiting=coldWaiting326(self);
+    if(!waiting)chatInstallMenus326();
+    if(pinEntering673==self)pinEntering673=nil;
+    originalDidAppear(self,cmd,animated);
+    if(waiting){coldAppeared326(self);return;}
+    chatFinish326(self);
+}
+static void coldDecorate326(UIViewController *page){
+    // Only resume appearance work. Never replay native lifecycle or navigation.
+    @try{
+        chatInstallMenus326();
+        UINavigationBar *bar=page.navigationController.navigationBar;
+        badgeEntryBegin(bar,page);
+        apply(bar,page);
+        chatFinish326(page);
+        [bar setNeedsLayout];
+        [page.viewIfLoaded setNeedsLayout];
+    }@catch(__unused NSException *exception){NSLog(@"[WCDGlass117] cold chat UI unavailable");}
+}
 static void chatDidDisappear513(UIViewController *self,SEL cmd,BOOL animated){
     originalChatDidDisappear513(self,cmd,animated);
+    coldLeave326(self);
     if(isWithin(textList655,self.viewIfLoaded))textDiscard655();
     if(!objc_getAssociatedObject(self,&EmptyPageStateKey)&&!objc_getAssociatedObject(self,&EmptyPageFailedKey))return;
     // Retain the departing owner for exactly one queue turn; a popped controller
@@ -33586,6 +33642,11 @@ static void contentTableInstall564(NSString *name){
     if(strcmp(result,"v"))return;
     IMP prior=method_getImplementation(method);
     IMP hook=imp_implementationWithBlock(^(UITableView *table){
+        if(coldPending326()&&NSThread.isMainThread&&table.superview&&table.superview==coldOwner326.viewIfLoaded){
+            ((void(*)(UITableView *,SEL))prior)(table,sel);
+            coldQueue326(coldOwner326);
+            return;
+        }
         CFTimeInterval start=table.class==cls?scrollBegin655(table):0;
         WCGChatPass656 pass={0};
         if(start&&[name isEqualToString:@"MMTableView"]&&objc_getAssociatedObject(table,&VoiceWatchKey623)){
@@ -35936,12 +35997,14 @@ __attribute__((constructor)) static void start(void) {
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){ WCD182RecoverFont(NO);setup(); }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationProtectedDataDidBecomeAvailable object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
             WCD182RecoverFont(YES);
+            coldQueue326(coldOwner326);
         }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *n){
             WCD182RecoverFont(NO);
             bannerRefresh317(nil);
             toastRefresh318(nil);
             launched564=YES;
+            coldQueue326(coldOwner326);
             linkScene218(nil,NO);
             publishScene301(nil,NO);
             for(UIScene *scene in UIApplication.sharedApplication.connectedScenes)
@@ -36606,7 +36669,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.325";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.326";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

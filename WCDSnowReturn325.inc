@@ -41,6 +41,7 @@ static NSUInteger wsCaption325(UIView *v,int depth,int *remaining){
     return 0;
 }
 static NSUInteger wsHeading325(UIViewController *page){
+    if(coldWaiting326(page))return 0;
     if(!page.isViewLoaded)return 0;
     UINavigationItem *item=page.navigationItem;
     NSString *title=item.title.length?item.title:page.title;
@@ -48,6 +49,7 @@ static NSUInteger wsHeading325(UIViewController *page){
     return title.length?title.hash:wsCaption325(item.titleView,0,&budget);
 }
 static NSArray *wsRoute325(UIViewController *page){
+    if(coldWaiting326(page))return nil;
     if(!page.isViewLoaded)return nil;
     NSUInteger title=wsHeading325(page),identifier=page.restorationIdentifier.hash;
     if(!title&&!identifier&&(isChat(page)||page.class==UIViewController.class))return nil;

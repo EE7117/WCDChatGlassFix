@@ -16,8 +16,10 @@ static void wsRememberButton292(UIButton *button, CGFloat radius);
 #import "Shell.inc"
 #import "WCDTitleRoute303.inc"
 #import "MultiHost.inc"
+#import "WCDColdChat326.inc"
 #import "HistoryHost.inc"
 #import "HistoryBaseHost314.inc"
+#import "ColdHost326.inc"
 #import "InputIconHost315.inc"
 #import "SnowHost316.inc"
 #import "BannerHost317.inc"
@@ -172,6 +174,10 @@ static void installTitles(UIView *root){
         return YES;
     }
     self.window=[[TestWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    if([NSProcessInfo.processInfo.arguments containsObject:@"-Cold326"]){
+        installColdFixture326(self.window);
+        return YES;
+    }
     if([NSProcessInfo.processInfo.arguments containsObject:@"-Plate320"]){
         installPlateFixture320(self.window);
         return YES;

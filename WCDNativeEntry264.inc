@@ -276,6 +276,7 @@ static NSArray<WCDGlobalGlassItem544 *> *prepareDeclared265(UINavigationBar *bar
 }
 static NSArray<WCDGlobalGlassItem544 *> *nativeStage265(UINavigationBar *bar,UINavigationController *nav,
     UIViewController *page,BOOL pushing,BOOL boundary){
+    if(coldWaiting326(page))return nil;
     @try{return prepareDeclared265(bar,nav,page,pushing,boundary,0);}
     @catch(__unused NSException *exception){return nil;}
 }
@@ -287,6 +288,7 @@ static void profilePreflight268(UIViewController *page){
     }@catch(__unused NSException *exception){}
 }
 static void nativeEntry264(UINavigationBar *bar,UINavigationController *nav,UIViewController *page){
+    if(coldWaiting326(page))return;
     if(!bar||!page||bar.topItem!=page.navigationItem)return;
     nativeStage265(bar,nav,page,NO,NO);
 }
