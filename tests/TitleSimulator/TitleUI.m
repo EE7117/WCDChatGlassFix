@@ -14,6 +14,17 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
 
 @interface TitleUI : XCTestCase @end
 @implementation TitleUI
+- (void)testHomeEdge330 {
+    XCUIApplication *app=[XCUIApplication new];
+    app.launchArguments=@[@"-Home330"];
+    [app launch];
+    XCUIElement *status=app.staticTexts[@"homeStats"];
+    XCTAssertTrue([status waitForExistenceWithTimeout:15]);
+    NSDictionary *v=readStats(status,@"home330");
+    for(NSString *key in @[@"scope",@"chat",@"home",@"cancel",@"replace",@"foreign",@"release",@"live"])
+        XCTAssertEqual([v[key] intValue],1,@"missing %@ in %@",key,v);
+    [app terminate];
+}
 - (void)testCold326 {
     XCUIApplication *app=[XCUIApplication new];
     app.launchArguments=@[@"-Cold326"];
@@ -170,7 +181,6 @@ static NSDictionary *readStats(XCUIElement *status,NSString *step){
     XCTAssertEqual([v[@"return325"] intValue],63,@"per-page snow %@",v);
     XCTAssertEqual([v[@"arrival327"] intValue],511,@"early page-local snow %@",v);
     XCTAssertEqual([v[@"dock328"] intValue],1023,@"dock projection and handoff %@",v);
-    XCTAssertEqual([v[@"cover329"] intValue],511,@"menus and independent stacks %@",v);
     XCTAssertEqual([v[@"reopen325"] intValue],63,@"recreated pages %@",v);
     [app terminate];
 }

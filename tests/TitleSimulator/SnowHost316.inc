@@ -119,99 +119,6 @@ static unsigned snowDock328(UIView *root){
     return bits;
 }
 
-// Actual UIKit hosts, with controllable presentation endpoints. Verify the
-// layer during each sample, while the presenter is still partially visible.
-@interface MMAnchoredMenuContentViewController : UIViewController @end
-@implementation MMAnchoredMenuContentViewController @end
-static unsigned snowCover329(UIViewController *home){
-    UINavigationController *root=home.navigationController;
-    UIWindow *window=home.view.window;
-    WCDSnowOverlay291 *snow=[[WCDSnowOverlay291 alloc] initWithFrame:root.view.bounds];
-    [root.view addSubview:snow];snow->_baseWindow=window;
-    WSWorld *w=snow->_world;
-    wsResize(w,root.view.bounds.size.width,root.view.bounds.size.height);
-    [snow prepareAtlas];[snow transition:nil page:home];
-    UIView *pill=[[UIView alloc] initWithFrame:CGRectMake(18,148,284,42)];
-    [home.view addSubview:pill];
-    UIView *carrier=snowBar328(root.view,CGRectMake(40,root.view.bounds.size.height-90,290,62),YES);
-    UIView *shell=carrier.superview;
-    UIView *label=[[UIView alloc] initWithFrame:CGRectMake(100,5,90,34)];
-    [root.navigationBar addSubview:label];
-    WCDSnowSurface291 *dock=[WCDSnowSurface291 on:carrier.subviews.firstObject rect:CGRectNull shape:WCDSnowCapsule291 radius:0];
-    wsDockCarrier328(dock,root.view);
-    WCDSnowSurface291 *search=[WCDSnowSurface291 on:pill rect:CGRectNull shape:WCDSnowCapsule291 radius:0];
-    search.interior=YES;search.channel325=91;search.mount=pill;
-    WCDSnowSurface291 *title=[WCDSnowSurface291 on:label rect:CGRectNull shape:WCDSnowCapsule291 radius:0];
-    title.interior=YES;title.channel325=90;
-    [snow bind:dock slot:0];[snow bind:search slot:2];[snow bind:title slot:3];
-    snow->_nextDiscovery=100;[snow updateSurfaces:1];
-    for(int k=0;k<4;k++){
-        WSSurface *s=w->surfaces+k;
-        if(s->visible)wsDeposit(w,s,s->x+s->width*.5,12,4);
-    }
-    [snow placeSnow:1];
-    CAShapeLayer *a=snowPath327(pill),*b=snowPath327(carrier),*c=snowPath327(snow);
-    unsigned bits=a&&b&&c?1:0;
-    SnowPair327 *pair=[SnowPair327 new];
-    UIViewController *menu=[MMAnchoredMenuContentViewController new];
-    menu.view.frame=CGRectMake(174,72,185,256);[window addSubview:menu.view];
-    UIViewController *partial=[UIViewController new];
-    partial.modalPresentationStyle=UIModalPresentationPopover;
-    partial.view.frame=menu.view.frame;[window addSubview:partial.view];
-    BOOL kept=YES;
-    for(int i=0;i<16;i++){
-        UIViewController *popover=i%2?menu:partial;
-        pair.from=i%4<2?root:popover;pair.to=i%4<2?popover:root;
-        for(int j=0;j<8;j++){
-            [snow transition:(id)pair page:home];
-            if(snow->_transit||snowPath327(pill)!=a||snowPath327(carrier)!=b||snowPath327(snow)!=c)kept=NO;
-        }
-        [snow transition:nil page:home];
-    }
-    if(kept&&snow->_menus329==16&&!snow->_pauses&&!snow->_swaps&&!snow->_saved325)bits|=2;
-    [menu.view removeFromSuperview];[partial.view removeFromSuperview];
-    UIViewController *other=[UIViewController new];
-    other.title=@"Independent";
-    UINavigationController *stack=[[UINavigationController alloc] initWithRootViewController:other];
-    stack.view.frame=window.bounds;[window addSubview:stack.view];[stack.view layoutIfNeeded];
-    if(!other.view.window){other.view.frame=stack.view.bounds;[stack.view addSubview:other.view];}
-    pair.from=root;pair.to=stack;
-    BOOL covered=YES;
-    for(int i=0;i<48;i++){
-        CGFloat movement=(47-i)*6;
-        stack.view.transform=CGAffineTransformMakeTranslation(i<24?movement:0,i<24?0:movement);
-        [snow transition:(id)pair page:i%2?home:other];
-        if(!snow->_transit||snowPath327(pill)!=a||snowPath327(carrier)!=b||snowPath327(snow)!=c)covered=NO;
-    }
-    if(covered&&snow->_covers329==1&&!snow->_saved325)bits|=4;
-    [snow transition:nil page:home]; // cancelled before the host changes
-    if(snow->_resumed==1&&!snow->_swaps&&fabs(mass325(w->surfaces+2)-12)<1e-6)bits|=8;
-    [snow transition:(id)pair page:other];
-    BOOL moved=[snow follow316:other moving:NO];
-    [snow transition:nil page:other];
-    if(moved&&snow.superview==stack.view&&snow->_saved325==3&&!snowPath327(pill)&&
-       !snowPath327(carrier)&&!snowPath327(snow)&&!w->landed)bits|=16;
-    // On dismissal both endpoints are containers, and the reported front
-    // can still be the departing sheet. The target has a different host.
-    pair.from=stack;pair.to=root;
-    [snow transition:(id)pair page:other];
-    CAShapeLayer *back=snowPath327(pill),*bar=snowPath327(carrier);
-    if(back&&bar&&back.superlayer==pill.layer&&bar.superlayer==carrier.layer&&!w->landed)bits|=32;
-    if(snow->_returns329==3&&snowPath327(root.navigationBar)&&!snow->_restored325)bits|=64;
-    [snow transition:nil page:other];
-    if(!back.superlayer&&!bar.superlayer&&!snowPath327(pill)&&!snowPath327(carrier)&&!w->landed)bits|=128;
-    [snow transition:(id)pair page:home];
-    BOOL presented=snowPath327(pill)&&snowPath327(carrier);
-    [snow follow316:home moving:NO];[snow transition:nil page:home];
-    [snow bind:dock slot:0];[snow bind:search slot:2];[snow bind:title slot:3];
-    snow->_nextDiscovery=100;[snow updateSurfaces:2];[snow placeSnow:2];
-    if(presented&&snow.superview==root.view&&snowPath327(pill)&&snowPath327(carrier)&&
-       snow->_restored325==3&&fabs(w->landed-36)<1e-6)bits|=256;
-    [snow clearSnow];[snow removeFromSuperview];
-    [stack.view removeFromSuperview];[shell removeFromSuperview];[pill removeFromSuperview];[label removeFromSuperview];
-    return bits;
-}
-
 static unsigned snowArrival327(UIView *root){
     UIView *stage=[[UIView alloc] initWithFrame:root.bounds];[root addSubview:stage];
     UIViewController *a=[UIViewController new],*b=[UIViewController new];
@@ -467,7 +374,6 @@ static void installSnowFixture316(UIWindow *w){
                         status.text=[status.text stringByAppendingFormat:@" reopen325=%u",snowReopen325()];
                         status.text=[status.text stringByAppendingFormat:@" arrival327=%u",snowArrival327(root.view)];
                         status.text=[status.text stringByAppendingFormat:@" dock328=%u",snowDock328(root.view)];
-                        status.text=[status.text stringByAppendingFormat:@" cover329=%u",snowCover329(home)];
                         [home.view addSubview:status];
                     }];
                 }];

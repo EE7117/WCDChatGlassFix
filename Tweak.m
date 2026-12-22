@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.329: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.330: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.329. Read preferences once on the main thread.
+// WCDGlass117 0.5.330. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -582,6 +582,7 @@ static char PinnedSourcesKey;
 static __thread BOOL busy;
 // A separate visual lifetime, independent of whether unread badges exist.
 static char ChatVisualHoldBarKey, ChatVisualHoldVCKey;
+static void homeReport330(NSMutableString *out);
 static char SideRetiredKey, SideWarmKey;
 static NSUInteger sideMounts,sideFallbacks,sideRootGates,sideNodeGates,sideReasserts,sideReleases;
 static NSUInteger foldReturnCaches,foldReturnPrepares,foldReturnHandoffs,foldReturnBackMounts,foldReturnFallbacks;
@@ -3658,7 +3659,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.329";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.330";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3666,7 +3667,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.329 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.330 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -3829,6 +3830,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     [out appendFormat:@"homeSearchFastSkips=%lu homeSearchHeaderChanges=%lu homePlusNativeHandoffs=%lu homePlusCoverageMisses=%lu homePlusFollowups=%lu homePlusPlateChanges=%lu sideWideHostCopies=%lu\n",(unsigned long)homeSearchFastSkips,(unsigned long)homeSearchHeaderChanges,(unsigned long)homePlusNativeHandoffs,(unsigned long)homePlusCoverageMisses,(unsigned long)homePlusFollowups,(unsigned long)homePlusPlateChanges,(unsigned long)sideWideHostCopies];
     [out appendFormat:@"contactsPlusMounts=%lu contactsPlusMisses=%lu contactsPlusHostMisses=%lu chatSteadyMounts=%lu chatSteadyNativeKeeps=%lu chatSteadyEmptyBackings=%lu steadyHandoffs=%lu steadyReleases=%lu\n",(unsigned long)contactsPlusMounts,(unsigned long)contactsPlusMisses,(unsigned long)contactsPlusHostMisses,(unsigned long)chatSteadyMounts,(unsigned long)chatSteadyNativeKeeps,(unsigned long)chatSteadyEmptyBackings,(unsigned long)steadyHandoffs,(unsigned long)steadyReleases];
     [out appendFormat:@"room279 mounted=%lu hosted=%lu\n",(unsigned long)roomMounts279,(unsigned long)roomHosted279];
+    homeReport330(out);
     [out appendFormat:@"homeNative637 single=%lu paired=%lu finished=%lu cancelled=%lu\n",
         (unsigned long)homeSingle637,(unsigned long)homePaired637,(unsigned long)homeNativeEnds637,(unsigned long)homeNativeCancels637];
     [out appendFormat:@"referThumb637 message=%lu input=%lu reused=%lu restored=%lu\n",
@@ -4777,8 +4779,11 @@ static void apply(UINavigationBar *bar,UIViewController *vc) {
         if(chat){if(sides176())fixBadge(bar,title,views);else restoreBadge(bar);if(vc.isViewLoaded&&vc.view.window&&UIApplication.sharedApplication.applicationState==UIApplicationStateActive)pinActivate(vc);}if(main&&objc_getAssociatedObject(bar,&GlassKey))clearMainRootGlass(vc);
     }];}@finally{[CATransaction commit];busy=NO;}
 }
+static UIView *remarkChild538(UIView *view,NSString *className);
+#import "WCDHomeEdge330.inc"
 @class WCGEmptyPagePair;
 @interface WCGChatVisualHold : NSObject
+@property(nonatomic,strong) WCDHomeEdge330 *edge330;
 @property(nonatomic,weak) UIViewController *chat;
 @property(nonatomic,weak) UINavigationController *nav;
 @property(nonatomic,weak) UINavigationBar *bar;
@@ -4974,7 +4979,6 @@ static NSInteger steadyBacking511(UIView *host,UINavigationBar *bar){
     if(found&&!nonempty)return 0;
     return found?0:-1;
 }
-static UIView *remarkChild538(UIView *view,NSString *className);
 static void steadySchedule512(UINavigationBar *bar);
 @implementation WCGCompactPlus635
 - (void)dealloc {
@@ -29143,6 +29147,7 @@ static void visualHoldUpdate(UINavigationBar *bar){
     if(!hold||updating)return;
     updating=YES;CFTimeInterval start=CACurrentMediaTime();
     @try{if(hold.movedTitle&&hold.title.superview==hold.chat.view)keepAboveOriginal(hold.chat.view,hold.title);
+        [hold.edge330 bind];
         if(hold.home)visualHoldPrepareHome(hold,hold.home);
         if(hold.emptyPairMode516){
             WCGEmptyPagePair *pair=hold.emptyPair516;
@@ -29179,6 +29184,8 @@ static void visualHoldFinishNow517(WCGChatVisualHold *hold,BOOL cancelled){
     CFTimeInterval finishStart=CACurrentMediaTime();
     [CATransaction begin];[CATransaction setDisableActions:YES];
     @try{[UIView performWithoutAnimation:^{
+        [hold.edge330 finish:stayed];
+        hold.edge330=nil;
         sideFinish(hold,stayed);
         if(hold.emptyPairMode516){
             if(stayed){emptyHoldCancels516++;traceEvent(@"empty hold cancelled; pair retained");}
@@ -29360,6 +29367,8 @@ static void visualHoldRegister(WCGChatVisualHold *hold,id<UIViewControllerTransi
     // UIKit moves the outgoing page and the incoming page. Never apply an
     // extra +/- screen-width transform to a navigation-bar overlay.
     BOOL accepted=[coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context){visualHoldFinish(hold,context.isCancelled);}];
+    if(accepted&&!hold.edge330&&to==hold.home)
+        hold.edge330=homeEdgeStart330(hold,bar,chat,to,coordinator.initiallyInteractive);
     if(accepted)visualHoldCoordinatorHits++;else hold.registered=NO;
     traceEvent(accepted?@"coordinator accepted":@"coordinator refused");
 }
@@ -36673,7 +36682,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.329";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.330";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
