@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.340: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.341: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.340. Read preferences once on the main thread.
+// WCDGlass117 0.5.341. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -3676,7 +3676,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.340";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.341";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3684,7 +3684,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.340 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.341 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -6670,7 +6670,11 @@ static void momentsReleaseCover628(UIView *media,CALayer *mask){
 }
 @class WCGDirectoryMotion640;
 @class WCDHistoryGuide193;
+@class WCDMomentPiece341,WCGSettingsPanel592;
 @interface WCGSettingsCards530 : NSObject
+@property(nonatomic,strong) NSMapTable<UIView *,WCDMomentPiece341 *> *pieces341;
+@property(nonatomic,strong) WCGSettingsPanel592 *menu341;
+@property(nonatomic) BOOL nativeMenu341;
 @property(nonatomic,strong) WCDHistoryGuide193 *history193;
 @property(nonatomic,weak) UITableView *table;
 @property(nonatomic,weak) UIViewController *page566;
@@ -6809,6 +6813,9 @@ static NSMapTable<UITableView *,WCGSettingsCards530 *> *contentFillOwners567;
 @interface WCGSettingsGroup530 : NSObject
 @property(nonatomic,strong) NSIndexPath *firstRow;
 @property(nonatomic,strong) NSMutableArray<UIView *> *momentsLikePanels589;
+@property(nonatomic,weak) UIView *post341;
+@property(nonatomic) CGRect reactions341;
+@property(nonatomic) BOOL split341;
 @property(nonatomic) BOOL momentsUpdate589,momentsTip622;
 @property(nonatomic,strong) NSMutableArray<UIView *> *plates;
 @property(nonatomic) CGRect frame;
@@ -6939,6 +6946,7 @@ static UIVisualEffect *wcgSharedListGlass582(void){
 }
 @end
 @interface WCGGroupBackdrop546 : UIView
+@property(nonatomic,strong) UIView *reactionPlane341;
 @property(nonatomic,strong) UIView *canvas;
 @property(nonatomic,strong) UIView *canvasViewport564;
 @property(nonatomic,strong) UIView *glassBacking578;
@@ -7338,6 +7346,7 @@ static void groupRoomClearChrome545(WCGSettingsCards530 *state){
 }
 static void homeScrollEdgeRestore585(WCGSettingsCards530 *state);
 static void baseReleaseList324(UITableView *table);
+static void momentsClear341(WCGSettingsCards530 *state);
 static void contactCardsClear531(UIViewController *page,const void *key,NSUInteger *restores){
     WCGSettingsCards530 *state=objc_getAssociatedObject(page,key);
     if(!state)return;
@@ -7346,6 +7355,7 @@ static void contactCardsClear531(UIViewController *page,const void *key,NSUInteg
     if(state.table&&[contentFillOwners567 objectForKey:state.table]==state)
         [contentFillOwners567 removeObjectForKey:state.table];
     contactSelectionClear560(state);
+    if(state.pieces341||state.menu341)momentsClear341(state);
     momentsRetainLikeCorners589(state.momentsLikeCorners589,nil);
     momentsReleaseClips626(state.momentsClips626,nil);
     momentsReleaseCover628(state.friendCover628,state.friendCrop628);
@@ -8218,6 +8228,13 @@ static void profileBackdropAlign532(UIView *backdrop,UITableView *table){
         WCGListGlassViewport582 *native=group.nativeViewport582;
         CAShapeLayer *support=group.settingsQRSupportLayer597;
         CGRect supportBounds=(CGRect){contentOrigin,viewport.size};
+        UIView *plane=group.reactionPlane341;
+        if(plane&&!CGRectEqualToRect(plane.bounds,supportBounds)){
+            [CATransaction begin];[CATransaction setDisableActions:YES];
+            plane.bounds=supportBounds;
+            if(!CGRectEqualToRect(plane.frame,viewport))plane.frame=viewport;
+            [CATransaction commit];
+        }
         if(support&&!CGRectEqualToRect(support.bounds,supportBounds)){
             [CATransaction begin];[CATransaction setDisableActions:YES];
             support.bounds=supportBounds;
@@ -13754,11 +13771,15 @@ static NSArray<UIView *> *momentsRowFills587(UITableViewCell *cell,UIView *post,
     }
     return fills;
 }
+#import "WCDMomentGeometry341.h"
+static void momentsSync341(WCGSettingsCards530 *state,NSArray<WCGSettingsGroup530 *> *groups);
+static void momentsReport341(WCGSettingsCards530 *state,NSMutableString *out);
+static NSUInteger momentHash341(NSUInteger hash,UIView *item);
 static UIView *momentsLikePanel589(UIView *comment){
     UIView *match=nil;
     if(remarkChild538(comment,@"WCCommentViewFB"))return nil;
     for(UIView *panel in comment.subviews){
-        if(panel.class!=UIView.class||panel.hidden||panel.alpha<.95||!settingsHasFill530(panel)||
+        if(panel.class!=UIView.class||panel.hidden||panel.alpha<.95||!addressBookNeutral558(panel)||
            ![panel.layer.mask isKindOfClass:CAShapeLayer.class]||!remarkChild538(panel,@"RichTextView"))continue;
         CGRect frame=[panel convertRect:panel.bounds toView:comment];
         CGRect bounds=comment.bounds;
@@ -13841,6 +13862,7 @@ static NSArray<WCGSettingsGroup530 *> *momentsGroups587(UITableView *table,NSArr
         WCGSettingsGroup530 *card=groupRoomCard545(path,frame,20,fills);
         if(!card)continue;
         card.momentsUpdate589=update;
+        card.post341=post;
         if(!update)owners[path]=card;
         [groups addObject:card];
     }
@@ -13879,6 +13901,12 @@ static NSArray<WCGSettingsGroup530 *> *momentsGroups587(UITableView *table,NSArr
         if(comment&&card){
             owners[path]=card;
             UIView *likes=momentsLikePanel589(comment);
+            UIView *part=likes?:remarkChild538(comment,@"WCCommentViewFB");
+            if(part&&addressBookNeutral558(part)&&!card.split341){
+                CGRect panel=[part convertRect:part.bounds toView:table];
+                card.reactions341=momentJoin341(card.reactions341,panel,row);
+                if(!goodRect(card.reactions341))card.split341=YES;
+            }else card.split341=YES;
             if(likes){
                 if(!card.momentsLikePanels589)card.momentsLikePanels589=[NSMutableArray arrayWithCapacity:1];
                 [card.momentsLikePanels589 addObject:likes];
@@ -16748,6 +16776,11 @@ static void addressBookSync558(UIViewController *page,UITableView *knownTable,WC
                 UIView *media=nil;
                 if(post&&!cell.hidden&&cell.superview==table&&CGRectIntersectsRect(cell.frame,table.bounds)){
                     for(UIView *item in post.subviews){
+                        if(!cardOwned(item)){
+                            signature=momentHash341(signature,item);
+                            if(item.class==NSClassFromString(@"WCTimeLineOperateButtonView"))
+                                signature=momentHash341(signature,remarkChild538(item,@"UIImageView"));
+                        }
                         WCGMomentsItem626 type=momentsItem626(item);
                         if(!type)continue;
                         if(momentsVideoItem626(type))media=item;
@@ -16773,6 +16806,7 @@ static void addressBookSync558(UIViewController *page,UITableView *knownTable,WC
                 signature=signature*31+(NSUInteger)(__bridge const void *)comment;
                 UIView *likes=momentsLikePanel589(comment);
                 signature=signature*31+(NSUInteger)(__bridge const void *)likes;
+                if(comment)signature=momentHash341(signature,likes?:remarkChild538(comment,@"WCCommentViewFB"));
                 if(likes&&[state.momentsLikeCorners589 objectForKey:likes]&&
                    (likes.layer.cornerRadius!=MomentsLikeRadius589||!likes.layer.masksToBounds))likesRepaint=YES;
             }
@@ -16780,6 +16814,7 @@ static void addressBookSync558(UIViewController *page,UITableView *knownTable,WC
         if(moments){
             momentsTrimClips626(state.momentsClips626,rounded);
             signature=signature*31+timelineEntry;
+            signature=signature*31+On176(G_moments_reply);
             signature=signature*31+(NSUInteger)llround(floor(table.bounds.origin.y/128));
             signature=signature*31+(NSUInteger)(__bridge const void *)momentsCover;
         }
@@ -16857,6 +16892,7 @@ static void addressBookSync558(UIViewController *page,UITableView *knownTable,WC
         }
         if(moments){
             momentsSyncDetailCorners589(state,backdrop?groups:nil);
+            momentsSync341(state,backdrop?groups:nil);
             if(timelineEntry&&paths.count){
                 if(!state.momentsEntryPasses625){
                     state.momentsFirstRows625=paths.count;
@@ -16948,6 +16984,7 @@ static void addressBookReport558(UIViewController *page,NSMutableString *out){
     }
     if(momentsPreviewKind628(kind)){
         UIView *cover=momentsCoverPlate589(state.table);
+        momentsReport341(state,out);
         [out appendFormat:@"momentsContent626 subTimeline=%d roundedViews=%lu\n",
             kind==WCGAddressBookMomentsMore626,(unsigned long)state.momentsClips626.count];
         [out appendFormat:@"momentsReturn627 taps=%lu scans=%lu snapshots=%lu copies=%lu handoffs=%lu\n",
@@ -23640,6 +23677,7 @@ static BOOL directoryRestoreTint635(UIVisualEffectView *visual,UIColor *green);
 @end
 #import "WCDSheet324.inc"
 #import "WCDSticker340.inc"
+#import "WCDMoments341.inc"
 static NSMapTable<UIView *,WCGSettingsPanel592 *> *settingsPanels592(UIViewController *page,BOOL create){
     NSMapTable *panels=objc_getAssociatedObject(page,&SettingsPanelsKey592);
     if(!panels&&create){
@@ -24574,8 +24612,20 @@ static UIView *stickerField641(UIView *root,NSMapTable *panels,NSMutableSet *kep
     if(!host||(!web&&(field.hidden||field.bounds.size.height<30||field.bounds.size.height>56)))return nil;
     paintPageBase586(host);
     for(UIView *plate in [host.subviews copy]){
-        if(plate.tag==CardTag||plate.class!=UIView.class||plate.hidden||plate.subviews.count||plate.layer.contents||
+        if(plate.tag==CardTag||plate.class!=UIView.class||plate.subviews.count||plate.layer.contents||
            plate.bounds.size.width<host.bounds.size.width*.75)continue;
+        if(plate.hidden||plate.alpha<.95){
+            // During resignation the paint anchor may vanish before the
+            // editor. Preserve the already mounted capsule in that exact slot.
+            WCGSettingsPanel592 *saved=web?[panels objectForKey:plate]:nil;
+            if([saved.surface isKindOfClass:WCDStickerCapsule340.class]&&saved.surface.superview==host&&
+               field&&field.superview==host&&!field.hidden&&field.alpha>.05&&goodRect(field.frame)&&
+               contactCardSameFrame566(plate.frame,saved.surface.frame)&&
+               CGRectContainsRect(CGRectInset(plate.frame,-1,-1),field.frame)){
+                [kept addObject:plate];return plate;
+            }
+            continue;
+        }
         if(fabs(plate.bounds.size.width-host.bounds.size.width)<1&&plate.bounds.size.height<=76){
             if(!web)paintPageBase586(plate);
             continue;
@@ -24657,11 +24707,22 @@ static void stickerChrome339(WCGLibrary641 *state,WKWebView *web,UIView *plate){
         }
     }
     WCGSettingsPanel592 *field=plate?[settingsPanels592(state.page,NO) objectForKey:plate]:nil;
-    if([field.surface isKindOfClass:WCDStickerCapsule340.class]&&field.surface.superview==host)
-        [(WCDStickerCapsule340 *)field.surface protectPlate:plate duplicate:duplicate];
+    if([field.surface isKindOfClass:WCDStickerCapsule340.class]&&field.surface.superview==host){
+        WCDStickerCapsule340 *capsule=(WCDStickerCapsule340 *)field.surface;
+        [capsule protectPlate:plate duplicate:duplicate];
+        if(capsule.source341!=web.scrollView){
+            [capsule bind341:web.scrollView];
+            __weak UIViewController *owner=state.page;
+            __weak WCDStickerCapsule340 *weak=capsule;
+            capsule.refresh341=^{
+                UIViewController *page=owner;
+                if(weak.window&&page.viewIfLoaded.window==weak.window)settingsGlassSync592(page,nil);
+            };
+        }
+    }
     // Retire only empty paint layers. Repainting the strip's color on
-    // every scroll would race WeChat's animation. Leave the original color
-    // and hidden flags intact, including changes made while suppressed.
+    // every scroll would race WeChat's animation. Keep the strip's color
+    // intact. Only the empty second glass has a visibility guard.
     if(!duplicate&&!strip&&!state.stickerDecor339.count)return;
     if(!state.stickerDecor339)state.stickerDecor339=[NSMutableArray arrayWithCapacity:2];
     NSArray *desired=duplicate?(strip?@[duplicate,strip]:@[duplicate]):(strip?@[strip]:@[]);
@@ -26034,6 +26095,9 @@ static void settingsGlassReport592(UIViewController *page,NSMutableString *out){
             }
             CAGradientLayer *fade=a.fade340.gradient;
             BOOL active=fade&&a.web.layer.mask==fade;
+            [out appendFormat:@"sticker341 hidden=%d watching=%d blocked=%lu edges=%lu inner=%.2f\n",
+                capsule.duplicate341.hidden,capsule.watching341,(unsigned long)capsule.blocked341,
+                (unsigned long)capsule.checks341,capsule.subviews.firstObject.layer.cornerRadius];
             [out appendFormat:@"sticker340 capsule=%d radius=%.2f covers=%lu watching=%d band=%.2f\n",
                 capsule.clipsToBounds,capsule.layer.cornerRadius,(unsigned long)capsule.covers.count,
                 a.fade340.scroll!=nil,active?fade.endPoint.y*fade.bounds.size.height:0];
@@ -33730,6 +33794,7 @@ static void contactSelectionInstallCells561(void){
                     swipeMenuClearCell606(cell);
                     WCGSettingsCards530 *state=[contactSelectionOwners560 objectForKey:cell];
                     if(state&&cell.class==cls){
+                        if(state.pieces341.count)momentReuse341(state,cell);
                         if(state.momentsClips626)momentsReleaseClips626(state.momentsClips626,cell);
                         for(UIView *view in state.selectionMasks560.keyEnumerator.allObjects)
                             if(contactSelectionCell560(view)==cell)contactSelectionRestore560(state,view);
@@ -34578,6 +34643,10 @@ static void albumInstall630(void){
 static void addressBookInstall558(void){
     if(!addressBookOwners558)addressBookOwners558=[NSMapTable weakToWeakObjectsMapTable];
     momentsInstallMedia625();
+    Class float341=NSClassFromString(@"WCOperateFloatView");
+    Method layout341=class_getInstanceMethod(float341,@selector(layoutSubviews));
+    if([float341 isSubclassOfClass:UIView.class]&&layout341&&wcgArg(layout341,0,"@")&&wcgArg(layout341,1,":"))
+        install(float341,@selector(layoutSubviews),(IMP)momentFloatLayout341,&priorMomentFloat341);
     albumInstall630();
     contactSelectionInstall560();
     contactSelectionInstallCells561();
@@ -37111,7 +37180,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.340";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.341";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

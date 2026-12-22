@@ -23,6 +23,10 @@ def prepare(dest):
                       'static UIView *homeTitleHost(UILabel *label){'):
         helpers += function(src,signature)
     helpers += function(src,'static UIColor *rgb176(uint32_t rgb){')
+    shutil.copy(root/'WCDMomentGeometry341.h',dest/'WCDMomentGeometry341.h')
+    shutil.copy(here/'MomentsHost341.inc',dest/'MomentsHost341.inc')
+    (dest/'ShareClassifier341.inc').write_text(function((root/'WCDMoments341.inc').read_text(),
+        'static NSArray<UIView *> *momentShare341('))
     shutil.copy(root/'WCDSticker340.inc',dest/'WCDSticker340.inc')
     shutil.copy(here/'StickerHost340.inc',dest/'StickerHost340.inc')
     shutil.copy(root/'WCDEnvelopePad336.inc',dest/'WCDEnvelopePad336.inc')

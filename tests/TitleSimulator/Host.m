@@ -33,6 +33,7 @@ static void wsRememberButton292(UIButton *button, CGFloat radius);
 #import "AppearanceHost331.inc"
 #import "VoIPHost333.inc"
 #import "PadHost338.inc"
+#import "MomentsHost341.inc"
 #import "StickerHost340.inc"
 @interface MMTitleView : UIView @end
 @implementation MMTitleView @end

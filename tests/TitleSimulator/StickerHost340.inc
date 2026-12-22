@@ -35,14 +35,25 @@ static void fixtureSticker340(UIWindow *window){
             [clip protectPlate:plate duplicate:other];
             [clip setNeedsLayout];[clip layoutIfNeeded];
         }
+        other.hidden=NO;
+        BOOL guarded=other.hidden&&clip.watching341&&clip.blocked341>0&&
+            fabs(clip.subviews.firstObject.layer.cornerRadius-field.size.height/2)<.01;
         BOOL round=cover&&other.layer.mask==cover&&plate.layer.mask&&clip.covers.count==2&&
             fabs(clip.layer.cornerRadius-field.size.height/2)<.01;
         BOOL hit=[root hitTest:editor.center withEvent:nil]==editor||
             [[root hitTest:editor.center withEvent:nil] isDescendantOfView:editor];
         CALayer *foreign=[CALayer layer];
         plate.layer.mask=foreign;[clip protectPlate:plate duplicate:other];
+        UIScrollView *pan=[[UIScrollView alloc] initWithFrame:CGRectMake(0,200,width,120)];
+        [root addSubview:pan];
+        __block int checks=0;
+        [clip bind341:pan];clip.refresh341=^{checks++;};
+        [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardWillHideNotification object:nil];
         [clip removeFromSuperview];
-        BOOL restore=!other.layer.mask&&plate.layer.mask==foreign&&!clip.covers.count;
+        [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardDidHideNotification object:nil];
+        BOOL edges=checks==1&&!clip.source341&&!clip.refresh341;
+        [pan removeFromSuperview];
+        BOOL restore=!other.hidden&&!other.layer.mask&&plate.layer.mask==foreign&&!clip.covers.count;
         StickerViewport340 *web=[[StickerViewport340 alloc] initWithFrame:CGRectMake(0,183,width,390)];
         [root addSubview:web];
         UIScrollView *scroll=[[UIScrollView alloc] initWithFrame:web.bounds];
@@ -75,8 +86,8 @@ static void fixtureSticker340(UIWindow *window){
         [web removeFromSuperview];
         UILabel *stats=[[UILabel alloc] initWithFrame:CGRectMake(10,250,width-20,170)];
         stats.numberOfLines=0;stats.accessibilityIdentifier=@"sticker340";
-        stats.text=[NSString stringWithFormat:@"glass=%d round=%d hit=%d restore=%d rest=%d up=%d reverse=%d back=%d reused=%d off=%d safe=%d",
-            glass,round,hit,restore,rest,up,reverse,back,reused,off,safe];
+        stats.text=[NSString stringWithFormat:@"shares=%d guarded=%d edges=%d glass=%d round=%d hit=%d restore=%d rest=%d up=%d reverse=%d back=%d reused=%d off=%d safe=%d",
+            shareFixtures341(),guarded,edges,glass,round,hit,restore,rest,up,reverse,back,reused,off,safe];
         [root addSubview:stats];
     });
 }
