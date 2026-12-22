@@ -22,6 +22,9 @@ def prepare(dest):
                       'static Method messageOwnMethod613(Class cls,SEL sel){',
                       'static UIView *homeTitleHost(UILabel *label){'):
         helpers += function(src,signature)
+    helpers += function(src,'static UIColor *rgb176(uint32_t rgb){')
+    shutil.copy(root/'WCDVoIP333.inc',dest/'WCDVoIP333.inc')
+    shutil.copy(here/'VoIPHost333.inc',dest/'VoIPHost333.inc')
     (dest/'Functions.inc').write_text(helpers)
     multi = function((root/'WCDPreferences.inc').read_text(), 'static UIButton *nativeBacking246(CGRect bounds,CGFloat radius){')
     for sig in ('static BOOL goodRect(CGRect r) {', 'static BOOL isChat(UIViewController *vc) {',
@@ -163,7 +166,7 @@ def run(dest):
                                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
             for line in extra.stdout.splitlines():
                 record(line)
-    if result.returncode or 'testLooks331' not in output or 'testHomeEdge330' not in output or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output or 'testHistoryBackground314' not in output or 'testInputIcons315' not in output or 'testCold326' not in output or 'testSnow316' not in output or 'testBanner317' not in output or 'testToast318' not in output or 'testSnack319' not in output or 'testToastPlate320' not in output:
+    if result.returncode or 'testVoIP333' not in output or 'testLooks331' not in output or 'testHomeEdge330' not in output or 'TEST SUCCEEDED' not in output or 'testRealTitleTracking' not in output or 'testMultiSelection' not in output or 'testFiveButtonSelection' not in output or 'testForwardMenu' not in output or 'testHistory313' not in output or 'testHistoryBackground314' not in output or 'testInputIcons315' not in output or 'testCold326' not in output or 'testSnow316' not in output or 'testBanner317' not in output or 'testToast318' not in output or 'testSnack319' not in output or 'testToastPlate320' not in output:
         print('\n'.join(line[:600] for line in lines[-22:]))
         raise SystemExit('Title simulator check did not complete successfully')
 

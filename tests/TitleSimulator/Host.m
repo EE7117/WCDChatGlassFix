@@ -31,6 +31,7 @@ static void wsRememberButton292(UIButton *button, CGFloat radius);
 @implementation WCCustomNavigationBar @end
 #import "HomeHost330.inc"
 #import "AppearanceHost331.inc"
+#import "VoIPHost333.inc"
 @interface MMTitleView : UIView @end
 @implementation MMTitleView @end
 static int pixelsDuring=-1,pixelsRestored=-1;
@@ -170,6 +171,11 @@ static void installTitles(UIView *root){
 @implementation Delegate
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     titleInstall303();
+    if([NSProcessInfo.processInfo.arguments containsObject:@"-Calls333"]){
+        self.window=[[VoIPMainWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+        fixtureCalls333(self.window);
+        return YES;
+    }
     if([NSProcessInfo.processInfo.arguments containsObject:@"-Banner317"]){
         self.window=[[QuickReplyMsgWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
         installBannerFixture317(self.window);
