@@ -18,14 +18,14 @@ static void wsRememberButton292(UIButton *button,CGFloat radius);
 #import "WCDPreferences.inc"
 #import "WCDFonts.inc"
 
-// WCDGlass117 0.5.339: glass, EE7 windows and fonts share one entry point.
+// WCDGlass117 0.5.340: glass, EE7 windows and fonts share one entry point.
 // No messages, accounts or network calls are modified. The feature switch is plugin-local.
 // Set to 1 for local class/frame logging (never logs title or unread text).
 #ifndef WCG_DEBUG
 #define WCG_DEBUG 0
 #endif
 
-// WCDGlass117 0.5.339. Read preferences once on the main thread.
+// WCDGlass117 0.5.340. Read preferences once on the main thread.
 // Layout and reuse paths perform indexed reads only. A parent never overwrites its children.
 typedef NS_ENUM(NSUInteger,WCGOption176){
     G_master, G_global, G_global_top, G_global_title, G_global_sides,
@@ -3676,7 +3676,7 @@ static NSString *rightMode660,*rightDelegate660;
 static NSString *rightSource661,*rightHandler661;
 static NSUInteger rightCancel661,rightFinish661,rightReverse661;
 static BOOL rightEdgeEnabled661,rightContentEnabled661;
-static NSString *const diagnosticTitle658=@"诊断\n0.5.339";
+static NSString *const diagnosticTitle658=@"诊断\n0.5.340";
 static BOOL watchFeed205;
 static void feedTouch205(UIWindow *window,UITouch *touch);
 static NSString *diagReport(UIViewController *vc,UIWindow *base){
@@ -3684,7 +3684,7 @@ static NSString *diagReport(UIViewController *vc,UIWindow *base){
     if(!bar&&[vc isKindOfClass:UINavigationController.class])bar=((UINavigationController *)vc).navigationBar;
     if(!bar&&wcgDiagnosticNav.navigationBar.window==base)bar=wcgDiagnosticNav.navigationBar;
     NSProcessInfo *process=NSProcessInfo.processInfo;
-    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.339 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"WCDGlass117 0.5.340 diagnostic\nOS=%@ chatClass=%@ baseWindow=%@\nearlyGlass563 hooksBeforeLaunch=%d\n",process.operatingSystemVersionString,NSStringFromClass(vc.class),NSStringFromClass(base.class),earlyHooks563];
     managerReport193(vc,out);
     wsReport291(out);
     [out appendFormat:@"font180 enabled=%d ready=%d legacy=%d\n",fontEnabled180(),fontReady180(),fontLegacy180];
@@ -23639,6 +23639,7 @@ static BOOL directoryRestoreTint635(UIVisualEffectView *visual,UIColor *green);
 - (void)dealloc {[self clear];}
 @end
 #import "WCDSheet324.inc"
+#import "WCDSticker340.inc"
 static NSMapTable<UIView *,WCGSettingsPanel592 *> *settingsPanels592(UIViewController *page,BOOL create){
     NSMapTable *panels=objc_getAssociatedObject(page,&SettingsPanelsKey592);
     if(!panels&&create){
@@ -23701,7 +23702,8 @@ static void settingsPanelSync592(UIView *anchor,UIView *host,CGRect frame,NSArra
                 surface=titleBacking288(frame,radius,anchor);
                 surface.tag=CardTag;
             }
-            if(!surface)surface=listCardSurface592(frame,radius,flat);
+            if(stickerField&&!flat)surface=[WCDStickerCapsule340 capsule:frame];
+            else if(!surface)surface=listCardSurface592(frame,radius,flat);
         }
         if(tint&&surface){
             surface.tag=CardTag;surface.accessibilityElementsHidden=YES;surface.userInteractionEnabled=NO;
@@ -23973,6 +23975,7 @@ static CGRect stickerFrames339(CGRect viewport,NSArray<NSNumber *> *box,CGRect *
 @property(nonatomic,copy) NSArray<NSNumber *> *geometry;
 @property(nonatomic,weak) UIView *content;
 @property(nonatomic,strong) UIView *footer;
+@property(nonatomic,strong) WCDStickerFade340 *fade340;
 @property(nonatomic) NSUInteger mounts,reuses,updates;
 - (BOOL)attach:(WKWebView *)web;
 - (void)layout;
@@ -23980,6 +23983,7 @@ static CGRect stickerFrames339(CGRect viewport,NSArray<NSNumber *> *box,CGRect *
 @end
 @implementation WCGStickerSections645
 - (void)detach {
+    [_fade340 bind:nil];_fade340=nil;
     if(_name)[_controller removeScriptMessageHandlerForName:_name contentWorld:_world];
     [_footer removeFromSuperview];_footer=nil;_content=nil;
     _name=nil;_world=nil;_web=nil;_controller=nil;_geometry=nil;
@@ -24010,7 +24014,13 @@ static CGRect stickerFrames339(CGRect viewport,NSArray<NSNumber *> *box,CGRect *
 - (void)layout {
     WKWebView *web=_web;
     UIView *host=web.superview,*content=_content;
-    if(!host||(content&&content.superview!=host)||!goodRect(web.frame))return;
+    if(!host||(content&&content.superview!=host)||!goodRect(web.frame)){
+        [_fade340 bind:nil];return;
+    }
+    BOOL fade=content&&!web.hidden&&!flatListMaterials592()&&listCardsAllowed592()&&
+        !UIAccessibilityIsReduceMotionEnabled()&&On176(G_media_recent);
+    if(fade&&!_fade340)_fade340=[WCDStickerFade340 new];
+    [_fade340 bind:fade?web:nil];
     CGRect frame;
     CGRect body=stickerFrames339(web.frame,_geometry,&frame);
     BOOL show=goodRect(frame)&&On176(G_media_settings);
@@ -24646,6 +24656,9 @@ static void stickerChrome339(WCGLibrary641 *state,WKWebView *web,UIView *plate){
             strip=view;
         }
     }
+    WCGSettingsPanel592 *field=plate?[settingsPanels592(state.page,NO) objectForKey:plate]:nil;
+    if([field.surface isKindOfClass:WCDStickerCapsule340.class]&&field.surface.superview==host)
+        [(WCDStickerCapsule340 *)field.surface protectPlate:plate duplicate:duplicate];
     // Retire only empty paint layers. Repainting the strip's color on
     // every scroll would race WeChat's animation. Leave the original color
     // and hidden flags intact, including changes made while suppressed.
@@ -24694,7 +24707,7 @@ static BOOL libraryPanels641(UIViewController *page,NSString *name){
         }
         [state watchWeb:web results:web&&([kept containsObject:web]||On176(G_media_settings))];
         WCGSettingsPanel592 *results=web?[panels objectForKey:web]:nil;
-        state.sections645.content=On176(G_media_recent)?results.surface:nil;
+        state.sections645.content=web&&[kept containsObject:web]?results.surface:nil;
         [state.sections645 layout];
         budget=36;
         UIView *nav=remarkChild538(host.superview,@"MMPageSheetNavigationBar")?:
@@ -25997,13 +26010,17 @@ static void settingsGlassReport592(UIViewController *page,NSMutableString *out){
         NSMapTable *panels=settingsPanels592(page,NO);
         NSUInteger months=0,sections=0;
         BOOL field=NO,title=NO;
+        WCDStickerCapsule340 *capsule=nil;
         for(UIView *key in panels){
             WCGSettingsPanel592 *record=[panels objectForKey:key];
             if(!record.surface.superview||record.surface.hidden)continue;
             NSString *kind=NSStringFromClass(key.class);
             if([kind isEqualToString:@"WCStoryAlbumCollectionViewCell"])months++;
             if([kind isEqualToString:@"TextStateHistoryCalendarSectionBackgroundView"])sections++;
-            if(sticker&&key.superview==library.web.superview&&key!=library.web)field=YES;
+            if(sticker&&key.superview==library.web.superview&&key!=library.web){
+                field=YES;
+                if([record.surface isKindOfClass:WCDStickerCapsule340.class])capsule=(WCDStickerCapsule340 *)record.surface;
+            }
             if(sticker&&[key isKindOfClass:UILabel.class])title=YES;
         }
         if(sticker){
@@ -26015,6 +26032,11 @@ static void settingsGlassReport592(UIViewController *page,NSMutableString *out){
                 if(v.class==UIView.class)strip=YES;
                 else muted=YES;
             }
+            CAGradientLayer *fade=a.fade340.gradient;
+            BOOL active=fade&&a.web.layer.mask==fade;
+            [out appendFormat:@"sticker340 capsule=%d radius=%.2f covers=%lu watching=%d band=%.2f\n",
+                capsule.clipsToBounds,capsule.layer.cornerRadius,(unsigned long)capsule.covers.count,
+                a.fade340.scroll!=nil,active?fade.endPoint.y*fade.bounds.size.height:0];
             [out appendFormat:@"sticker339 field=%d muted=%d strip=%d pinned=%d inset=%.1f offset=%.1f\n",
                 field,muted,strip,
                 a.geometry.lastObject.doubleValue>0,a.footer.superview&&!a.footer.hidden?
@@ -37089,7 +37111,7 @@ static BOOL editable176(NSUInteger i){
             @"预览为颜色示意，实际玻璃会受背景影响。跟随微信明暗外观切换。文字、语音、通话、引用和译文共用对应方向的颜色，红包和转账保留原色。";
         return nil;
     }
-    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.339";
+    if(s==sections181().count-1)return @"长按诊断按钮打开设置。隐藏后，在微信首页顶部标题连点三下恢复。\nWCDGlass117  0.5.340";
     return nil;
 }
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {

@@ -33,6 +33,7 @@ static void wsRememberButton292(UIButton *button, CGFloat radius);
 #import "AppearanceHost331.inc"
 #import "VoIPHost333.inc"
 #import "PadHost338.inc"
+#import "StickerHost340.inc"
 @interface MMTitleView : UIView @end
 @implementation MMTitleView @end
 static int pixelsDuring=-1,pixelsRestored=-1;
@@ -172,6 +173,11 @@ static void installTitles(UIView *root){
 @implementation Delegate
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     titleInstall303();
+    if([NSProcessInfo.processInfo.arguments containsObject:@"-Sticker340"]){
+        self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+        fixtureSticker340(self.window);
+        return YES;
+    }
     if([NSProcessInfo.processInfo.arguments containsObject:@"-Pad338"]){
         self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
         fixturePad338(self.window);
